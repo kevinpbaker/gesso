@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { UiChild } from '../composition/UiElement';
 import { onBuildFailure, type UiBuildFailure } from '../graph/BuildFailures';
+import { UiGraph } from '../graph/UiGraph';
 import { UiNode } from '../graph/UiNode';
 import { UiNodeType } from '../graph/UiNodeType';
 import { UiChildrenBinding } from './UiChildrenBinding';
@@ -16,13 +17,13 @@ describe('UiChildrenBinding', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const deep = `root:${Array.from({ length: 40 }, (_, i) => i).join(':')}`;
     const parent = new UiNode(deep, UiNodeType.Box);
-    const graph = { getNode: (id: string) => (id === deep ? parent : undefined) };
+    const graph = Object.assign(new UiGraph(), { getNode: (id: string) => (id === deep ? parent : undefined) });
     const builder = {
       sourceOf: (node: UiNode) =>
         node === parent ? { fileName: 'src/Card.tsx', lineNumber: 12, columnNumber: 5 } : undefined
     };
     const children = new Subject<UiChild>();
-    const binding = new UiChildrenBinding(7, deep, `${deep}:fragment:0`, children, graph as never, builder as never);
+    const binding = new UiChildrenBinding(7, deep, `${deep}:fragment:0`, children, graph, builder as never);
     binding.connect();
 
     children.error(new ReferenceError('pressOnKeys is not defined'));
@@ -41,11 +42,11 @@ describe('UiChildrenBinding', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const parent = new UiNode('root:1', UiNodeType.Box);
     const fragment = new UiNode('root:1:fragment:0', UiNodeType.Fragment);
-    const graph = {
+    const graph = Object.assign(new UiGraph(), {
       getNode: (id: string) => (id === 'root:1' ? parent : undefined),
       requireNode: (id: string) => (id === 'root:1' ? parent : fragment),
       markDirty: () => undefined
-    };
+    });
     const built: unknown[] = [];
     const builder = {
       sourceOf: (node: UiNode) =>
@@ -59,7 +60,7 @@ describe('UiChildrenBinding', () => {
       }
     };
     const children = new Subject<UiChild>();
-    const binding = new UiChildrenBinding(9, 'root:1', 'root:1:fragment:0', children, graph as never, builder as never);
+    const binding = new UiChildrenBinding(9, 'root:1', 'root:1:fragment:0', children, graph, builder as never);
     binding.connect();
 
     expect(() => children.next('bad' as never)).not.toThrow();
@@ -74,19 +75,12 @@ describe('UiChildrenBinding', () => {
     // A design editor draws other apps' components in its frames: one whose stream throws was drawn blank, said only in the console.
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const parent = new UiNode('root:2', UiNodeType.Box);
-    const graph = { getNode: (id: string) => (id === 'root:2' ? parent : undefined) };
+    const graph = Object.assign(new UiGraph(), { getNode: (id: string) => (id === 'root:2' ? parent : undefined) });
     const builder = { sourceOf: () => undefined };
     const heard: UiBuildFailure[] = [];
     const stop = onBuildFailure(failure => heard.push(failure));
     const children = new Subject<UiChild>();
-    const binding = new UiChildrenBinding(
-      11,
-      'root:2',
-      'root:2:fragment:0',
-      children,
-      graph as never,
-      builder as never
-    );
+    const binding = new UiChildrenBinding(11, 'root:2', 'root:2:fragment:0', children, graph, builder as never);
     binding.connect();
     const thrown = new TypeError("Cannot read properties of undefined (reading 'map')");
 

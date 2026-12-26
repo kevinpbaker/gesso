@@ -1,5 +1,6 @@
 import type { UiNode } from '../graph/UiNode';
 import { UiNodeType } from '../graph/UiNodeType';
+import { textInputOf } from '../editing/UiTextInput';
 import type { UiKeyModifiers } from './UiInputEvent';
 import { isScrollContainer, type ScrollContainerState, type ScrollSink } from './UiWheelController';
 
@@ -74,6 +75,18 @@ function hasRoom(state: ScrollContainerState, scroll: KeyScroll): boolean {
 }
 
 /**
+ * Whether the key is text or a caret's move where focus is. A field has
+ * every one of these keys. A `textInput` surface has a Space, which it is
+ * about to be sent as text, and cancels the rest itself when it wants them.
+ */
+function takesKey(focused: UiNode | null, key: string): boolean {
+  return (
+    focused !== null &&
+    (focused.type === UiNodeType.EditableText || (key === ' ' && textInputOf(focused) !== undefined))
+  );
+}
+
+/**
  * Scrolls a container from the keyboard: the arrows by a step, Page Up
  * and Page Down and Space (Shift+Space back) by most of a page, and
  * Home and End to the top and bottom.
@@ -96,7 +109,7 @@ export class UiKeyboardScroller {
 
   handleKey(focused: UiNode | null, key: string, modifiers: UiKeyModifiers): boolean {
     const scroll = readKey(key, modifiers);
-    if (scroll === null || (focused !== null && focused.type === UiNodeType.EditableText)) {
+    if (scroll === null || takesKey(focused, key)) {
       return false;
     }
     const target = focused === null ? this.largest(scroll) : this.around(focused, scroll);
@@ -121,7 +134,7 @@ export class UiKeyboardScroller {
    */
   wouldScroll(focused: UiNode | null, key: string, modifiers: UiKeyModifiers): boolean {
     const scroll = readKey(key, modifiers);
-    if (scroll === null || (focused !== null && focused.type === UiNodeType.EditableText)) {
+    if (scroll === null || takesKey(focused, key)) {
       return false;
     }
     return (focused === null ? this.largest(scroll) : this.around(focused, scroll)) !== null;

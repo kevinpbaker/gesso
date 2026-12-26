@@ -20,7 +20,7 @@ import {
 } from '../../channel/createChannelRegistry';
 import type { ChannelSource } from '../../channel/provide';
 import type { ChannelToken } from '../../channel/ChannelToken';
-import { slowTaskWatching, UiHostFrameClock } from 'gesso-core';
+import { registerHyphenation, slowTaskWatching, UiHostFrameClock, type HyphenationSource } from 'gesso-core';
 import { FrameService } from '../FrameService';
 import { ShellService } from '../ShellService';
 import { UiScaleBoundary } from './uiScale';
@@ -30,6 +30,7 @@ import type { MediaOptions } from '../MediaService';
 import type { FontFamilyDeclaration } from '../FontService';
 import type { PictureRegistry } from '../../pictures/definePictures';
 import type { RouterRoutes } from '../../router/RouterService';
+import { drawsOnCpu } from './drawsOnCpu';
 import { FramePresenter, type FrameCopy } from './FramePresenter';
 import {
   isDiscreteInputMessage,
@@ -541,6 +542,25 @@ export class RenderWorkerApp {
   }
 
   /**
+   * Gives `hyphens="auto"` a language's hyphenation, by its BCP 47 tag:
+   *
+   *   renderRoot(AppRoot).useHyphenation({
+   *     en: () => import('gesso-core/hyphenation/en-us'),
+   *     de: () => import('gesso-core/hyphenation/de')
+   *   });
+   *
+   * Each is loaded the first time a text is hyphenated in it, and the
+   * text is laid out again when it arrives. `en` answers for `en-GB`
+   * too, and the first one listed for text that names no language.
+   */
+  useHyphenation(languages: Readonly<Record<string, HyphenationSource>>): this {
+    for (const [lang, source] of Object.entries(languages)) {
+      registerHyphenation(lang, source);
+    }
+    return this;
+  }
+
+  /**
    * Gives this worker the application's pictures (`definePictures`), to
    * draw them itself when the page started no picture worker:
    *
@@ -803,6 +823,7 @@ export class RenderWorkerApp {
     }
     switch (message.type) {
       case 'pointerDown':
+        runtime.drawReaderScroll();
         runtime.input.pointer.pointerDown(
           message.x,
           message.y,
@@ -968,6 +989,9 @@ export class RenderWorkerApp {
       case 'fileDrop':
         runtime.applyFileDrop(message);
         break;
+      case 'dragOut':
+        runtime.applyDragOut(message);
+        break;
       case 'islandEvent':
       case 'islandFocus':
       case 'islandSubmit':
@@ -1058,12 +1082,14 @@ export class RenderWorkerApp {
   ): void {
     this.runtime?.dispose();
     this.presenter?.dispose();
+    const onCpu = present && (renderer === undefined || renderer === 'canvas2d') && drawsOnCpu();
     this.presenter = present
       ? new FramePresenter(
           canvas,
           (message, transfer) => this.host.postMessage(message, transfer),
           (width, height) => new OffscreenCanvas(width, height) as unknown as FrameCopy,
-          opaqueCanvas
+          opaqueCanvas,
+          onCpu
         )
       : null;
     // Cleared before the tree is built: a root that throws leaves no runtime, not a disposed one.
@@ -1098,6 +1124,7 @@ export class RenderWorkerApp {
       canvas,
       renderer,
       opaqueCanvas,
+      drawOnCpu: onCpu,
       channels: this.channels.registry,
       // A worker has no requestAnimationFrame tied to the compositor,
       // so the shell forwards the display's own refresh and this clock
@@ -1127,6 +1154,7 @@ export class RenderWorkerApp {
     this.runtime.onCursor(cursor => {
       this.host.postMessage({ type: 'cursor', cursor });
     });
+    this.runtime.onDragOut(message => this.host.postMessage(message));
     this.runtime.onScrollability((scrollability, scrollsAnything) => {
       this.host.postMessage({ type: 'scrollability', scrollability, scrollsAnything });
     });

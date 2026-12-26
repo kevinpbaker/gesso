@@ -430,7 +430,8 @@ describe('what a scrolled frame reports to the mirror', () => {
     while (mounted.clock.isPending && guard++ < 50) {
       mounted.frame();
     }
-    expect(mounted.runtime.semanticsTree().size).toBe(ROWS);
+    // The rows, and what scrolls them.
+    expect(mounted.runtime.semanticsTree().size).toBe(ROWS + 1);
 
     const before = updates.length;
     mounted.runtime.input.wheel.wheel(10, 10, 0, 2000, noKeyModifiers());

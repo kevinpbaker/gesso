@@ -108,10 +108,10 @@ function harness(options: Partial<WorkerAppOptions> = {}): Harness {
     frames.delete(id);
   };
 
-  const windowListeners = new Map<string, () => void>();
+  const windowListeners = new Map<string, (event: object) => void>();
   scope.window = {
     devicePixelRatio: 2,
-    addEventListener: (type: string, listener: () => void) => windowListeners.set(type, listener),
+    addEventListener: (type: string, listener: (event: object) => void) => windowListeners.set(type, listener),
     removeEventListener: (type: string) => windowListeners.delete(type)
   };
   const documentListeners = new Map<string, (event: unknown) => void>();
@@ -173,7 +173,7 @@ function harness(options: Partial<WorkerAppOptions> = {}): Harness {
       if (listener === undefined) {
         throw new Error(`the shell is not listening for window '${type}'`);
       }
-      listener();
+      listener({ type, target: body });
     },
     restore: () => {
       for (const [key, value] of Object.entries(before)) {
@@ -817,6 +817,22 @@ describe('keys pressed on the page', () => {
     const detach = shell.internals.attachInput(shell.canvas as unknown as HTMLCanvasElement);
     detach();
     expect(shell.fireDocument('keydown', { ...key(), target: shell.body })).toBe(false);
+  });
+});
+
+/** A browser starts no drag from a press it was told to ignore. */
+describe('a press while a field is being typed in', () => {
+  it("is kept from taking the field's focus, unless something could be dragged out from under it", () => {
+    const shell = setup();
+    shell.internals.attachInput(shell.canvas as unknown as HTMLCanvasElement);
+    Object.assign(shell.app, { proxy: { active: true, dispose: () => {} } });
+    let prevented = 0;
+    const press = (): void => shell.canvas.dispatch('mousedown', { preventDefault: () => prevented++ });
+    press();
+    expect(prevented).toBe(1);
+    Object.assign(shell.canvas, { draggable: true });
+    press();
+    expect(prevented).toBe(1);
   });
 });
 

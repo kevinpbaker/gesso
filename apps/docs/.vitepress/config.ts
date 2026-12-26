@@ -5,7 +5,7 @@ import { llmsFiles } from './llms';
 
 /**
  * The sidebars, one per tab in the nav, so a reader sees the part of the
- * site they are in rather than all of it. Learn opens on the seven pages
+ * site they are in rather than all of it. Learn opens on the pages
  * a newcomer needs and keeps every topic below them collapsed; a
  * collapsed group opens itself when the page being read is in it.
  *
@@ -24,7 +24,10 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Components run once', link: '/guide/components-run-once' },
         { text: 'Cells and bindings', link: '/guide/cells-and-bindings' },
         { text: 'Lists and conditionals', link: '/guide/lists-and-conditionals' },
-        { text: 'Layout basics', link: '/guide/layout-basics' }
+        { text: 'Layout basics', link: '/guide/layout-basics' },
+        { text: 'Build a whole app', link: '/guide/tutorial' },
+        { text: 'Gesso for React developers', link: '/guide/from-react' },
+        { text: 'Troubleshooting', link: '/guide/troubleshooting' }
       ]
     },
     {
@@ -34,6 +37,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Inputs and outputs', link: '/guide/inputs-and-outputs' },
         { text: 'Text', link: '/guide/text' },
         { text: 'Text in another language', link: '/guide/text-language' },
+        { text: 'Hyphenation', link: '/guide/hyphenation' },
         { text: 'Rich text', link: '/guide/rich-text' },
         { text: 'Using components', link: '/guide/using-components' },
         { text: 'Forms', link: '/guide/forms' },
@@ -46,7 +50,8 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Workers', link: '/guide/workers' },
         { text: 'DOM islands', link: '/guide/dom-islands' },
         { text: 'When an island moves', link: '/guide/island-motion' },
-        { text: 'Testing', link: '/guide/testing' }
+        { text: 'Testing', link: '/guide/testing' },
+        { text: 'Testing in a browser', link: '/guide/browser-tests' }
       ]
     },
     {
@@ -115,6 +120,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
       collapsed: true,
       items: [
         { text: 'Routing', link: '/structure/routing' },
+        { text: 'Screens on demand', link: '/structure/screens-on-demand' },
         { text: 'Channels and the barrier', link: '/structure/channels-and-the-barrier' },
         { text: 'Channels from another process', link: '/structure/channels-from-another-process' },
         { text: 'Embedding in a page', link: '/structure/embedding' },
@@ -123,6 +129,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Remembering state', link: '/structure/persistence' },
         { text: 'Editing together', link: '/structure/collaboration' },
         { text: 'Errors and the overlay', link: '/structure/errors-and-the-overlay' },
+        { text: 'Error boundaries', link: '/structure/error-boundaries' },
         { text: 'Desktop windows', link: '/structure/desktop-windows' },
         { text: 'The platform in a desktop window', link: '/structure/desktop-platform' },
         { text: 'Gesso on Electrobun', link: '/structure/gesso-on-electrobun' },
@@ -148,7 +155,9 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
       collapsed: true,
       items: [
         { text: 'Canvas2D and WebGPU', link: '/rendering/canvas2d-and-webgpu' },
-        { text: 'Painting your own content', link: '/rendering/painting' }
+        { text: 'Painting your own content', link: '/rendering/painting' },
+        { text: 'Exporting an SVG file', link: '/rendering/export-svg' },
+        { text: 'Printing and PDF files', link: '/rendering/printing' }
       ]
     },
     {
@@ -157,6 +166,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
       items: [
         { text: 'Why Gesso', link: '/guide/why-gesso' },
         { text: 'Built for AI agents', link: '/guide/built-for-agents' },
+        { text: 'Upgrading to 0.14', link: '/guide/upgrading-to-0-14' },
         { text: 'Upgrading to 0.13', link: '/guide/upgrading-to-0-13' }
       ]
     }
@@ -199,6 +209,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Mentions, tags and slash commands', link: '/components/rich-text-completions' },
         { text: 'Markdown in the editor', link: '/components/rich-text-markdown' },
         { text: 'RichTextView', link: '/components/rich-text-view' },
+        { text: 'CodeEditor', link: '/components/code-editor' },
         { text: 'Slider', link: '/components/slider' },
         { text: 'RangeSlider', link: '/components/range-slider' },
         { text: 'NumberInput', link: '/components/number-input' },
@@ -252,6 +263,7 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Accordion', link: '/components/accordion' },
         { text: 'SplitPane', link: '/components/split-pane' },
         { text: 'PanelGroup', link: '/components/panel-group' },
+        { text: 'DockLayout', link: '/components/dock-layout' },
         { text: 'ScrollArea', link: '/components/scroll-area' },
         { text: 'Viewport', link: '/components/viewport' },
         { text: 'StatusBar', link: '/components/status-bar' }
@@ -292,6 +304,8 @@ const sidebar: Record<'learn' | 'components' | 'recipes' | 'reference', DefaultT
         { text: 'Signing in', link: '/recipes/signing-in' },
         { text: 'Staying signed in', link: '/recipes/staying-signed-in' },
         { text: 'A table over 100,000 rows', link: '/recipes/large-table' },
+        { text: 'A grid over rows on a server', link: '/recipes/server-rows' },
+        { text: 'Rows in groups', link: '/recipes/grouped-rows' },
         { text: 'A virtualized feed', link: '/recipes/virtualized-feed' }
       ]
     }

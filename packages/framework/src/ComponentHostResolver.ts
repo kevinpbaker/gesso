@@ -1,6 +1,6 @@
 import type { ComponentResolver, ComponentLikeElement, UiChild, UiNode } from 'gesso-core';
 import type { ComponentElement } from './ComponentElement';
-import { ComponentHost } from './ComponentHost';
+import { ComponentHost, type InputFailed } from './ComponentHost';
 import { ChannelRegistry } from './channel/ChannelRegistry';
 import { ServiceRegistry } from './service/ServiceRegistry';
 
@@ -19,6 +19,8 @@ import { ServiceRegistry } from './service/ServiceRegistry';
 export class ComponentHostResolver implements ComponentResolver {
   private readonly hosts = new Map<string, ComponentHost>();
   private pendingMounts: ComponentHost[] = [];
+  /** Hears every input here whose stream failed: the runtime reports it as it does a property's. */
+  inputFailed: InputFailed | null = null;
 
   constructor(
     private readonly services: ServiceRegistry = new ServiceRegistry(),
@@ -37,7 +39,13 @@ export class ComponentHostResolver implements ComponentResolver {
     }
 
     if (host === undefined) {
-      host = new ComponentHost(element as ComponentElement, this.services, this.channels, anchor ?? null);
+      host = new ComponentHost(
+        element as ComponentElement,
+        this.services,
+        this.channels,
+        anchor ?? null,
+        this.inputFailed
+      );
       this.hosts.set(anchorId, host);
       this.pendingMounts.push(host);
     } else {

@@ -5,7 +5,7 @@ description: Build a screen from gesso-components, know what each control brings
 # Using components
 
 `gesso-components` is the library you build screens from:
-<!-- proof:components words -->fifty-nine<!-- /proof --> components, each
+<!-- proof:components words -->sixty-one<!-- /proof --> components, each
 
 with its own page under [Components](/components/). Every one is themed,
 operable from the keyboard, and announces its role, name and state to an

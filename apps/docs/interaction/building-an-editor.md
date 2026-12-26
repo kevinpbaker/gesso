@@ -64,6 +64,8 @@ A command over the whole selection, such as bold or indent, listens with `onSele
 
 ## A surface that keeps its own text
 
+[CodeEditor](/components/code-editor) is a full one, built on what this section describes. Read on to build another.
+
 A code editor holds a window of a large file, has many carets and draws every line itself. A canvas cannot resolve the keyboard layout, run an IME or reach the clipboard on its own, so give the node `textInput`, a function that says what the shell should mirror while the node has focus:
 
 ```tsx

@@ -42,6 +42,7 @@ import {
   ComponentContext,
   controlled,
   ControlledValue,
+  FindSource,
   InputCell,
   Inputs,
   InternalState,
@@ -52,7 +53,10 @@ import {
   PictureInputs,
   ReadableCell,
   ResourceStatus,
-  RouteTarget
+  RouteTarget,
+  RowHeading,
+  RowSort,
+  RowSource
 } from "gesso-framework";
 import {
   Observable
@@ -1006,6 +1010,59 @@ interface SplitPaneProps extends ControlLayoutProps {
   divider?: 'bar' | 'line';
 }
 declare function SplitPane(inputs: Inputs<SplitPaneProps>, ctx: ComponentContext): UiChild;
+type DockNode = DockTabs | DockSplit;
+interface DockTabs {
+  readonly kind: 'tabs';
+  readonly id?: string;
+  readonly panels: readonly string[];
+  readonly active?: string;
+}
+interface DockSplit {
+  readonly kind: 'split';
+  readonly direction: 'row' | 'column';
+  readonly children: readonly DockNode[];
+  readonly sizes?: readonly number[];
+}
+type DockSide = 'left' | 'right' | 'top' | 'bottom';
+type DockPlace =
+{
+  readonly kind: 'tabs';
+  readonly group: string;
+  readonly index?: number;
+} |
+{
+  readonly kind: 'beside';
+  readonly group: string;
+  readonly side: DockSide;
+} |
+{
+  readonly kind: 'edge';
+  readonly side: DockSide;
+};
+declare function dockTabs(panels: readonly string[], active?: string): DockTabs;
+declare function dockRow(children: readonly (DockNode | string)[], sizes?: readonly number[]): DockSplit;
+declare function dockColumn(children: readonly (DockNode | string)[], sizes?: readonly number[]): DockSplit;
+declare function openDockPanels(layout: DockNode | null): readonly string[];
+declare function closeDockPanel(layout: DockNode | null, panel: string): DockNode | null;
+declare function showDockPanel(layout: DockNode | null, panel: string, place?: DockPlace): DockNode;
+declare function moveDockPanel(layout: DockNode, panel: string, place: DockPlace): DockNode;
+declare function reviveDock(raw: unknown): DockNode | null;
+interface DockPanel {
+  readonly key: string;
+  readonly title: string;
+  readonly content: UiChild;
+  readonly icon?: NavigationIcon;
+  readonly dirty?: boolean;
+  readonly closable?: boolean;
+}
+interface DockLayoutProps extends ControlLayoutProps {
+  panels: readonly DockPanel[];
+  layout?: DockNode | null;
+  defaultLayout?: DockNode | null;
+  onLayoutChange?: (layout: DockNode | null) => void;
+  label?: string;
+}
+declare function DockLayout(inputs: Inputs<DockLayoutProps>, ctx: ComponentContext): UiChild;
 interface PanelGroupPanel {
   readonly key: string;
   readonly content: UiChild;
@@ -1244,6 +1301,12 @@ declare const componentMessages: {
   readonly 'gesso.chart.noValue': "no value";
   readonly 'gesso.chart.showTable': "Show as table";
   readonly 'gesso.chart.showChart': "Show as chart";
+  readonly 'gesso.codeEditor.label': "Code";
+  readonly 'gesso.codeEditor.keys': "Tab indents. Escape, then Tab, moves on.";
+  readonly 'gesso.codeEditor.folded': "{count, plural, one {# line folded} other {# lines folded}}";
+  readonly 'gesso.codeEditor.unfolded': "Unfolded";
+  readonly 'gesso.codeEditor.completions': "Suggestions";
+  readonly 'gesso.codeEditor.noCompletions': "No suggestions";
   readonly 'gesso.combobox.noMatches': "No matches";
   readonly 'gesso.combobox.remove': "Remove {item}";
   readonly 'gesso.contextMenu.label': "Context menu";
@@ -1254,12 +1317,19 @@ declare const componentMessages: {
   readonly 'gesso.contextMenu.paste': "Paste";
   readonly 'gesso.contextMenu.selectAll': "Select All";
   readonly 'gesso.dataGrid.row': "Row";
+  readonly 'gesso.dataGrid.tooManyRows': "{count, number} rows are selected, and some are not loaded. Select {limit, number} or fewer.";
   readonly 'gesso.datePicker.noDate': "No date";
   readonly 'gesso.datePicker.previousMonth': "Previous month";
   readonly 'gesso.datePicker.nextMonth': "Next month";
   readonly 'gesso.datePicker.today': "Today";
   readonly 'gesso.datePicker.clear': "Clear";
   readonly 'gesso.datePicker.clearDate': "Clear date";
+  readonly 'gesso.dock.menu': "Panel";
+  readonly 'gesso.dock.splitMenu': "Split";
+  readonly 'gesso.dock.split': "{side, select, left {Left} right {Right} top {Up} other {Down}}";
+  readonly 'gesso.dock.joinMenu': "Move to the tabs with";
+  readonly 'gesso.dock.edgeMenu': "Move to the edge";
+  readonly 'gesso.dock.edge': "{side, select, left {Left} right {Right} top {Top} other {Bottom}}";
   readonly 'gesso.findBar.label': "Find on page";
   readonly 'gesso.findBar.field': "Find";
   readonly 'gesso.findBar.noResults': "No results";
@@ -1278,6 +1348,9 @@ declare const componentMessages: {
   readonly 'gesso.pagination.next': "Next page";
   readonly 'gesso.pagination.page': "Page {page, number}";
   readonly 'gesso.panelGroup.resize': "Resize {panel}";
+  readonly 'gesso.rowGroup.noValue': "No value";
+  readonly 'gesso.rowGroup.count': "{count, number}";
+  readonly 'gesso.rowGroup.name': "{name}, {count, plural, one {# row} other {# rows}}";
   readonly 'gesso.scrollArea.backToTop': "Back to top";
   readonly 'gesso.shortcutSheet.filterPlaceholder': "Filter shortcuts…";
   readonly 'gesso.shortcutSheet.filter': "Filter shortcuts";
@@ -1638,6 +1711,7 @@ interface DataColumn<T> {
   readonly header: string;
   readonly width?: UiTrackSize;
   readonly compare?: (a: T, b: T) => number;
+  readonly sortable?: boolean;
   readonly cell: (row: T, index: number, color: Observable<UiColorValue>) => UiChild;
   readonly align?: 'start' | 'center' | 'end';
 }
@@ -1648,7 +1722,9 @@ interface DataTableSort {
 interface DataTableProps<T> extends ControlLayoutProps {
   ref?: UiNodeRef;
   columns: readonly DataColumn<T>[];
-  rows: readonly T[];
+  rows?: readonly T[];
+  source?: RowSource<T, any>;
+  groupLabel?: (heading: RowHeading) => string;
   sort?: DataTableSort | null;
   defaultSort?: DataTableSort | null;
   onSortChange?: (sort: DataTableSort | null) => void;
@@ -1656,6 +1732,7 @@ interface DataTableProps<T> extends ControlLayoutProps {
   defaultSelectedRow?: number;
   revealSelected?: boolean;
   onSelect?: (index: number) => void;
+  onRowsInView?: (first: number, last: number) => void;
   onActivate?: (index: number) => void;
   rowHeight?: number;
   columnGap?: number;
@@ -1669,6 +1746,7 @@ interface DataGridColumn {
   readonly minWidth?: number;
   readonly resizable?: boolean;
   readonly editable?: boolean;
+  readonly sortable?: boolean;
   readonly align?: 'start' | 'center' | 'end';
   readonly format?: (value: string) => string;
 }
@@ -1683,10 +1761,15 @@ interface DataGridRange {
 interface DataGridProps extends ControlLayoutProps {
   ref?: UiNodeRef;
   columns: readonly DataGridColumn[];
-  rowCount: number;
-  getValue: (row: number, column: string) => string;
+  source?: RowSource<any, any>;
+  groupLabel?: (heading: RowHeading) => string;
+  rowCount?: number;
+  getValue?: (row: number, column: string) => string;
   onCellChange?: (row: number, column: string, value: string) => void;
   revision?: unknown;
+  sort?: RowSort | null;
+  onSortChange?: (sort: RowSort | null) => void;
+  onRowsInView?: (first: number, last: number) => void;
   frozenColumns?: number;
   frozenRows?: number;
   rowHeader?: boolean | ((row: number) => string);
@@ -2061,6 +2144,7 @@ interface VirtualList {
   readonly size: Observable<LayoutBox>;
   setLead(extent: number): void;
   reveal(index: number): boolean;
+  toTop(): void;
 }
 declare function virtualList(): VirtualList;
 declare function stepIndex(current: number, by: number, count: number): number;
@@ -2258,6 +2342,108 @@ declare function describeChart(rows: readonly ChartRow[], spec: ChartSpec, optio
   readonly locale?: string;
   readonly say?: ChartSay;
 }): string;
+interface CodeLanguage<State = unknown> {
+  readonly name: string;
+  readonly start: State;
+  tokenize(line: string, state: State, token: (from: number, to: number, kind: CodeTokenKind) => void): State;
+  readonly lineComment?: string;
+  readonly words?: readonly string[];
+  readonly indentAfter?: string;
+}
+declare const CODE_TOKEN_KINDS: readonly ['keyword', 'string', 'number', 'comment', 'type', 'function', 'property', 'constant', 'tag', 'punctuation', 'invalid'];
+type CodeTokenKind = (typeof CODE_TOKEN_KINDS)[number];
+type Open = string;
+declare const typescriptLanguage: CodeLanguage<Open>;
+declare const jsonLanguage: CodeLanguage<'' | '/'>;
+interface CodeCompletion {
+  readonly label: string;
+  readonly insert?: string;
+  readonly detail?: string;
+  readonly kind?: CodeTokenKind;
+}
+interface CodeCompletionRequest {
+  readonly word: string;
+  readonly before: string;
+  readonly offset: number;
+  readonly line: number;
+  readonly column: number;
+  readonly asked: boolean;
+  readonly language: CodeLanguage | null;
+  text(): string;
+  words(): readonly string[];
+  readonly signal: AbortSignal;
+}
+type CodeCompletionSource = (request: CodeCompletionRequest) => readonly CodeCompletion[] | null | undefined | PromiseLike<readonly CodeCompletion[] | null | undefined>;
+declare const wordCompletions: CodeCompletionSource;
+interface CodeChange {
+  readonly from: number;
+  readonly to: number;
+  readonly insert: string;
+}
+interface CodeSelection {
+  readonly anchor: number;
+  readonly head: number;
+}
+interface CodePosition {
+  readonly line: number;
+  readonly column: number;
+}
+interface CodeSelectionChange {
+  readonly selections: readonly CodeSelection[];
+  readonly main: CodeSelection;
+  readonly position: CodePosition;
+}
+type CodeCommand = 'undo' | 'redo' | 'indent' | 'outdent' | 'toggleComment' | 'moveLinesUp' | 'moveLinesDown' | 'copyLinesUp' | 'copyLinesDown' | 'deleteLines' | 'addCaretAbove' | 'addCaretBelow' | 'selectNextMatch' | 'selectAll' | 'fold' | 'unfold' | 'foldAll' | 'unfoldAll' | 'complete';
+interface CodeEditorHandle {
+  readonly text: string;
+  readonly lineCount: number;
+  readonly selections: readonly CodeSelection[];
+  readonly main: CodeSelection;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  positionOf(offset: number): CodePosition;
+  offsetOf(position: CodePosition): number;
+  select(selections: CodeSelection | readonly CodeSelection[]): void;
+  insert(text: string): void;
+  edit(changes: readonly CodeChange[]): void;
+  run(command: CodeCommand): boolean;
+  readonly foldedLines: readonly number[];
+  fold(line: number): boolean;
+  unfold(line: number): boolean;
+  revealLine(line: number): void;
+  focus(): void;
+  readonly find: FindSource;
+}
+interface CodeEditorProps extends ControlLayoutProps {
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  onSelectionChange?: (change: CodeSelectionChange) => void;
+  onBlur?: () => void;
+  language?: CodeLanguage;
+  label?: string;
+  readOnly?: boolean;
+  lineNumbers?: boolean;
+  folding?: boolean;
+  completions?: CodeCompletionSource;
+  completionTriggers?: string;
+  wrap?: boolean;
+  tabSize?: number;
+  insertTabs?: boolean;
+  fontSize?: number;
+  fontFamily?: string;
+  flush?: boolean;
+  editorRef?: (editor: CodeEditorHandle | null) => void;
+}
+declare function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContext): UiChild;
+interface CodeTokens {
+  readonly fontFamily: string;
+  readonly fontSize: number;
+  readonly lineHeight: number;
+  readonly light: Readonly<Record<CodeTokenKind, string>>;
+  readonly dark: Readonly<Record<CodeTokenKind, string>>;
+}
+declare const codeTokens: UiThemeExtension<CodeTokens>;
 export {
   Accordion,
   addDays,
@@ -2286,6 +2472,10 @@ export {
   Chip,
   clampCamera,
   clockTime,
+  closeDockPanel,
+  CODE_TOKEN_KINDS,
+  CodeEditor,
+  codeTokens,
   ColorPalette,
   ColorPicker,
   columnIndex,
@@ -2307,6 +2497,10 @@ export {
   describeChart,
   Dialog,
   Divider,
+  dockColumn,
+  DockLayout,
+  dockRow,
+  dockTabs,
   Drawer,
   email,
   EMPTY_OVERLAY,
@@ -2334,6 +2528,7 @@ export {
   isFormulaError,
   isMenuBarSubmenu,
   isoDate,
+  jsonLanguage,
   KeyCap,
   keymap,
   LazyList,
@@ -2351,10 +2546,12 @@ export {
   Meter,
   minLength,
   monthGrid,
+  moveDockPanel,
   NativeInput,
   NavigationRail,
   normalizeHex,
   NumberInput,
+  openDockPanels,
   overlayExtent,
   Pagination,
   paintCanvasOverlay,
@@ -2383,6 +2580,7 @@ export {
   referenceCompletions,
   required,
   resizeRect,
+  reviveDock,
   RICH_TEXT_SLASH_COMMANDS,
   RichTextEditor,
   richTextShortcuts,
@@ -2394,6 +2592,7 @@ export {
   shortcutCommands,
   shortcutSections,
   ShortcutSheet,
+  showDockPanel,
   SIDE_HANDLES_ROOM,
   Skeleton,
   SkeletonText,
@@ -2476,6 +2675,19 @@ export {
   type ChipProps,
   type ChipSize,
   type ChipVariant,
+  type CodeChange,
+  type CodeCommand,
+  type CodeCompletion,
+  type CodeCompletionRequest,
+  type CodeCompletionSource,
+  type CodeEditorHandle,
+  type CodeEditorProps,
+  type CodeLanguage,
+  type CodePosition,
+  type CodeSelection,
+  type CodeSelectionChange,
+  type CodeTokenKind,
+  type CodeTokens,
   type ColorPaletteProps,
   type ColorPickerProps,
   type ComboboxOption,
@@ -2501,6 +2713,13 @@ export {
   type DatePickerProps,
   type DialogProps,
   type DividerProps,
+  type DockLayoutProps,
+  type DockNode,
+  type DockPanel,
+  type DockPlace,
+  type DockSide,
+  type DockSplit,
+  type DockTabs,
   type DrawerProps,
   type DrawerSide,
   type Field,
@@ -2650,6 +2869,7 @@ export {
   type ViewportFrame,
   type ViewportProps,
   type VirtualList,
+  typescriptLanguage,
   unionRect,
   UnitField,
   useOverlay,
@@ -2658,6 +2878,7 @@ export {
   VideoPlayer,
   Viewport,
   virtualList,
+  wordCompletions,
   zoomCameraAt,
   zoomStep
 };

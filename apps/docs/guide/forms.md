@@ -85,6 +85,11 @@ file picker only while the gesture that asked for it is fresh, so a
 submit that always awaited would break every handler that opens one.
 Await the promise when a field has an asynchronous check in flight.
 
+A handler that saves returns the save's promise, and `submit()` settles
+when it does:
+`onSubmit: values => shop.request.book(values)` asks a channel, as in
+[asking how a command ended](/structure/channels-and-the-barrier#request).
+
 ## Validators
 
 A validator is a function from a value to a message or `null`, so
@@ -191,18 +196,33 @@ checks fail, which is `idle`. `missing` never occurs.
 
 A field is often the application's state, on a
 [channel](/guide/state-and-services), where a view key is read-only and
-a command writes it. A field takes both halves:
+a command writes it. How the person changes it decides which options to
+give:
 
 ```tsx
 const filters = form(ctx, {
-  query: field({ value: shop.view.query, onChange: shop.send.setQuery })
+  query: field({ initial: '', onChange: shop.send.setQuery }),
+  inStock: field({ value: shop.view.inStock, onChange: shop.send.setInStock })
 });
 ```
 
-The form owns nothing here. It reads the key, writes through the
-command, and validates the value as it validates one of its own.
-Passing both `value` and `initial` throws and names the field, because
-two owners is a bug.
+- **Text that someone types** takes `initial` and `onChange`. The form
+  keeps the letters and sends each change. Do not give it the view key
+  as its `value`: each letter goes to another thread and comes back, and
+  one that comes back late replaces what was typed since.
+- **A value set in one press**, such as a checkbox or a select, takes
+  `value` and `onChange`. The form owns nothing here. It reads the key,
+  writes through the command, and validates the value as it validates
+  one of its own.
+
+The form reads `initial` once, so a later change on the channel does not
+reach the field. A field that starts from saved text has to be made after
+the text has arrived, as [the tutorial](/guide/tutorial#_4-open-one-glaze)
+makes its note.
+
+A cell on the same thread answers before the next letter, so there
+`value` is right for text too. Passing both `value` and `initial` throws
+and names the field, because two owners is a bug.
 
 ## Lists of fields
 

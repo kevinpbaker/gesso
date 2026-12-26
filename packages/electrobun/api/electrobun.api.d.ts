@@ -13,6 +13,10 @@ import {
   withWindowRoute
 } from "./view.js";
 import {
+  drawnTitleBar,
+  TITLE_BAR_HEIGHT
+} from "./titleBarHeight.js";
+import {
   AgentConfirmation,
   AgentConfirmResult,
   AgentOnAsking,
@@ -24,6 +28,7 @@ import {
   ChannelToken,
   ColorSchemePreference,
   NativeEvent,
+  NativeFileFilter,
   NativeMenuItem,
   NativeRequest,
   NativeResult,
@@ -37,6 +42,64 @@ interface BunFfi {
   readonly dlopen: (...args: never[]) => unknown;
   readonly FFIType: object;
 }
+interface BadgeOptions {
+  readonly Dock?: {
+    setBadge(label: string): unknown;
+  };
+  readonly ffi?: BunFfi;
+  readonly desktopFile?: string;
+  readonly platform?: string;
+  readonly run?: (command: readonly string[]) => string | null;
+}
+declare function showBadge(count: number | null, windows: readonly (number | bigint)[], options: BadgeOptions): string | null;
+interface MacDrag {
+  readonly paths: readonly string[];
+  readonly picture?: {
+    readonly png: Uint8Array;
+    readonly width: number;
+    readonly height: number;
+    readonly x: number;
+    readonly y: number;
+  };
+}
+declare function dragFiles(drag: MacDrag, nativeWindow: number | bigint | null | undefined, ffi: BunFfi, platform: string): Promise<'copy' | 'none' | null>;
+interface SaveDialogOptions {
+  readonly name: string;
+  readonly accept?: readonly NativeFileFilter[];
+  readonly startIn?: string;
+  readonly nativeWindow?: number | bigint | null;
+}
+type RunDialog = (command: readonly string[]) => Promise<{
+  code: number;
+  out: string;
+} | null>;
+declare function showSaveDialog(options: SaveDialogOptions, ffi?: BunFfi, platform?: string, run?: RunDialog): Promise<string | null>;
+interface ShowInFolderOptions {
+  readonly Utils: Pick<ElectrobunUtils, 'showItemInFolder'>;
+  readonly platform?: string;
+  readonly exists?: (path: string) => boolean;
+  readonly run?: RunDialog;
+}
+declare function showInFolder(path: string, options: ShowInFolderOptions): Promise<string | null>;
+interface StageModules {
+  readonly fs: {
+    mkdtempSync(prefix: string): string;
+    mkdirSync(path: string): unknown;
+    writeFileSync(path: string, bytes: Uint8Array): void;
+    rmSync(path: string, options: {
+      recursive: boolean;
+      force: boolean;
+    }): void;
+  };
+  readonly folder: string;
+  onExit(run: () => void): void;
+}
+interface StagedFile {
+  readonly name: string;
+  readonly bytes?: Uint8Array;
+  readonly path?: string;
+}
+declare function fileStage(modules: () => StageModules): (files: readonly StagedFile[]) => string[];
 interface ElectrobunUtils {
   openFileDialog(options: {
     startingFolder?: string;
@@ -55,6 +118,7 @@ interface ElectrobunUtils {
     body?: string;
     silent?: boolean;
   }): unknown;
+  showItemInFolder?(path: string): unknown;
 }
 type ElectrobunMenuItem = {
   type: 'divider';
@@ -81,16 +145,110 @@ interface ElectrobunNativeOptions {
     }) => void): unknown;
   };
   readonly readFile?: (path: string) => Promise<Uint8Array>;
+  readonly writeFile?: (path: string, bytes: Uint8Array) => unknown;
+  readonly ffi?: BunFfi;
+  readonly Dock?: BadgeOptions['Dock'];
+  readonly desktopFile?: string;
+  readonly saveDialog?: typeof showSaveDialog;
+  readonly showInFolder?: (path: string, options: ShowInFolderOptions) => Promise<string | null>;
+  readonly stageFiles?: ReturnType<typeof fileStage>;
+  readonly dragFiles?: typeof dragFiles;
   readonly platform?: string;
   readonly frameMenu?: (menu: ElectrobunMenuItem[]) => ElectrobunMenuItem[];
 }
 interface DesktopNative {
-  perform(request: NativeRequest): Promise<NativeResult>;
+  perform(request: NativeRequest, nativeWindow?: number | bigint | null): Promise<NativeResult>;
+  setBadge?(count: number | null, windows: readonly (number | bigint)[]): NativeResult;
   listen(listener: (event: NativeEvent) => void): () => void;
 }
 declare function toElectrobunMenu(items: readonly NativeMenuItem[], prefix?: string): ElectrobunMenuItem[];
 declare function aroundStandardMenu(appName: string): (menu: ElectrobunMenuItem[]) => ElectrobunMenuItem[];
 declare function electrobunNative(options: ElectrobunNativeOptions): DesktopNative;
+interface WindowFrame {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+interface WindowDisplay {
+  readonly workArea: WindowFrame;
+  readonly isPrimary?: boolean;
+}
+interface RememberedWindow {
+  getFrame(): WindowFrame;
+  setFrame(x: number, y: number, width: number, height: number): unknown;
+  isMaximized(): boolean;
+  maximize(): unknown;
+  isMinimized(): boolean;
+  isFullScreen(): boolean;
+  on(name: string, handler: (event: unknown) => void): unknown;
+}
+interface RememberWindowsOptions {
+  readonly file: string;
+  readonly fs: {
+    readFileSync(path: string, encoding: 'utf8'): string;
+    writeFileSync(path: string, text: string): void;
+    renameSync(from: string, to: string): void;
+    mkdirSync(path: string, options: {
+      recursive: true;
+    }): unknown;
+  };
+  readonly displays: () => readonly WindowDisplay[];
+}
+interface WindowMemory {
+  place(name: string, fallback: {
+    readonly x?: number;
+    readonly y?: number;
+    readonly width: number;
+    readonly height: number;
+  }): WindowPlace;
+}
+interface WindowPlace {
+  readonly frame: {
+    x?: number;
+    y?: number;
+    width: number;
+    height: number;
+  };
+  follow(window: RememberedWindow): void;
+}
+declare function rememberWindows(options: RememberWindowsOptions): WindowMemory;
+interface RememberSessionOptions {
+  readonly file: string;
+  readonly fs: RememberWindowsOptions['fs'];
+  readonly events?: {
+    on(name: string, handler: (event?: {
+      response?: {
+        allow?: boolean;
+      };
+    }) => void): unknown;
+  };
+  readonly isRunning?: (pid: number) => boolean;
+}
+interface DesktopSession {
+  readonly crashed: boolean;
+  readonly restoring: boolean;
+  readonly windows: readonly (string | null)[];
+  kept<T>(name: string): T | undefined;
+  keep(name: string, value: Observable<unknown>): () => void;
+  setWindows(routes: readonly (string | null)[]): void;
+  end(): void;
+}
+declare function rememberSession(options: RememberSessionOptions): DesktopSession;
+interface DesktopWindowState {
+  readonly platform: 'macos' | 'windows' | 'linux' | '';
+  readonly maximized: boolean;
+  readonly fullScreen: boolean;
+  readonly focused: boolean;
+}
+interface FramedWindow {
+  minimize(): unknown;
+  maximize(): unknown;
+  unmaximize(): unknown;
+  isMaximized(): boolean;
+  isFullScreen(): boolean;
+  on(name: string, handler: (event: unknown) => void): unknown;
+}
 declare function askForAttention(ffi: BunFfi, platform?: string): string | null;
 declare function showAppearance(window: number | bigint | null | undefined, preference: ColorSchemePreference, ffi: BunFfi, platform?: string): string | null;
 declare function systemColorScheme(options?: SystemColorSchemeOptions): Observable<'light' | 'dark'>;
@@ -105,9 +263,75 @@ interface SystemColorSchemeOptions {
     clearInterval: typeof clearInterval;
   };
 }
+declare function followDisplayRate(ffi: BunFfi, platform?: string): Promise<number>;
 declare function drawAtDisplayRate(view: number | bigint | null, ffi: BunFfi, platform?: string): string | null;
 declare function keepWebView2Running(ffi: BunFfi, platform?: string, env?: Record<string, string | undefined>): string | null;
 declare function webview2Arguments(base?: string): string;
+type TrayMenuItem = {
+  readonly type: 'divider';
+} | {
+  readonly label: string;
+  readonly action?: string;
+  readonly enabled?: boolean;
+  readonly checked?: boolean;
+  readonly submenu?: readonly TrayMenuItem[];
+};
+interface ElectrobunTray {
+  readonly visible: boolean;
+  setMenu(menu: ElectrobunTrayItem[]): unknown;
+  on(name: 'tray-clicked', handler: (event: unknown) => void): unknown;
+  remove(): unknown;
+}
+type ElectrobunTrayItem = {
+  type: 'divider';
+} | {
+  type: 'normal';
+  label: string;
+  action?: string;
+  enabled?: boolean;
+  checked?: boolean;
+  submenu?: ElectrobunTrayItem[];
+};
+interface DesktopTrayOptions {
+  readonly Tray: new (options: {
+    title?: string;
+    image?: string;
+    template?: boolean;
+    width?: number;
+    height?: number;
+  }) => ElectrobunTray;
+  readonly ffi: BunFfi;
+  readonly title: string;
+  readonly image?: string;
+  readonly icon?: string;
+  readonly template?: boolean;
+  readonly size?: number;
+  readonly menu: readonly TrayMenuItem[] | Observable<readonly TrayMenuItem[]>;
+  readonly onAction: (action: string) => void;
+  readonly platform?: string;
+  readonly run?: (command: readonly string[]) => string | null;
+}
+interface DesktopTray {
+  readonly shown: boolean;
+  remove(): void;
+}
+declare function desktopTray(options: DesktopTrayOptions): DesktopTray;
+interface ElectrobunGlobalShortcut {
+  register(accelerator: string, callback: () => void): boolean;
+  unregister(accelerator: string): boolean;
+}
+interface GlobalShortcutsOptions {
+  readonly GlobalShortcut: ElectrobunGlobalShortcut;
+  readonly platform?: string;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+}
+interface GlobalShortcuts {
+  set(name: string, accelerator: string, run: () => void): string | null;
+  get(name: string): string | null;
+  clear(name: string): void;
+  dispose(): void;
+}
+declare function globalShortcuts(options: GlobalShortcutsOptions): GlobalShortcuts;
 type DesktopServe = (options: {
   hostname: string;
   port: number;
@@ -217,12 +441,22 @@ interface DesktopWindowTransport {
   close: () => void;
   onClosed?: (closed: () => void) => void;
   onFocused?: (focused: () => void) => void;
+  show?: () => void;
   nativeWindow?: number | bigint | null;
+  window?: FramedWindow;
+  reload?: (route: string | null) => void;
 }
 interface DesktopWindowHandle {
   readonly id: number;
   readonly route: string | null;
+  readonly location: string | null;
+  readonly state: Observable<DesktopWindowState>;
+  minimize(): void;
+  toggleMaximize(): void;
   close(): void;
+}
+interface LostPage {
+  readonly recovery: 'reload' | 'replace' | 'none';
 }
 interface DesktopWindowOptions {
   readonly route?: string;
@@ -237,23 +471,32 @@ interface DesktopAppOptions {
   onLastWindowClosed?: () => void;
   native?: DesktopNative;
   onDeepLink?: (url: string) => boolean;
+  pageTimeoutMs?: number;
+  onPageLost?: (window: DesktopWindowHandle, page: LostPage) => void;
+  session?: DesktopSession;
   chunkBytes?: number;
 }
 interface DesktopApp {
   openWindow(options?: DesktopWindowOptions): DesktopWindowHandle;
+  restoreWindows(): boolean;
   readonly windows: readonly DesktopWindowHandle[];
   readonly windowCount: Observable<number>;
   setFrontWindow(window: DesktopWindowHandle): void;
+  show(): void;
+  setBadge(count: number | null): string | null;
   dispose(): void;
 }
 declare function createDesktopApp(options: DesktopAppOptions): DesktopApp;
 interface DesktopWindowsView {
   count: number;
   id: number;
+  window: DesktopWindowState;
 }
 interface DesktopWindowsCommands {
   open: () => void;
   closeThis: () => void;
+  minimizeThis: () => void;
+  toggleMaximizeThis: () => void;
 }
 declare const DesktopWindows: ChannelToken<DesktopWindowsView, DesktopWindowsCommands>;
 declare function windowsChannel(app: DesktopApp, window: DesktopWindowHandle): ServedChannel;
@@ -274,6 +517,7 @@ export {
   createScreenAgent,
   DesktopApp,
   DesktopAppOptions,
+  desktopTray,
   DesktopWindowHandle,
   DesktopWindowOptions,
   DesktopWindows,
@@ -281,39 +525,71 @@ export {
   DesktopWindowsView,
   DesktopWindowTransport,
   drawAtDisplayRate,
+  drawnTitleBar,
   electrobunNative,
+  followDisplayRate,
+  globalShortcuts,
   keepRunningWhenCovered,
   keepUpToDate,
   keepWebView2Running,
+  LostPage,
   macSignedBySameTeam,
   MenuItem,
   messageBoxConfirm,
   messageBoxRestart,
   readSystemColorScheme,
+  rememberSession,
+  rememberWindows,
   serveDesktopAgent,
   showAppearance,
+  showBadge,
+  showInFolder,
+  showSaveDialog,
   signingTeam,
   standardMenu,
   systemColorScheme,
+  TITLE_BAR_HEIGHT,
   toElectrobunMenu,
   type AvailableUpdate,
+  type BadgeOptions,
   type BunFfi,
   type DesktopAgent,
   type DesktopAgentOptions,
   type DesktopNative,
   type DesktopServe,
+  type DesktopSession,
+  type DesktopTray,
+  type DesktopTrayOptions,
   type DesktopUpdater,
+  type DesktopWindowState,
+  type ElectrobunGlobalShortcut,
   type ElectrobunMenuItem,
   type ElectrobunNativeOptions,
+  type ElectrobunTray,
+  type ElectrobunTrayItem,
   type ElectrobunUtils,
+  type FramedWindow,
+  type GlobalShortcuts,
+  type GlobalShortcutsOptions,
   type KeepUpToDateOptions,
+  type RememberedWindow,
+  type RememberSessionOptions,
+  type RememberWindowsOptions,
+  type RunDialog,
+  type SaveDialogOptions,
   type ScreenAgent,
   type ScreenAgentOptions,
   type ScreenAttachOptions,
+  type ShowInFolderOptions,
   type ShowMessageBox,
   type SystemColorSchemeOptions,
+  type TrayMenuItem,
   type UpdateKeeper,
   type UpdateOutcome,
+  type WindowDisplay,
+  type WindowFrame,
+  type WindowMemory,
+  type WindowPlace,
   webview2Arguments,
   windowsChannel,
   withWindowRoute
@@ -364,13 +640,68 @@ export {
   ChannelHostOptions,
   serveChannelsToWindow
 };
+// ==== title-bar.d.ts ====
+import {
+  TITLE_BAR_HEIGHT
+} from "./titleBarHeight.js";
+import {
+  ComponentContext,
+  Inputs,
+  IslandToken
+} from "gesso-framework";
+import {
+  UiChild,
+  UiColorValue
+} from "gesso-core";
+type WindowDragEvent = 'doublePress';
+declare const WindowDrag: IslandToken<Record<string, never>, WindowDragEvent>;
+interface WindowButtonLabels {
+  readonly minimize: string;
+  readonly maximize: string;
+  readonly restore: string;
+  readonly close: string;
+}
+interface WindowTitleBarProps {
+  title?: string;
+  height?: number;
+  backgroundColor?: UiColorValue;
+  leading?: UiChild;
+  children?: UiChild;
+  labels?: WindowButtonLabels;
+}
+declare function WindowTitleBar(inputs: Inputs<WindowTitleBarProps>, ctx: ComponentContext): UiChild;
+export {
+  TITLE_BAR_HEIGHT,
+  type WindowDragEvent,
+  WindowButtonLabels,
+  WindowDrag,
+  WindowTitleBar,
+  WindowTitleBarProps
+};
+// ==== titleBarHeight.d.ts ====
+declare const TITLE_BAR_HEIGHT = 36;
+declare function drawnTitleBar(height?: number): {
+  readonly titleBarStyle: 'hiddenInset';
+  readonly trafficLightOffset: {
+    readonly x: number;
+    readonly y: number;
+  };
+};
+export {
+  drawnTitleBar,
+  TITLE_BAR_HEIGHT
+};
 // ==== view.d.ts ====
 import {
   RemoteBridge,
   RemoteBridgeOptions
 } from "gesso-framework/remote";
+import {
+  IslandRegistration
+} from "gesso-framework";
 declare function withWindowRoute(viewUrl: string, route: string | null | undefined): string;
 declare function windowRoute(hash?: string): string;
+declare const windowDragIsland: IslandRegistration;
 type ElectrobunBridgeOptions = RemoteBridgeOptions;
 type ElectrobunBridge = RemoteBridge;
 declare const createElectrobunBridge: (options: ElectrobunBridgeOptions) => ElectrobunBridge;
@@ -378,12 +709,15 @@ type ScreenAgentMessage = unknown;
 declare function relayScreenAgent(app: {
   openRenderPort(key: string): MessagePort | undefined;
 }, send: (message: ScreenAgentMessage) => void): (message: ScreenAgentMessage) => void;
+declare function measureFrameRate(forMs?: number): Promise<number>;
 export {
   createElectrobunBridge,
   ElectrobunBridge,
   ElectrobunBridgeOptions,
+  measureFrameRate,
   relayScreenAgent,
   ScreenAgentMessage,
+  windowDragIsland,
   windowRoute,
   withWindowRoute
 };
@@ -392,15 +726,19 @@ import {
   createElectrobunBridge,
   ElectrobunBridge,
   ElectrobunBridgeOptions,
+  measureFrameRate,
   relayScreenAgent,
   ScreenAgentMessage,
+  windowDragIsland,
   windowRoute
 } from "./view.js";
 export {
   createElectrobunBridge,
   ElectrobunBridge,
   ElectrobunBridgeOptions,
+  measureFrameRate,
   relayScreenAgent,
   ScreenAgentMessage,
+  windowDragIsland,
   windowRoute
 };

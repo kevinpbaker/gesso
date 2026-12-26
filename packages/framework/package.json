@@ -1,6 +1,6 @@
 {
   "name": "gesso-framework",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "SwiftUI and Compose, for the web: declarative components, stores and a frame runtime that keeps the whole interface off the main thread.",
   "license": "MIT",
   "author": "Kevin Baker",
@@ -41,7 +41,8 @@
     "./testing": "./src/testing.ts",
     "./agent": "./src/agent/index.ts",
     "./remote": "./src/remote/index.ts",
-    "./embed": "./src/embed/index.ts"
+    "./embed": "./src/embed/index.ts",
+    "./export": "./src/export/index.ts"
   },
   "publishConfig": {
     "exports": {
@@ -72,6 +73,10 @@
       "./embed": {
         "types": "./dist/embed/index.d.ts",
         "default": "./dist/embed/index.js"
+      },
+      "./export": {
+        "types": "./dist/export/index.d.ts",
+        "default": "./dist/export/index.js"
       }
     },
     "access": "public"

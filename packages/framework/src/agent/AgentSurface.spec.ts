@@ -328,6 +328,26 @@ describe('an agent surface', () => {
     expect(result).toMatchObject({ isError: true, content: [{ text: 'broken.go failed: disk full' }] });
   });
 
+  it('reports a command that fails later as a failed call, without waiting out the settle time', async () => {
+    const Remote = defineChannel('remote', { view: {}, commands: {} as { save(): Promise<void> } });
+    const surface = agentSurface(
+      [
+        serve(Remote, {
+          view: {},
+          commands: {
+            save: async () => {
+              await new Promise(resolve => setTimeout(resolve, 1));
+              throw new Error('the server refused it');
+            }
+          }
+        })
+      ],
+      { quietMs: 5, settleMs: 60_000 }
+    );
+    const result = await surface.call('remote_save', { arguments: [] });
+    expect(result).toMatchObject({ isError: true, content: [{ text: 'remote.save failed: the server refused it' }] });
+  });
+
   it('still offers a channel nobody described, taking positional arguments', async () => {
     const Bare = defineChannel('counter', { view: { count: 0 }, commands: {} as { add(by: number): void } });
     const count = new BehaviorSubject(0);

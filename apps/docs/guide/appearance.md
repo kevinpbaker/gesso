@@ -29,10 +29,11 @@ writes new colours onto the nodes that are already there. No component
 function runs again and nothing is rebuilt, so a large screen changes
 appearance in one frame.
 
-`textStyle` goes with it. A theme's palette answers colour tokens such
-as `backgroundColor="surface"`, but text that names no colour takes it
-from the type scale in the environment. A root that provides only
-`theme` leaves unstyled text in the default black.
+`textStyle` goes with it, and gives the text below the theme's own font
+and size. It brings a colour too. Text that names no colour takes the
+colour of the nearest `textStyle`, or the theme's `text` where there is
+none. So take the style from the same theme, as here: a style that stays
+the same while the theme changes leaves dark text on a dark background.
 
 `lightTheme` and `darkTheme` ship with `gesso-core` as a starting point.
 The framework reports which appearance the platform is in and has no

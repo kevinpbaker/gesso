@@ -2,8 +2,16 @@ import { BehaviorSubject } from 'rxjs';
 import { map } from 'rxjs/operators';
 
 import { percent } from 'gesso-core';
-import { Button, DataGrid, type DataGridCell, type DataGridColumn } from 'gesso-components';
-import { internalState, type ComponentContext, type Inputs } from 'gesso-framework';
+import { Button, DataGrid, TextInput, type DataGridCell, type DataGridColumn } from 'gesso-components';
+import {
+  computed,
+  internalState,
+  pagesOf,
+  rowSource,
+  type ComponentContext,
+  type Inputs,
+  type RowQuery
+} from 'gesso-framework';
 import type { WorkbenchFixture } from '../fixture';
 
 const NAMES = ['Ravi', 'Ana', 'Mikael', 'Yuki', 'Priya', 'Tomas', 'Noor', 'Elif', 'Sam', 'Ines', 'Kofi', 'Wei'];
@@ -271,6 +279,124 @@ function DrivenGrid(_inputs: Inputs<{}>, _ctx: ComponentContext) {
   );
 }
 
+const REMOTE_ROWS = 1_000_000;
+const REMOTE_COLUMNS: readonly DataGridColumn[] = [
+  { key: 'id', header: '#', width: 96, align: 'end', sortable: true },
+  { key: 'name', header: 'Name', width: 150, editable: true },
+  { key: 'score', header: 'Score', width: 80, editable: true, align: 'end' }
+];
+
+/**
+ * A million rows that exist nowhere: each range is made up when it is
+ * asked for, half a second later, and every fifth request can be made to
+ * fail. Only # sorts, since that needs no data to do.
+ */
+function RemoteGrid(_inputs: Inputs<{}>, _ctx: ComponentContext) {
+  const failing = internalState(false);
+  const requests = internalState(0);
+  const edits = new Map<number, Record<string, string>>();
+  const rows = rowSource({
+    load: async ({ start, limit, sort, filter }: RowQuery<string>) => {
+      requests.value += 1;
+      const fails = failing.value && requests.value % 5 === 0;
+      await new Promise(resolve => setTimeout(resolve, 500));
+      if (fails) {
+        throw new Error('The server did not answer.');
+      }
+      // A filter is a name, and every twelfth row has each.
+      const at = NAMES.findIndex(name => name.toLowerCase().startsWith(filter.toLowerCase()));
+      const total = filter === '' ? REMOTE_ROWS : at < 0 ? 0 : Math.ceil((REMOTE_ROWS - at) / NAMES.length);
+      const made = Array.from({ length: Math.max(0, Math.min(limit, total - start)) }, (_, index) => {
+        const place = sort?.direction === 'descending' ? total - 1 - start - index : start + index;
+        const row = filter === '' ? place : at + place * NAMES.length;
+        return { id: row + 1, name: seed(row, 'name'), score: seed(row, 'score'), ...edits.get(row + 1) };
+      });
+      return { rows: made, total };
+    },
+    by: row => row.id,
+    filter: ''
+  });
+  return (
+    <column gap={8} width={percent(100)} height={percent(100)}>
+      <row gap={6} y="end">
+        <TextInput label="Name starts with" width={160} onChange={text => rows.filterBy(text)} />
+        <Button label="Reload" size="small" variant="outlined" onClick={() => rows.reload()} />
+        <Button label="Retry" size="small" variant="outlined" onClick={() => rows.retry()} />
+        <Button
+          label={computed(() => (failing.value ? 'Stop failing' : 'Fail every fifth'))}
+          size="small"
+          variant="outlined"
+          onClick={() => (failing.value = !failing.value)}
+        />
+      </row>
+      <DataGrid
+        label="People"
+        columns={REMOTE_COLUMNS}
+        source={rows}
+        onCellChange={(row, column, value) =>
+          void rows.edit(row, { [column]: value }, async person => {
+            await new Promise(resolve => setTimeout(resolve, 500));
+            if (value === '') {
+              throw new Error('A cell cannot be emptied.');
+            }
+            edits.set(person.id, { ...edits.get(person.id), [column]: value });
+          })
+        }
+        flexGrow={1}
+        minHeight={0}
+      />
+      <text textStyle="bodySmall" color="textMuted">
+        {computed(
+          () =>
+            `${rows.rowCount.value.toLocaleString('en-US')} rows, ${requests.value} requests, ` +
+            `${rows.saving.value} saving${rows.loading.value ? ', loading' : ''}${rows.error.value === null ? '' : `. ${rows.error.value}`}`
+        )}
+      </text>
+    </column>
+  );
+}
+
+interface GroupedPerson {
+  readonly id: number;
+  readonly name: string;
+  readonly score: string;
+  readonly band: string | null;
+}
+const GROUPED: readonly GroupedPerson[] = Array.from({ length: 600 }, (_, row) => ({
+  id: row + 1,
+  name: seed(row, 'name'),
+  score: seed(row, 'score'),
+  band: ['Bronze', 'Silver', 'Gold', null][(row * 7) % 4]!
+}));
+
+/** People in groups by a column the grid shows, over an array. */
+function GroupedGrid(_inputs: Inputs<{}>, _ctx: ComponentContext) {
+  const people = rowSource<GroupedPerson>({ load: pagesOf(GROUPED), by: person => person.id, group: 'band' });
+  return (
+    <column gap={8} width={percent(100)} height={percent(100)}>
+      <row gap={6}>
+        <Button label="Open all" size="small" variant="outlined" onClick={() => people.setAllOpen(true)} />
+        <Button label="Close all" size="small" variant="outlined" onClick={() => people.setAllOpen(false)} />
+        <Button
+          label={computed(() => (people.group.value === null ? 'Group' : 'Ungroup'))}
+          size="small"
+          variant="outlined"
+          onClick={() => people.groupBy(people.group.value === null ? 'band' : null)}
+        />
+      </row>
+      <DataGrid
+        label="People by band"
+        columns={[...REMOTE_COLUMNS, { key: 'band', header: 'Band', width: 100 }]}
+        source={people}
+        rowHeader
+        onCellChange={(row, column, value) => void people.edit(row, { [column]: value }, async () => {})}
+        flexGrow={1}
+        minHeight={0}
+      />
+    </column>
+  );
+}
+
 export const dataGridFixture: WorkbenchFixture = {
   id: 'data-grid',
   name: 'DataGrid',
@@ -415,6 +541,22 @@ export const dataGridFixture: WorkbenchFixture = {
       height: 300,
       stretch: true,
       render: () => <LiveGrid rows={30} columns={COLUMNS} disabled />
+    },
+    {
+      name: 'Rows in groups',
+      try: 'Four headings, each with a chevron, a name in bold and a grey count: Bronze, Gold, Silver and "No value". Click one: it closes, the chevron turns to point right, and the heading does not move. With the keyboard: Down from the last row of a group lands on the next heading, outlined across the whole grid; Left closes it, Right opens it, Enter and Space turn it. Select from one group into the next with Shift+Down and copy: no heading is in the text. Edit a Name, close its group with Close all and open it again: the edit is there. Click the # header twice: each group is sorted on its own.',
+      width: 520,
+      height: 400,
+      stretch: true,
+      render: () => <GroupedGrid />
+    },
+    {
+      name: 'A million rows from a slow server',
+      try: 'Each cell shows a grey bar until its row arrives, half a second later. Drag the thumb from top to bottom in one move: the line below counts a handful of requests, not thousands, and the rows at the bottom are 999,9xx. Click the # header twice: the old rows stay until row 1,000,000 is at the top. Alt+Shift+Up on a # cell sorts too. Type "ravi" in the field: 83,334 rows, back at the top. Edit a Name: it is drawn at once and "1 saving" shows for half a second. Delete a Name: it comes back, and the line says why. Fail every fifth, then scroll about: the line reports the failure and Retry fills the bars it left. Select a few hundred rows with Shift+Page Down and copy: every row is in the paste.',
+      width: 560,
+      height: 420,
+      stretch: true,
+      render: () => <RemoteGrid />
     },
     {
       name: 'Driven from outside',

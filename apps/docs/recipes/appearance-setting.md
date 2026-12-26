@@ -33,7 +33,7 @@ A `computed` emits only when its result changes. That matters here, because `the
 
 ### Provide it at the app's root
 
-The `column` that provides `theme` is the app's root, so every control below it follows the setting without knowing it exists. The radio group and the conversation card name only theme tokens, such as `color="textMuted"`. It provides `textStyle` beside `theme`, for the reason [light and dark](/guide/appearance#reading-it-in-a-component) gives: text that names no colour takes its colour from the type scale.
+The `column` that provides `theme` is the app's root, so every control below it follows the setting without knowing it exists. The radio group and the conversation card name only theme tokens, such as `color="textMuted"`. It provides `textStyle` beside `theme`, for the reason [light and dark](/guide/appearance#reading-it-in-a-component) gives: text that names no colour takes the colour of the nearest `textStyle`, so the style has to change with the theme.
 
 A theme provided again overrides the one above it, for its subtree only. This example sits inside this site's own themed root and overrides it. The same mechanism gives a light app a dark panel. [Themes and the environment](/appearance/themes-and-the-environment) covers how a theme is provided and what a change costs.
 

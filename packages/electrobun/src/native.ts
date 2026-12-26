@@ -15,7 +15,9 @@
  *   import Electrobun, { ApplicationMenu, ContextMenu, Utils } from 'electrobun/main';
  *   const native = electrobunNative({
  *     Utils, ApplicationMenu, ContextMenu, events: Electrobun.events,
- *     readFile: path => Bun.file(path).bytes()
+ *     readFile: path => Bun.file(path).bytes(),
+ *     writeFile: (path, bytes) => Bun.write(path, bytes),
+ *     ffi
  *   });
  *   createDesktopApp({ native, … });
  *
@@ -34,6 +36,13 @@ import {
   type NativeResult
 } from 'gesso-framework';
 
+import type { BunFfi } from './awake';
+import { hasBadge, showBadge, type BadgeOptions } from './badge';
+import { dragFiles, hasDragFiles, readyToDragFiles } from './dragFiles';
+import { hasSaveDialog, showSaveDialog } from './saveDialog';
+import { showInFolder, type ShowInFolderOptions } from './showInFolder';
+import { fileStage, stageModules } from './stageFiles';
+
 /** The `Utils` functions this calls, as `electrobun/main` exports them. */
 export interface ElectrobunUtils {
   openFileDialog(options: {
@@ -48,6 +57,7 @@ export interface ElectrobunUtils {
   clipboardWriteImage?(png: Uint8Array): unknown;
   clipboardReadImage?(): Uint8Array | null | undefined;
   showNotification(options: { title: string; subtitle?: string; body?: string; silent?: boolean }): unknown;
+  showItemInFolder?(path: string): unknown;
 }
 
 /** One menu item, in the shape Electrobun's menus take. */
@@ -80,6 +90,31 @@ export interface ElectrobunNativeOptions {
    * picked file comes with its path and no bytes, as `read: false` asks.
    */
   readonly readFile?: (path: string) => Promise<Uint8Array>;
+  /**
+   * Writes a file where the person chose to save it:
+   * `(path, bytes) => Bun.write(path, bytes)`. Without it a save that
+   * carries bytes is unsupported, before anyone is asked where.
+   */
+  readonly writeFile?: (path: string, bytes: Uint8Array) => unknown;
+  /**
+   * The `bun:ffi` module, for the save dialog, which Electrobun does not
+   * have; see `showSaveDialog`. Without it there is none on macOS and
+   * Windows, and Linux needs `zenity` or `kdialog` installed. A badge on
+   * Windows and Linux needs it too, and so do files dragged out of the
+   * window on macOS and Windows.
+   */
+  readonly ffi?: BunFfi;
+  /** `Dock` from `electrobun/main`, for a badge on macOS. Without it there is none there. */
+  readonly Dock?: BadgeOptions['Dock'];
+  /** The name of the application's desktop entry on Linux, for its badge; see `BadgeOptions.desktopFile`. */
+  readonly desktopFile?: string;
+  /** Shows the save dialog in place of `showSaveDialog`. For tests, or a dialog of your own. */
+  readonly saveDialog?: typeof showSaveDialog;
+  /** Shows a file in its folder in place of `showInFolder`. For tests. */
+  readonly showInFolder?: (path: string, options: ShowInFolderOptions) => Promise<string | null>;
+  /** Puts files on disk in place of `fileStage`, and drags them in place of `dragFiles`. For tests. */
+  readonly stageFiles?: ReturnType<typeof fileStage>;
+  readonly dragFiles?: typeof dragFiles;
   /** `process.platform`. Defaults to it where there is a `process`. */
   readonly platform?: string;
   /**
@@ -93,12 +128,20 @@ export interface ElectrobunNativeOptions {
 
 /** What `createDesktopApp({ native })` takes: requests in, events out. */
 export interface DesktopNative {
-  perform(request: NativeRequest): Promise<NativeResult>;
+  /** `nativeWindow` is the window that asked, when its transport says; see `DesktopWindowTransport.nativeWindow`. */
+  perform(request: NativeRequest, nativeWindow?: number | bigint | null): Promise<NativeResult>;
+  /**
+   * Puts a count on the application's icon, over `windows` where the icon
+   * is each window's own. `app.setBadge` calls it.
+   */
+  setBadge?(count: number | null, windows: readonly (number | bigint)[]): NativeResult;
   listen(listener: (event: NativeEvent) => void): () => void;
 }
 
 /** A context menu's actions carry this prefix and a number, so a click is told from an application menu's. */
 const CONTEXT_PREFIX = 'gesso-context:';
+
+const NO_DRAG = nativeUnsupported('Dragging files out needs `bun:ffi` here: pass it to electrobunNative as `ffi`.');
 
 const MEDIA_TYPES: Readonly<Record<string, string>> = {
   txt: 'text/plain',
@@ -116,8 +159,7 @@ const MEDIA_TYPES: Readonly<Record<string, string>> = {
   zip: 'application/zip'
 };
 
-function platformOf(given: string | undefined): NativeCapabilities['platform'] {
-  const name = given ?? (globalThis as { process?: { platform?: string } }).process?.platform ?? '';
+function platformOf(name: string): NativeCapabilities['platform'] {
   return name === 'darwin' ? 'macos' : name === 'win32' ? 'windows' : 'linux';
 }
 
@@ -201,7 +243,8 @@ export function aroundStandardMenu(appName: string): (menu: ElectrobunMenuItem[]
 
 /** `NativeService` answered with Electrobun's own. See the module comment for wiring. */
 export function electrobunNative(options: ElectrobunNativeOptions): DesktopNative {
-  const platform = platformOf(options.platform);
+  const system = options.platform ?? (globalThis as { process?: { platform?: string } }).process?.platform ?? '';
+  const platform = platformOf(system);
   const listeners = new Set<(event: NativeEvent) => void>();
   const emit = (event: NativeEvent): void => {
     for (const listener of [...listeners]) {
@@ -263,8 +306,23 @@ export function electrobunNative(options: ElectrobunNativeOptions): DesktopNativ
     notifications: true,
     filePaths: true,
     startIn: true,
-    clipboardImages: options.Utils.clipboardWriteImage !== undefined
+    saveDialog: options.saveDialog !== undefined || hasSaveDialog(options.ffi, system),
+    clipboardImages: options.Utils.clipboardWriteImage !== undefined,
+    showInFolder: platform === 'linux' || options.Utils.showItemInFolder !== undefined,
+    badge: hasBadge(options, system),
+    dragFiles: hasDragFiles(options.ffi, system)
   };
+  const setBadge = (count: number | null, windows: readonly (number | bigint)[]): NativeResult => {
+    if (!capabilities.badge) {
+      return nativeUnsupported(
+        `A badge needs electrobunNative to be passed ${platform === 'macos' ? '`Dock`' : '`ffi`'}.`
+      );
+    }
+    const why = showBadge(count, windows, { ...options, platform: system });
+    return why === null ? nativeResult('ok') : nativeResult('failed', { error: why });
+  };
+
+  const stage = options.stageFiles ?? fileStage(stageModules);
 
   const pick = async (request: Extract<NativeRequest, { op: 'pick' }>): Promise<NativeResult> => {
     const extensions = request.accept.flatMap(filter => filter.extensions).map(ext => ext.replace(/^\./, ''));
@@ -296,12 +354,41 @@ export function electrobunNative(options: ElectrobunNativeOptions): DesktopNativ
     return nativeResult('ok', { files });
   };
 
-  const perform = async (request: NativeRequest): Promise<NativeResult> => {
+  const save = async (
+    { name, accept, bytes, startIn }: Extract<NativeRequest, { op: 'save' }>,
+    nativeWindow: number | bigint | null | undefined
+  ): Promise<NativeResult> => {
+    if (!capabilities.saveDialog) {
+      return nativeUnsupported('A save dialog needs `bun:ffi` here: pass it to electrobunNative as `ffi`.');
+    }
+    if (bytes !== undefined && options.writeFile === undefined) {
+      return nativeUnsupported('Nothing here can write the file: pass electrobunNative a `writeFile`.');
+    }
+    const path = await (options.saveDialog ?? showSaveDialog)(
+      { name, accept, nativeWindow, ...(startIn === undefined ? {} : { startIn }) },
+      options.ffi,
+      system
+    );
+    if (path === null) {
+      return nativeResult('cancelled');
+    }
+    if (bytes !== undefined) {
+      await options.writeFile!(path, bytes);
+    }
+    const saved = baseName(path);
+    return nativeResult('ok', {
+      files: [{ name: saved, kind: 'file', path, mediaType: mediaTypeOf(saved), bytes: new Uint8Array() }]
+    });
+  };
+
+  const perform = async (request: NativeRequest, nativeWindow?: number | bigint | null): Promise<NativeResult> => {
     switch (request.op) {
       case 'capabilities':
         return nativeResult('ok', { capabilities });
       case 'pick':
         return pick(request);
+      case 'save':
+        return save(request, nativeWindow);
       case 'clipboardWrite':
         if (request.png !== undefined) {
           if (options.Utils.clipboardWriteImage === undefined) {
@@ -331,6 +418,40 @@ export function electrobunNative(options: ElectrobunNativeOptions): DesktopNativ
         });
         return nativeResult('ok');
       }
+      case 'showInFolder': {
+        if (!capabilities.showInFolder) {
+          return nativeUnsupported('This Electrobun has no showItemInFolder.');
+        }
+        const why = await (options.showInFolder ?? showInFolder)(request.path, {
+          Utils: options.Utils,
+          platform: system
+        });
+        return why === null ? nativeResult('ok') : nativeResult('failed', { error: why });
+      }
+      case 'badge':
+        return setBadge(request.count, nativeWindow ? [nativeWindow] : []);
+      case 'stageFiles': {
+        if (!capabilities.dragFiles) {
+          return NO_DRAG;
+        }
+        const paths = stage(request.files);
+        readyToDragFiles(system);
+        return nativeResult('ok', {
+          files: paths.map((path): NativeFile => {
+            const name = baseName(path);
+            return { name, kind: 'file', path, mediaType: mediaTypeOf(name), bytes: new Uint8Array() };
+          })
+        });
+      }
+      case 'dragFiles': {
+        if (!capabilities.dragFiles || options.ffi === undefined) {
+          return NO_DRAG;
+        }
+        const effect = await (options.dragFiles ?? dragFiles)(request, nativeWindow, options.ffi, system);
+        return effect === null ? nativeResult('ok') : nativeResult('ok', { action: effect });
+      }
+      case 'print':
+        return nativeUnsupported('The window prints for itself: its bridge does not send this here.');
       case 'setMenu':
         if (!menuBar || options.ApplicationMenu === undefined) {
           return nativeUnsupported(
@@ -357,10 +478,11 @@ export function electrobunNative(options: ElectrobunNativeOptions): DesktopNativ
   };
 
   return {
-    perform: request =>
-      perform(request).catch((error: unknown) =>
+    perform: (request, nativeWindow) =>
+      perform(request, nativeWindow).catch((error: unknown) =>
         nativeResult('failed', { error: error instanceof Error ? error.message : String(error) })
       ),
+    setBadge,
     listen(listener) {
       listeners.add(listener);
       return () => {

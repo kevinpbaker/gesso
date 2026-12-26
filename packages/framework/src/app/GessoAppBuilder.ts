@@ -1,3 +1,4 @@
+import { registerHyphenation, type HyphenationSource } from 'gesso-core';
 import { createComponent } from '../createComponent';
 import { AgentActivityService } from './AgentActivityService';
 import type { FrameworkChild } from '../ComponentElement';
@@ -52,6 +53,7 @@ export class GessoAppBuilder {
   private mediaOptions: MediaOptions | undefined;
   private fontDeclarations: readonly FontFamilyDeclaration[] | undefined;
   private app: GessoApp | undefined;
+  private host: HTMLElement | undefined;
   /** The mounted app's channel registry, for the workers an agent port asks. */
   private channelHandle: ChannelRegistryHandle | undefined;
   private webmcpChoice: boolean | WebMcpChoice = false;
@@ -159,6 +161,25 @@ export class GessoAppBuilder {
   }
 
   /**
+   * Gives `hyphens="auto"` a language's hyphenation, by its BCP 47 tag:
+   *
+   *   createSyncApp(AppRoot).useHyphenation({
+   *     en: () => import('gesso-core/hyphenation/en-us'),
+   *     de: () => import('gesso-core/hyphenation/de')
+   *   });
+   *
+   * Each is loaded the first time a text is hyphenated in it, and the
+   * text is laid out again when it arrives. `en` answers for `en-GB`
+   * too, and the first one listed for text that names no language.
+   */
+  useHyphenation(languages: Readonly<Record<string, HyphenationSource>>): this {
+    for (const [lang, source] of Object.entries(languages)) {
+      registerHyphenation(lang, source);
+    }
+    return this;
+  }
+
+  /**
    * How the app's url is kept: `path` (pushState, the default in a
    * browser), `hash`, or `memory`. See `shellHistory`.
    *
@@ -214,6 +235,11 @@ export class GessoAppBuilder {
   onError(listener: SyncErrorListener): this {
     this.errorListener = listener;
     return this;
+  }
+
+  /** The element the app is mounted in, mirroring `WorkerApp.element`. */
+  get element(): HTMLElement | undefined {
+    return this.host;
   }
 
   /**
@@ -322,6 +348,7 @@ export class GessoAppBuilder {
       app.onDevtools(this.devtoolsListener);
     }
     this.app = app;
+    this.host = element;
     this.channelHandle = channels;
     app.mount();
     this.connectWebMcp(app);
@@ -329,6 +356,7 @@ export class GessoAppBuilder {
       this.disconnectWebMcp?.();
       this.disconnectWebMcp = null;
       this.app = undefined;
+      this.host = undefined;
       this.channelHandle = undefined;
       app.dispose();
       channels.dispose();

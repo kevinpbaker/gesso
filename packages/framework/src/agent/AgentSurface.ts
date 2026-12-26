@@ -345,15 +345,16 @@ export function agentSurface(channels: readonly ServedChannel[], options: AgentS
    * the first quiet window ends, and returning then would hand the
    * agent the view from before it. A command that changes nothing at
    * all waits out `settleMs`, which is the price of not being able to
-   * tell it from one that is still working.
+   * tell it from one that is still working. A command that `failed`
+   * meanwhile has nothing more to wait for.
    */
-  const settle = async (entry: Entry, before: number) => {
+  const settle = async (entry: Entry, before: number, failed: () => boolean) => {
     const start = Date.now();
     for (;;) {
       await new Promise(resolve => setTimeout(resolve, quietMs));
       const now = Date.now();
       const changed = entry.changes > before;
-      if ((changed && now - entry.lastChange >= quietMs) || now - start >= settleMs) {
+      if (failed() || (changed && now - entry.lastChange >= quietMs) || now - start >= settleMs) {
         return;
       }
     }
@@ -525,21 +526,36 @@ export function agentSurface(channels: readonly ServedChannel[], options: AgentS
         return refused;
       }
     }
-    const handler = entry.served.source.commands?.[command] as ((...values: unknown[]) => void) | undefined;
+    const handler = entry.served.source.commands?.[command] as ((...values: unknown[]) => unknown) | undefined;
     if (handler === undefined) {
       return failure(`${channel} has no command ${command}.`);
     }
     const before = entry.changes;
-    // What the agent last could have seen, to tell it when a command left it as it was: commands return
-    // nothing, so a view that did not move is the only sign that one had nothing to act on. Compared as
+    // What the agent last could have seen, to tell it when a command left it as it was: a view that did
+    // not move is the only sign that one had nothing to act on. Compared as
     // text, because a source that sends an equal value again counts as a change.
     const was = JSON.stringify(shown(entry));
+    const failed = (error: unknown): AgentToolResult =>
+      failure(`${channel}.${command} failed: ${error instanceof Error ? error.message : String(error)}`);
+    let late: AgentToolResult | undefined;
+    let answered = false;
     try {
-      handler(...positional);
+      // A command may finish later, and fail then: a save the server refuses.
+      Promise.resolve(handler(...positional)).catch((error: unknown) => {
+        if (answered) {
+          // The agent has its answer. Left unhandled, as it would be with no agent, so it is still heard of.
+          throw error;
+        }
+        late = failed(error);
+      });
     } catch (error) {
-      return failure(`${channel}.${command} failed: ${error instanceof Error ? error.message : String(error)}`);
+      return failed(error);
     }
-    await settle(entry, before);
+    await settle(entry, before, () => late !== undefined);
+    answered = true;
+    if (late !== undefined) {
+      return late;
+    }
     if (JSON.stringify(shown(entry)) === was) {
       return viewResult(
         entry,

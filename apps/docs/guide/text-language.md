@@ -43,6 +43,7 @@ on the text itself, as the example does.
 | --------------------------- | --------------------------------------------------------------------------- |
 | The canvas                  | The glyph forms a font draws, where the font has more than one set          |
 | The editable's hidden field | The language the platform's spellchecker uses; some input methods switch    |
+| Hyphenation                 | The rules [`hyphens="auto"`](/guide/hyphenation) breaks a word by           |
 | The semantics mirror        | The voice a screen reader reads the text in                                 |
 | Layout                      | Another glyph can be another width, so a new `lang` lays the text out again |
 

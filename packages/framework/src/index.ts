@@ -19,6 +19,21 @@ export { fanOut, FanCell, FanOut, type FanKey, type FanOutOptions } from './fanO
 export { select, type SelectOptions } from './select';
 export { resource, Resource, type ResourceOptions, type ResourceState, type ResourceStatus } from './resource';
 export { mutate, type Mutation, type MutateOptions } from './mutate';
+export {
+  pagesOf,
+  rowSource,
+  type PagesOfOptions,
+  type RowGroup,
+  type RowGroupValue,
+  type RowHeading,
+  type RowPage,
+  type RowQuery,
+  type RowSort,
+  type RowSource,
+  type RowSourceOptions,
+  type RowsReplaced,
+  type RowWindow
+} from './rowSource';
 export { debounced, throttled } from './debounce';
 export { Each, each, type EachKey, type EachProps } from './each';
 export { Show, show, type ShowProps } from './show';
@@ -64,6 +79,7 @@ export {
   type OverlayRect
 } from './overlay/OverlayService';
 export { OverlayScope, type OverlayScopeProps } from './overlay/OverlayScope';
+export { ErrorBoundary, type ErrorBoundaryFailure, type ErrorBoundaryProps } from './ErrorBoundary';
 export { StartingInputs, type StartingInputsProps } from './StartingInputs';
 export { StartingInputsKey, type StartingInputsByName, type StartingInputsRecord } from './startingInputsKey';
 export {
@@ -243,8 +259,12 @@ export {
   type RouteDefinition,
   type RouteGuard,
   type RouteOptions,
-  type RouteTarget
+  type RoutePlace,
+  type RouteTarget,
+  type ScreenHere,
+  type ScreenOnDemand
 } from './router/RouteDefinition';
+export type { LoadedScreen } from './router/LoadedScreen';
 export { buildPath, formatUrl, parseUrl, type RouteParams } from './router/RoutePath';
 export {
   createShellHistory,

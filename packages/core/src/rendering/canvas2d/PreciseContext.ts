@@ -480,6 +480,12 @@ export class PreciseContext implements Canvas2DContext, PaintContext2D {
   set filter(value) {
     this.inner.filter = value;
   }
+  get globalCompositeOperation() {
+    return this.inner.globalCompositeOperation!;
+  }
+  set globalCompositeOperation(value) {
+    this.inner.globalCompositeOperation = value;
+  }
   get letterSpacing() {
     return this.inner.letterSpacing;
   }

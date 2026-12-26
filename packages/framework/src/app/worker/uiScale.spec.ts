@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { EditingState } from 'gesso-core';
 
 import { clampUiScale, UiScaleBoundary } from './uiScale';
 import type { RuntimeToShellMessage, ShellToRuntimeMessage } from './RenderWorkerProtocol';
@@ -84,10 +85,36 @@ describe('UiScaleBoundary', () => {
       x: 20,
       y: 30
     });
+    expect(boundary.inbound({ type: 'dragOut', id: 1, phase: 'over', x: 40, y: 60 })).toMatchObject({ x: 20, y: 30 });
+    expect(boundary.inbound({ type: 'dragOut', id: 1, phase: 'leave' })).toEqual({
+      type: 'dragOut',
+      id: 1,
+      phase: 'leave'
+    });
     expect(boundary.inbound({ type: 'viewportInsets', insets: { top: 20, right: 0, bottom: 300, left: 0 } })).toEqual({
       type: 'viewportInsets',
       insets: { top: 10, right: 0, bottom: 150, left: 0 }
     });
+  });
+
+  it('takes where a scrolled element is to the page and what a reader scrolled it to back', () => {
+    const boundary = at(2);
+    const update = {
+      patches: [],
+      boxes: [{ id: 'row', box: { x: 0, y: -10, width: 50, height: 20 }, scrolled: { x: 0, y: 40 } }],
+      scrolls: [{ id: 'list', x: 0, y: 40, width: 50, height: 500 }]
+    };
+    expect(boundary.outbound({ type: 'semantics', update })).toEqual({
+      type: 'semantics',
+      update: {
+        patches: [],
+        boxes: [{ id: 'row', box: { x: 0, y: -20, width: 100, height: 40 }, scrolled: { x: 0, y: 80 } }],
+        scrolls: [{ id: 'list', x: 0, y: 80, width: 100, height: 1000 }]
+      }
+    });
+    expect(
+      boundary.inbound({ type: 'semanticsAction', action: { id: 'list', action: 'scroll', x: 0, y: 80 } })
+    ).toEqual({ type: 'semanticsAction', action: { id: 'list', action: 'scroll', x: 0, y: 40 } });
   });
 
   it("puts the caret, the mirror's boxes, a surface's box and what covers it into the page's pixels", () => {
@@ -104,6 +131,21 @@ describe('UiScaleBoundary', () => {
       }
     });
     expect(caret).toMatchObject({ state: { caret: { x: 20, y: 10, width: 2, height: 32 } } });
+    // A spellchecked field's look: where it is in the page's pixels, its own lengths as they are, drawn at the scale.
+    const look = { x: 4, y: 8, scale: 1.5, width: 90, height: 40, lineHeight: 20, font: '400 14px sans-serif' };
+    const box = { x: 1, y: 2, width: 30, height: 40 };
+    const looked = boundary.outbound({
+      type: 'editing',
+      state: { caret: box, look: { ...look, clip: box, cuts: [box] } } as unknown as EditingState
+    });
+    const twice = { x: 2, y: 4, width: 60, height: 80 };
+    expect(looked).toMatchObject({ state: { look: { ...look, x: 8, y: 16, scale: 3, clip: twice, cuts: [twice] } } });
+    const offer = { id: 1, text: 'a', files: [], box: { x: 1, y: 2, width: 3, height: 4 } };
+    expect(boundary.outbound({ type: 'dragOffer', offer })).toEqual({
+      type: 'dragOffer',
+      offer: { ...offer, box: { x: 2, y: 4, width: 6, height: 8 } }
+    });
+    expect(boundary.outbound({ type: 'dragOffer', offer: null })).toEqual({ type: 'dragOffer', offer: null });
     expect(
       boundary.outbound({
         type: 'semantics',

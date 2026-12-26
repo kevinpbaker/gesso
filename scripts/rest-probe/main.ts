@@ -16,6 +16,8 @@ interface Result {
   readonly calls: readonly (readonly unknown[])[];
   readonly wire: readonly unknown[];
   readonly errors: readonly string[];
+  /** What each request came back with, as text, in the order asked. */
+  readonly answers: readonly string[];
 }
 
 const errors: string[] = [];
@@ -32,9 +34,14 @@ const probe = handle.registry.get(Probe);
 
 probe.send.move(2, 7, 'because the check said so');
 
+let answers: readonly string[] = [];
+void Promise.all(
+  [8, 7].map(of => probe.request.half(of).then(String, (error: Error) => `${error.name}: ${error.message}`))
+).then(all => (answers = all));
+
 const out = document.getElementById('out')!;
 const publish = (): void => {
-  const result: Result = { calls: probe.view.calls.value, wire: probe.view.wire.value, errors };
+  const result: Result = { calls: probe.view.calls.value, wire: probe.view.wire.value, errors, answers };
   (window as unknown as { gessoProbe: Result }).gessoProbe = result;
   out.textContent = JSON.stringify(result, null, 2);
 };

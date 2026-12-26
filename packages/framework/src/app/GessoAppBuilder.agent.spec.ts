@@ -142,6 +142,16 @@ describe('a single-thread app, asked by an agent', () => {
     unmount();
   });
 
+  it('says which element it is in, while it is in one', () => {
+    const { builder } = counterApp();
+    const host = mockHost();
+    expect(builder.element).toBeUndefined();
+    const unmount = builder.mountSync(host);
+    expect(builder.element).toBe(host);
+    unmount();
+    expect(builder.element).toBeUndefined();
+  });
+
   it('registers with WebMCP once mounted when asked, and removes it all on unmount', async () => {
     const tools = new Map<string, unknown>();
     const modelContext: ModelContextLike = {

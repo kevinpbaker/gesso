@@ -85,6 +85,10 @@ class PageElement {
   getAttribute(name: string): string | null {
     return this.attributes.get(name) ?? null;
   }
+  getAttributeNames(): string[] {
+    return [...this.attributes.keys()];
+  }
+
   removeAttribute(name: string): void {
     this.attributes.delete(name);
   }
@@ -159,6 +163,8 @@ const VALUES = {
   disabled: [undefined, undefined, true],
   lang: [undefined, undefined, 'fr'],
   states: [undefined, ['selected'], ['busy', 'selected']],
+  // What scrolls has a record though it says nothing.
+  overflow: [undefined, undefined, undefined, 'auto'],
   valueNow: [undefined, 1, 2],
   description: [undefined, 'more']
 } as const;

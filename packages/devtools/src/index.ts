@@ -15,7 +15,10 @@
  * panel, which shows the tree, a node's report, the workers' consoles,
  * the profiler and the action log through a port, so it can be a
  * browser extension's panel or a pane beside the application.
- * `connectDevtools(app)` is what a page does to be found by it.
+ * `mountDevtools(app)` puts that panel in the application's own page,
+ * behind a button and a key, which is what the Vite plugin does in a dev
+ * server; `connectDevtools(app)` is what a page does to be found by one
+ * outside it.
  *
  * Two of them answer "why did that change" rather than "what is there"
  *: `tapRenderWorker` puts the action log
@@ -54,6 +57,7 @@ export {
 } from './RenderWorkerTap';
 export { createNodePicker, type DevtoolsPicker, type NodePickerOptions } from './NodePicker';
 export { NODE_REPORT_STYLES, renderNodeReport, type NodeReportViewOptions } from './NodeReportView';
+export { mountDevtools, type Devtools, type DevtoolsCorner, type DevtoolsOptions } from './Devtools';
 export {
   connectDevtools,
   getDevtoolsHook,
@@ -81,7 +85,9 @@ export {
 export {
   mountDevtoolsPanel,
   type DevtoolsPanel,
+  type DevtoolsPanelButton,
   type DevtoolsPanelOptions,
+  type DevtoolsPanelTab,
   type DevtoolsPanelTheme
 } from './DevtoolsPanel';
 export { idsToDepth, pathTo, rowLabel, treeRows, type TreeRow } from './TreeRows';

@@ -1,4 +1,11 @@
-import { bumpFontStack, registerFontStack, slowTaskWatching, tabularFamilyName, type DeclaredFace } from 'gesso-core';
+import {
+  bumpFontStack,
+  registerFontStack,
+  slowTaskWatching,
+  tabularFamilyName,
+  type DeclaredFace,
+  type EditingLookFace
+} from 'gesso-core';
 
 /**
  * One face of a family: where its bytes come from and what it covers.
@@ -166,6 +173,34 @@ export class FontService {
   }
 
   /**
+   * The declared faces of a family, for the page to draw the same text
+   * in: under the names this thread has them by, each behind `prefix`,
+   * so that they take no name from the page's own fonts.
+   */
+  facesOf(family: string, tabular: boolean, prefix: string): EditingLookFace[] {
+    return this.declared
+      .filter(declaration => declaration.family === family)
+      .flatMap(({ faceFamily = family, faces }) =>
+        faces.flatMap(face => {
+          const source =
+            typeof face.source === 'string' ? new URL(face.source, globalThis.location?.href).href : face.source;
+          const descriptors = descriptorsOf(face) as Record<string, string>;
+          const own = { family: `${prefix}${faceFamily}`, source, descriptors };
+          return tabular
+            ? [
+                own,
+                {
+                  family: `${prefix}${tabularFamilyName(faceFamily)}`,
+                  source,
+                  descriptors: { ...descriptors, featureSettings: TABULAR_FEATURES }
+                }
+              ]
+            : [own];
+        })
+      );
+  }
+
+  /**
    * Called with a family once its faces have all finished loading or
    * failing, or `FACE_WAIT_MS` after the first of them did, whichever
    * is sooner. See `FACE_WAIT_MS` for why not once per face.
@@ -301,6 +336,22 @@ const FACE_WAIT_MS = 100;
  * buffers are two fonts.
  */
 const createdFaces = new Map<string, FontFaceLike>();
+
+/** A face added to this thread's fonts from a URL. */
+export interface ThreadFontFace {
+  /** The name it is in the font set under. */
+  readonly family: string;
+  readonly source: string;
+  readonly descriptors: FontFaceDescriptors;
+}
+
+/** Every face this thread draws with that came from a URL: what a file drawn in them can carry (`exportSvg`). */
+export function threadFontFaces(): ThreadFontFace[] {
+  return [...createdFaces.keys()].map(key => {
+    const [family, source, descriptors] = key.split('\0') as [string, string, string];
+    return { family, source, descriptors: JSON.parse(descriptors) as FontFaceDescriptors };
+  });
+}
 
 /** The feature a tabular twin turns on: CSS `font-variant-numeric: tabular-nums`. */
 const TABULAR_FEATURES = '"tnum"';

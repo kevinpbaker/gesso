@@ -1,4 +1,6 @@
-import type { EditingState, UiReplacedRange, UiSemanticsRecord } from 'gesso-core';
+import type { EditingLookFace, EditingState, UiReplacedRange, UiSemanticsRecord } from 'gesso-core';
+
+import type { SpellingMarks } from './SpellingMarks';
 
 /**
  * Where the proxy sends what it hears. `WorkerApp` posts each call to
@@ -23,6 +25,9 @@ export interface EditingProxySink {
   keyDown?(event: KeyboardEvent): void;
   keyUp?(event: KeyboardEvent): void;
 }
+
+/** The code did not load: the field is edited without marks. */
+const noMarks = (): void => {};
 
 /** Composition-owned input types: the composition events carry these. */
 const COMPOSITION_INPUT_TYPES = new Set(['insertCompositionText', 'insertFromComposition', 'deleteCompositionText']);
@@ -76,6 +81,10 @@ const KEY_INPUT_TYPES = new Set([
  * Nothing here reads the textarea's content as truth except the
  * composition string, which is the one thing only the browser knows.
  *
+ * A field that asks for spellchecking has the element laid over it with
+ * its own text, see-through, so that the browser's spelling marks show
+ * under the words: `SpellingMarks`, loaded with the first such field.
+ *
  * A secret field (`EditingState.secret`) is edited through an
  * `<input type="password">` in the textarea's place, made the first
  * time one takes focus. Only a password input makes the browser and the
@@ -102,6 +111,11 @@ export class EditingProxy {
   private known: readonly [number, number] = [0, 0];
   /** The element's text before a replacement the browser is applying itself, and its data. */
   private replacing: { readonly value: string; readonly data: string | null } | null = null;
+  /** What lays the element over a spellchecked field, once one has been edited; null until it is here. */
+  private marks: SpellingMarks | null = null;
+  private marksAsked = false;
+  /** The faces the runtime gave while `marks` was on its way. */
+  private faces: readonly EditingLookFace[] = [];
   private disposed = false;
   /** Set while `raiseKeyboard` drops focus on purpose; see there. */
   private refocusing = false;
@@ -127,6 +141,8 @@ export class EditingProxy {
 
   /** Hides an element, puts it over the canvas and listens to it. */
   private prepare(field: HTMLTextAreaElement | HTMLInputElement): () => void {
+    // How `gesso-testing/playwright` knows this from a field of the page's.
+    field.setAttribute('data-gesso-editing', '');
     field.setAttribute('aria-hidden', 'true');
     field.setAttribute('autocomplete', 'off');
     field.setAttribute('autocorrect', 'off');
@@ -233,6 +249,7 @@ export class EditingProxy {
     const wasActive = this.state !== null;
     this.state = state;
     if (state === null) {
+      this.marks?.clear();
       if (wasActive) {
         if (this.doc.activeElement === this.field) {
           this.field.blur();
@@ -248,34 +265,29 @@ export class EditingProxy {
     if (wanted !== this.field) {
       this.swapTo(wanted);
     }
-    this.position(state);
-    this.mirror(state);
+    if (state.look !== undefined) {
+      this.askForMarks(state.look.faces);
+    }
     // What the phone's Return key should say. A single-line field has
     // nothing to insert a newline into, and a keyboard offering one is
     // offering a key that does nothing.
-    this.field.setAttribute('enterkeyhint', state.multiline ? 'enter' : 'done');
+    setOrClear(this.field, 'enterkeyhint', state.multiline ? 'enter' : 'done');
     // The keyboard a phone shows, and whether the platform marks and
     // corrects spelling. Both default off in `prepare`, because a field
     // in an application is more often a name or a code than prose, and
     // both are the field's to turn on.
-    if (state.inputMode === undefined) {
-      this.field.removeAttribute('inputmode');
-    } else {
-      this.field.setAttribute('inputmode', state.inputMode);
-    }
+    setOrClear(this.field, 'inputmode', state.inputMode);
     const spell = state.spellCheck === true;
-    this.field.setAttribute('spellcheck', spell ? 'true' : 'false');
-    this.field.setAttribute('autocorrect', spell ? 'on' : 'off');
+    setOrClear(this.field, 'spellcheck', spell ? 'true' : 'false');
+    setOrClear(this.field, 'autocorrect', spell ? 'on' : 'off');
     // The language the spellchecker checks against and an input method
     // may switch to, and the direction the platform's own editing reads
     // the text in. Without them a German field is checked as the page's
     // English, and every word of it is marked.
-    if (state.lang === undefined) {
-      this.field.removeAttribute('lang');
-    } else {
-      this.field.setAttribute('lang', state.lang);
-    }
-    this.field.setAttribute('dir', state.dir ?? 'ltr');
+    setOrClear(this.field, 'lang', state.lang);
+    setOrClear(this.field, 'dir', state.dir ?? 'ltr');
+    this.position(state);
+    this.mirror(state);
     if (!wasActive || this.doc.activeElement !== this.field) {
       const active = this.doc.activeElement;
       // Take focus only from the canvas or from nothing: an editable
@@ -284,6 +296,7 @@ export class EditingProxy {
         this.field.focus({ preventScroll: true });
       }
     }
+    this.marks?.check();
   }
 
   /**
@@ -429,12 +442,45 @@ export class EditingProxy {
     this.disposed = true;
     this.detach();
     this.state = null;
+    this.marks?.clear();
     this.textarea.remove();
     this.password?.remove();
   }
 
-  /** Puts the element where the caret is, so the IME window opens there. */
+  /**
+   * Loads `SpellingMarks` for the first spellchecked field. Not where a
+   * finger points: a phone's keyboard marks and corrects what is typed
+   * itself, and composes every word, which has the element at the caret.
+   */
+  private askForMarks(faces: readonly EditingLookFace[] = []): void {
+    if (this.marks === null) {
+      this.faces = [...this.faces, ...faces];
+    }
+    if (this.marksAsked || this.view?.matchMedia?.('(pointer: coarse)').matches !== false) {
+      return;
+    }
+    this.marksAsked = true;
+    void import('./SpellingMarks').then(({ SpellingMarks }) => {
+      if (this.disposed) {
+        return;
+      }
+      this.marks = new SpellingMarks(this.textarea, this.canvas, this.faces);
+      if (this.state !== null) {
+        this.position(this.state);
+        this.mirror(this.state);
+        this.marks.check();
+      }
+    }, noMarks);
+  }
+
+  /**
+   * Puts the element where the caret is, so the IME window opens there,
+   * or over the whole of a spellchecked field while no IME is open.
+   */
   private position(state: EditingState): void {
+    if (this.marks?.lay(state, this.composing) === true) {
+      return;
+    }
     const rect = this.canvas.getBoundingClientRect();
     const height = Math.max(1, state.caret.height);
     const left = rect.left + Math.min(Math.max(0, state.caret.x), Math.max(0, rect.width - 1));
@@ -453,7 +499,8 @@ export class EditingProxy {
       return;
     }
     const textarea = this.field;
-    if (textarea.value !== state.text) {
+    const whole = textarea.value !== state.text && this.marks?.write(state.text) !== true;
+    if (whole) {
       textarea.value = state.text;
     }
     const direction = state.selectionDirection ?? 'forward';
@@ -469,6 +516,7 @@ export class EditingProxy {
         // state will be consistent.
       }
     }
+    this.marks?.settle(whole);
     this.noteSelection();
   }
 
@@ -509,6 +557,10 @@ export class EditingProxy {
   /** Listens to one of the two elements; each has the same listeners. */
   private listen(textarea: HTMLTextAreaElement | HTMLInputElement): () => void {
     const onBeforeInput = (event: Event): void => {
+      if (this.marks?.writing === true) {
+        // The runtime's own text, on its way in.
+        return;
+      }
       const input = event as InputEvent;
       const type = input.inputType;
       this.replacing = null;
@@ -543,10 +595,16 @@ export class EditingProxy {
       // Empty, so the composition text is the whole value and the
       // element's caret — where the IME opens — is at its top-left.
       textarea.value = '';
+      if (this.state !== null) {
+        this.position(this.state);
+      }
       this.sink.compositionStart();
     };
 
     const onInput = (): void => {
+      if (this.marks?.writing === true) {
+        return;
+      }
       if (!this.composing) {
         const replacing = this.replacing;
         this.replacing = null;
@@ -895,7 +953,8 @@ function copyWithExecCommand(text: string, doc: Document): boolean {
 function setOrClear(element: HTMLElement, attribute: string, value: string | undefined): void {
   if (value === undefined) {
     element.removeAttribute(attribute);
-  } else {
+  } else if (element.getAttribute(attribute) !== value) {
+    // Only a change: Chromium drops a check it was about to make when `spellcheck` is written, whatever to.
     element.setAttribute(attribute, value);
   }
 }

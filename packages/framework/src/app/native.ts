@@ -109,16 +109,76 @@ export type NativeRequest =
       /** A desktop's starting folder; a browser ignores it. */
       readonly startIn?: string;
     }
+  /**
+   * Ask where to save a file, and write `bytes` there. Answered with the
+   * file as saved: its name, and on a desktop its path. Without `bytes`
+   * a desktop only asks, and the application writes to the path itself;
+   * a browser gives no path to write to, and answers `unsupported`.
+   */
+  | {
+      readonly op: 'save';
+      /** The name offered, extension included. */
+      readonly name: string;
+      readonly accept: readonly NativeFileFilter[];
+      readonly bytes?: Uint8Array;
+      /** A desktop's starting folder; a browser ignores it. */
+      readonly startIn?: string;
+    }
   /** Put text, a PNG, or both on the clipboard. */
   | { readonly op: 'clipboardWrite'; readonly text?: string; readonly png?: Uint8Array }
   /** Read the clipboard's text or its image. */
   | { readonly op: 'clipboardRead'; readonly kind: 'text' | 'image' }
   /** Show a system notification. */
   | { readonly op: 'notify'; readonly notification: NativeNotification }
+  /** Show a file or a folder in the system's file manager, chosen among what is beside it. */
+  | { readonly op: 'showInFolder'; readonly path: string }
+  /**
+   * Have files on disk, ahead of a drag that carries them out of the
+   * application. Answered with `files` that have a `path`: one given
+   * with `bytes` is written to a folder of the application's own, which
+   * is emptied by itself, and one given with a `path` is left where it is.
+   */
+  | {
+      readonly op: 'stageFiles';
+      readonly files: readonly { readonly name: string; readonly bytes?: Uint8Array; readonly path?: string }[];
+    }
+  /**
+   * Start the system's own drag of files that are on disk, from the
+   * window whose page the pointer is pressed in. Answered once the button
+   * is up, with an `action` of `copy` or `none`, or no action
+   * where the system does not say. `picture` is a PNG for the pointer to
+   * carry, the size to draw it at, and where in it the pointer is. A page's own `dragstart` is where
+   * this is asked from; see `dragOut`.
+   */
+  | {
+      readonly op: 'dragFiles';
+      readonly paths: readonly string[];
+      readonly picture?: {
+        readonly png: Uint8Array;
+        readonly width: number;
+        readonly height: number;
+        readonly x: number;
+        readonly y: number;
+      };
+    }
+  /** Put a count on the application's icon, or take it off with null. */
+  | { readonly op: 'badge'; readonly count: number | null }
   /** Replace the application's menu bar. */
   | { readonly op: 'setMenu'; readonly menu: readonly NativeMenuItem[] }
   /** Show a context menu at the pointer, answered with the action chosen or none. */
   | { readonly op: 'contextMenu'; readonly items: readonly NativeMenuItem[] }
+  /**
+   * Show the print dialog for pages drawn already, each an SVG file, on
+   * paper this size in CSS pixels. Answered once the dialog has been
+   * shown: no browser says whether anything was printed.
+   */
+  | {
+      readonly op: 'print';
+      readonly pages: readonly string[];
+      readonly width: number;
+      readonly height: number;
+      readonly title?: string;
+    }
   /** What this host can do; see `NativeCapabilities`. */
   | { readonly op: 'capabilities' };
 
@@ -140,7 +200,24 @@ export interface NativeCapabilities {
   readonly filePaths: boolean;
   /** Whether a picker can be told where to start (`startIn`). */
   readonly startIn: boolean;
+  /**
+   * Whether `save` asks the person where. A browser with no save picker
+   * downloads the file instead; a desktop without a dialog saves nothing.
+   */
+  readonly saveDialog: boolean;
   readonly clipboardImages: boolean;
+  /** Whether `showInFolder` can. A browser never can: it has no path to show. */
+  readonly showInFolder: boolean;
+  /**
+   * Whether `setBadge` can. A browser that can shows it on an installed
+   * application's icon, and nothing in an ordinary tab.
+   */
+  readonly badge: boolean;
+  /**
+   * Whether `stageFiles` and `dragFiles` can: any file can be dragged out
+   * of the window. Without them a browser takes one, and not every browser.
+   */
+  readonly dragFiles: boolean;
 }
 
 /**
@@ -153,13 +230,13 @@ export interface NativeCapabilities {
  */
 export interface NativeResult {
   readonly outcome: 'ok' | 'cancelled' | 'denied' | 'unsupported' | 'failed';
-  /** What `pick` chose. */
+  /** What `pick` chose, or the file `save` saved, with no bytes. */
   readonly files: readonly NativeFile[];
   /** What `clipboardRead` of text found. */
   readonly text: string | null;
   /** What `clipboardRead` of an image found: PNG bytes. */
   readonly png: Uint8Array | null;
-  /** The action `contextMenu` chose. */
+  /** The action `contextMenu` chose, or what `dragFiles` came to. */
   readonly action: string | null;
   /** What `capabilities` reported. */
   readonly capabilities: NativeCapabilities | null;
@@ -227,7 +304,11 @@ export const NO_NATIVE_CAPABILITIES: NativeCapabilities = {
   notifications: false,
   filePaths: false,
   startIn: false,
-  clipboardImages: false
+  saveDialog: false,
+  clipboardImages: false,
+  showInFolder: false,
+  badge: false,
+  dragFiles: false
 };
 
 /**

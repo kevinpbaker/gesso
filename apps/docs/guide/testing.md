@@ -252,7 +252,8 @@ served.dispose();
 ```
 
 `settle` waits for a condition, or for the ports to drain when given
-none. `errors` collects what a channel reported, such as a command
+none. A command you `request` needs no `settle`: await it, or expect it
+to reject. `errors` collects what a channel reported, such as a command
 nobody declared or a view key that is not plain data. Keep the worker
 file to a call of the function that returns the channels, and import
 that function in the spec.
@@ -283,5 +284,5 @@ the same answers on a running canvas.
 
 ## Next
 
-[Flex in full](/layout/flex) starts the Layout group: every flex prop,
-and how a row or column shares its space.
+[Testing in a browser](/guide/browser-tests): the same controls in the
+built app, pressed by Playwright.

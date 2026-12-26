@@ -6,9 +6,9 @@
  * it cannot say is whether Electrobun itself takes those shapes; that
  * is for a run on each platform, and the module marks its guesses.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import type { NativeEvent } from 'gesso-framework';
+import { NO_NATIVE_CAPABILITIES, nativeResult, type NativeEvent } from 'gesso-framework';
 
 import { createDesktopApp } from './desktop';
 import type { GessoFrame } from './frames';
@@ -84,6 +84,127 @@ describe('electrobunNative', () => {
     expect(
       (await native.perform({ op: 'pick', directory: true, multiple: false, accept: [], read: false })).outcome
     ).toBe('cancelled');
+  });
+
+  it('saves a file where the person chose, in front of the window that asked', async () => {
+    const written = new Map<string, string>();
+    const asked: unknown[] = [];
+    const native = electrobunNative({
+      ...fakeElectrobun().options,
+      platform: 'darwin',
+      writeFile: (path, bytes) => void written.set(path, new TextDecoder().decode(bytes)),
+      saveDialog: async options => {
+        asked.push(options);
+        return '/home/k/orders.csv';
+      }
+    });
+    const result = await native.perform(
+      { op: 'save', name: 'a.csv', accept: [], bytes: new TextEncoder().encode('a,b'), startIn: '/home/k' },
+      42
+    );
+    expect(asked).toEqual([{ name: 'a.csv', accept: [], startIn: '/home/k', nativeWindow: 42 }]);
+    expect(result).toMatchObject({
+      outcome: 'ok',
+      files: [{ name: 'orders.csv', path: '/home/k/orders.csv', mediaType: 'text/csv' }]
+    });
+    expect(written.get('/home/k/orders.csv')).toBe('a,b');
+  });
+
+  it('tells a save that failed from one the person cancelled, and writes nothing for either', async () => {
+    const save = (options: Partial<Parameters<typeof electrobunNative>[0]>, bytes?: Uint8Array) =>
+      electrobunNative({ ...fakeElectrobun().options, platform: 'win32', ...options }).perform({
+        op: 'save',
+        name: 'a.csv',
+        accept: [],
+        ...(bytes === undefined ? {} : { bytes })
+      });
+    const bytes = new Uint8Array([1]);
+    const full = () => Promise.reject(new Error('ENOSPC'));
+    expect((await save({ saveDialog: async () => null, writeFile: full }, bytes)).outcome).toBe('cancelled');
+    expect(await save({ saveDialog: async () => 'C:\\a.csv', writeFile: full }, bytes)).toMatchObject({
+      outcome: 'failed',
+      error: 'ENOSPC'
+    });
+    // Before anyone is asked where: nothing to write with, and no dialog.
+    expect((await save({ saveDialog: () => expect.fail('asked') }, bytes)).outcome).toBe('unsupported');
+    expect((await save({ writeFile: full }, bytes)).outcome).toBe('unsupported');
+    // Only asked, for the application to write.
+    expect((await save({ saveDialog: async () => 'C:\\a.csv' })).files[0]?.path).toBe('C:\\a.csv');
+  });
+
+  it('shows a file in its folder, and says why it was not shown', async () => {
+    const show = (options: Partial<Parameters<typeof electrobunNative>[0]>) =>
+      electrobunNative({ ...fakeElectrobun().options, ...options }).perform({ op: 'showInFolder', path: '/a.md' });
+    const asked: unknown[] = [];
+    expect(
+      await show({
+        platform: 'linux',
+        showInFolder: async (path, { platform }) => (asked.push([path, platform]), null)
+      })
+    ).toMatchObject({ outcome: 'ok' });
+    expect(asked).toEqual([['/a.md', 'linux']]);
+    expect(await show({ platform: 'linux', showInFolder: async () => 'It has gone.' })).toMatchObject({
+      outcome: 'failed',
+      error: 'It has gone.'
+    });
+    // An Electrobun without it.
+    expect((await show({ platform: 'darwin' })).outcome).toBe('unsupported');
+  });
+
+  it('puts a count on the application, where it was given what it needs to', async () => {
+    const labels: string[] = [];
+    const options = { ...fakeElectrobun().options, platform: 'darwin' };
+    const native = electrobunNative({ ...options, Dock: { setBadge: label => labels.push(label) > 0 } });
+    expect((await native.perform({ op: 'badge', count: 3 }, 7)).outcome).toBe('ok');
+    expect(labels).toEqual(['3']);
+    const without = electrobunNative(options);
+    expect((await without.perform({ op: 'capabilities' })).capabilities?.badge).toBe(false);
+    expect((await without.perform({ op: 'badge', count: 3 })).outcome).toBe('unsupported');
+  });
+
+  it('puts files on disk to be dragged, and has the system drag them', async () => {
+    const dragged: unknown[] = [];
+    const native = (platform: string, ffi?: object) =>
+      electrobunNative({
+        ...fakeElectrobun().options,
+        platform,
+        ...(ffi && { ffi: ffi as never }),
+        stageFiles: files => files.map(({ name, path }) => path ?? `/tmp/${name}`),
+        dragFiles: async ({ paths }, window, _ffi, system) => {
+          dragged.push([paths, window, system]);
+          return system === 'win32' ? 'copy' : null;
+        }
+      });
+    const files = [
+      { name: 'a.csv', bytes: new Uint8Array([1]) },
+      { name: 'b.pdf', path: '/data/b.pdf' }
+    ];
+    // The page does the dragging on Linux, and only needs the files.
+    const linux = native('linux');
+    expect((await linux.perform({ op: 'capabilities' })).capabilities?.dragFiles).toBe(true);
+    const staged = await linux.perform({ op: 'stageFiles', files });
+    expect(staged.files.map(({ name, path, mediaType }) => [name, path, mediaType])).toEqual([
+      ['a.csv', '/tmp/a.csv', 'text/csv'],
+      ['b.pdf', '/data/b.pdf', 'application/pdf']
+    ]);
+    expect((await linux.perform({ op: 'dragFiles', paths: ['/a'] })).outcome).toBe('unsupported');
+
+    expect(await native('win32', {}).perform({ op: 'dragFiles', paths: ['/a'] }, 7)).toMatchObject({
+      outcome: 'ok',
+      action: 'copy'
+    });
+    expect(await native('darwin', {}).perform({ op: 'dragFiles', paths: ['/a'] }, 7)).toMatchObject({
+      outcome: 'ok',
+      action: null
+    });
+    expect(dragged).toEqual([
+      [['/a'], 7, 'win32'],
+      [['/a'], 7, 'darwin']
+    ]);
+    // macOS and Windows are asked through `bun:ffi`.
+    const without = native('darwin');
+    expect((await without.perform({ op: 'capabilities' })).capabilities?.dragFiles).toBe(false);
+    expect((await without.perform({ op: 'stageFiles', files })).outcome).toBe('unsupported');
   });
 
   it('writes and reads the clipboard, and shows a notification', async () => {
@@ -179,6 +300,56 @@ describe('createDesktopApp with native', () => {
       .get(window.id)!
       .native.perform({ op: 'pick', directory: false, multiple: false, accept: [], read: true });
     expect(result.files[0]?.path).toBe('/a.txt');
+  });
+
+  it('says which window asked, so a dialog can stay in front of it', async () => {
+    const asked: unknown[] = [];
+    let bridge!: ReturnType<typeof createElectrobunBridge>;
+    const app = createDesktopApp({
+      channels: [],
+      native: {
+        perform: async (request, nativeWindow) => {
+          asked.push([request.op, nativeWindow]);
+          return nativeResult('cancelled');
+        },
+        listen: () => () => {}
+      },
+      open: receive => {
+        bridge = createElectrobunBridge({ send: receive });
+        return { send: frame => bridge.receive(frame), close: () => bridge.dispose(), nativeWindow: 42 };
+      }
+    });
+    app.openWindow();
+    await bridge.native.perform({ op: 'save', name: 'a.csv', accept: [] });
+    expect(asked).toEqual([['save', 42]]);
+  });
+
+  it('prints from the window itself, and only asks the other process what it is', async () => {
+    vi.stubGlobal('window', { document: {} });
+    const asked: string[] = [];
+    let bridge!: ReturnType<typeof createElectrobunBridge>;
+    const app = createDesktopApp({
+      channels: [],
+      native: {
+        perform: async request => {
+          asked.push(request.op);
+          return nativeResult('ok', {
+            capabilities: { ...NO_NATIVE_CAPABILITIES, host: 'desktop', platform: 'macos' }
+          });
+        },
+        listen: () => () => {}
+      },
+      open: receive => {
+        bridge = createElectrobunBridge({ send: receive });
+        return { send: frame => bridge.receive(frame), close: () => bridge.dispose() };
+      }
+    });
+    app.openWindow();
+    const result = await bridge.native.perform({ op: 'print', pages: ['<svg/>'], width: 816, height: 1056 });
+    vi.unstubAllGlobals();
+    // Electrobun's macOS webview does nothing with `print()`, and says so rather than seeming to have printed.
+    expect(result.outcome).toBe('unsupported');
+    expect(asked).toEqual(['capabilities']);
   });
 
   it('keeps a deep link that arrives before any window can hear it, and gives it to the first that can', () => {

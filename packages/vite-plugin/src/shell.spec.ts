@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { transformShell, type WorkerEntries } from './shell.ts';
+import { transformShell, transformSyncShell, type WorkerEntries } from './shell.ts';
 
 const ENTRIES: WorkerEntries = { renderWorker: './RenderWorker.ts', appLogicWorker: './AppWorker.ts' };
 
@@ -86,7 +86,36 @@ describe('transformShell', () => {
     expect(seen).toEqual(['overlay: boom', 'app: boom', 'overlay: alone']);
   });
 
+  it('hands the app to the devtools only when asked, outside the agent, with the options as they were given', () => {
+    expect(build(SHELL, true)).not.toContain('__gessoDevtools');
+    const options = { entries: ENTRIES, overlay: false, agent: true };
+    const out = transformShell(SHELL, { ...options, devtools: { button: 'top-right', shortcut: false } })!;
+    expect(out).toContain(
+      "const app = __gessoDevtools(__gessoAgent(createApp(__gessoOptions({ history: { mode: 'path' } }))));"
+    );
+    expect(out).toContain('mountDevtools(app, {"button":"top-right","shortcut":false})');
+    // An app that writes its own worker and wants nothing else still has them.
+    const own = "import { createApp } from 'gesso-framework';\ncreateApp({ renderWorker }).mount('#app');\n";
+    expect(transformShell(own, { entries: null, overlay: false, devtools: {} })).toContain(
+      '__gessoDevtools(createApp('
+    );
+  });
+
   it('does not rewrite a module it has already rewritten', () => {
     expect(transformShell(build(SHELL), { entries: ENTRIES, overlay: false })).toBeNull();
+  });
+});
+
+describe('transformSyncShell', () => {
+  const code = "import { createSyncApp } from 'gesso-framework';\ncreateSyncApp(App).mountSync(host);\n";
+
+  it('hands a single-thread app to whichever of the two is on', () => {
+    expect(transformSyncShell(code, { agent: false, devtools: {} })).toContain(
+      '__gessoDevtools(createSyncApp(App)).mountSync(host)'
+    );
+    expect(transformSyncShell(code, { agent: true, devtools: {} })).toContain(
+      '__gessoDevtools(__gessoAgent(createSyncApp(App))).mountSync(host)'
+    );
+    expect(transformSyncShell(code, { agent: false })).toBeNull();
   });
 });

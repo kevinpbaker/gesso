@@ -267,6 +267,28 @@ export function isPortErrorMessage(value: unknown): value is PortErrorMessage {
   return message?.type === 'port:error' && typeof message.message === 'string';
 }
 
+/**
+ * What a port says last, when whoever served it stops or the way to
+ * them is gone: a provider disposed, a connection to another process
+ * lost. A `MessagePort` that closes says nothing to the other end in
+ * every engine Gesso runs in, and a client waiting on an answer would
+ * wait for good.
+ *
+ * Not a `port:error`: an application that closes a channel has not
+ * failed, so only a client with something outstanding cares.
+ */
+interface PortClosedMessage {
+  type: 'port:closed';
+}
+
+export function portClosed(): PortClosedMessage {
+  return { type: 'port:closed' };
+}
+
+export function isPortClosedMessage(value: unknown): value is PortClosedMessage {
+  return (value as { type?: unknown } | null)?.type === 'port:closed';
+}
+
 /** Every name served on a host, across all `servePorts` calls on it. */
 const SERVED_NAMES = Symbol.for('gesso:served-port-names');
 

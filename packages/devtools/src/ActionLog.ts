@@ -258,7 +258,13 @@ class TappedChannel {
           return;
         }
       } else {
-        this.recorder.record({ kind: 'error', channel: this.name, message: data.message });
+        // An answer that is not a failure leaves nothing to write down:
+        // what the command did is in its patches. It passes while the
+        // view is pinned, as commands do, because the save did finish.
+        const failure = data.type === 'channel:answer' ? data.error : data;
+        if (failure !== undefined) {
+          this.recorder.record({ kind: 'error', channel: this.name, message: failure.message });
+        }
       }
     }
     this.toReplica(data);

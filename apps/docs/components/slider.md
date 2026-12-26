@@ -122,7 +122,10 @@ container above it.
 named by `label`. It reports `valueNow`, `valueMin` and `valueMax` as
 numbers and `valueText` as what `format` returned. A disabled slider
 stays in the tree, marked `disabled`, because unavailable is worth
-announcing.
+announcing. A reader's own command for a slider, such as VoiceOver's
+VO+Up, moves it a step without moving focus. In Firefox the arrow keys
+do that and the command does not
+([why](/access/the-mirror#limits)).
 
 **Small widths.** The track fills the width it is given, and the label
 and value share the row above it. The example works at 340 px.

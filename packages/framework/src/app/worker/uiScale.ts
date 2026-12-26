@@ -116,8 +116,23 @@ export class UiScaleBoundary {
         return (message.deltaMode ?? 0) === 0
           ? { ...message, x: message.x / s, y: message.y / s, deltaX: message.deltaX / s, deltaY: message.deltaY / s }
           : { ...message, x: message.x / s, y: message.y / s };
+      case 'semanticsAction': {
+        const { x, y } = message.action;
+        return x === undefined && y === undefined
+          ? message
+          : {
+              ...message,
+              action: {
+                ...message.action,
+                ...(x === undefined ? {} : { x: x / s }),
+                ...(y === undefined ? {} : { y: y / s })
+              }
+            };
+      }
       case 'fileDrop':
         return { ...message, x: message.x / s, y: message.y / s };
+      case 'dragOut':
+        return 'x' in message ? { ...message, x: message.x / s, y: message.y / s } : message;
       case 'viewportInsets': {
         const { top, right, bottom, left } = message.insets;
         return { ...message, insets: { top: top / s, right: right / s, bottom: bottom / s, left: left / s } };
@@ -149,6 +164,10 @@ export class UiScaleBoundary {
         return message.state === null ? message : { ...message, state: editingOut(message.state, s) };
       case 'semantics':
         return { ...message, update: semanticsOut(message.update, s) };
+      case 'dragOffer':
+        return message.offer === null
+          ? message
+          : { ...message, offer: { ...message.offer, box: boxOut(message.offer.box, s) } };
       case 'surfaces':
         return { ...message, update: surfacesOut(message.update, s) };
       case 'present':
@@ -196,11 +215,36 @@ function boxOut<T extends { x: number; y: number; width: number; height: number 
 }
 
 function editingOut(state: EditingState, s: number): EditingState {
-  return { ...state, caret: boxOut(state.caret, s) };
+  const { look } = state;
+  return {
+    ...state,
+    caret: boxOut(state.caret, s),
+    ...(look === undefined
+      ? {}
+      : {
+          // The field's own lengths stay as they are: its scale takes them to the page's pixels.
+          look: {
+            ...look,
+            x: look.x * s,
+            y: look.y * s,
+            scale: look.scale * s,
+            clip: boxOut(look.clip, s),
+            cuts: look.cuts.map(cut => boxOut(cut, s))
+          }
+        })
+  };
 }
 
 function semanticsOut(update: UiSemanticsUpdate, s: number): UiSemanticsUpdate {
-  return { ...update, boxes: update.boxes.map(entry => ({ ...entry, box: boxOut(entry.box, s) })) };
+  return {
+    ...update,
+    boxes: update.boxes.map(entry => ({
+      ...entry,
+      box: boxOut(entry.box, s),
+      ...(entry.scrolled === undefined ? {} : { scrolled: { x: entry.scrolled.x * s, y: entry.scrolled.y * s } })
+    })),
+    ...(update.scrolls === undefined ? {} : { scrolls: update.scrolls.map(scroll => boxOut(scroll, s)) })
+  };
 }
 
 /**

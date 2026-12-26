@@ -10,7 +10,11 @@ import { createApp } from '../../packages/framework/src/index.ts';
  * what holds the page's focus, and where the mirror put each button.
  */
 const shell = createApp({
-  renderWorker: () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
+  // Two screens: the buttons, and one that scrolls (`?screen=scroll`).
+  renderWorker: () =>
+    location.search === '?screen=scroll'
+      ? new Worker(new URL('./scroll.ts', import.meta.url), { type: 'module' })
+      : new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
   pageKeys: true,
   onError: (message, stack, source) => console.error(`[gesso ${source}] ${message}`, stack)
 });
@@ -31,8 +35,20 @@ const buttons = (): HTMLElement[] => [...(mirror()?.querySelectorAll<HTMLElement
         const box = button.getBoundingClientRect();
         return { name: button.getAttribute('aria-label'), x: box.x, y: box.y, width: box.width, height: box.height };
       })
+    }),
+  shows: (name: string): boolean => named(name) !== null,
+  scrolled: (): string =>
+    JSON.stringify({
+      focused: document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName ?? null,
+      boxes: ['Lines', 'Orders', 'Line 35'].map(name => {
+        const box = named(name)?.getBoundingClientRect();
+        return { name, x: box?.x, y: box?.y, width: box?.width, height: box?.height };
+      })
     })
 };
+
+const named = (name: string): HTMLElement | null =>
+  mirror()?.querySelector<HTMLElement>(`[aria-label="${name}"]`) ?? null;
 
 /** The count, which the mirror carries as the first record's text. */
 function countText(): string | null {

@@ -5,7 +5,8 @@ import { resolveProperty } from '../properties/UiPropertyResolver';
 import type { LayoutBox } from '../layout/LayoutTypes';
 import type { LayoutRecord } from '../layout/LayoutRecord';
 import type { TextMeasurer } from '../layout/TextMeasurer';
-import { createPaintState, resolvePaintState } from '../rendering/PaintState';
+import { createPaintState, resolvePaintState, type PaintTextSpan } from '../rendering/PaintState';
+import { buildFontString } from '../rendering/TextRenderer';
 import { EditableLayout } from '../editing/EditableLayout';
 import type { EditableTextModel, EditUnit } from '../editing/EditableTextModel';
 import { commandForKey, detectEditingPlatform, type EditCommand, type EditingPlatform } from '../editing/EditingKeymap';
@@ -75,6 +76,56 @@ export interface EditingHost {
   now(): number;
 }
 
+/** One face of a declared font, for the page to load as well; see `EditingLook.faces`. */
+export interface EditingLookFace {
+  readonly family: string;
+  /** An absolute URL, or the font's bytes. */
+  readonly source: string | ArrayBuffer;
+  /** CSS `@font-face` descriptors, as `FontFace` takes them. */
+  readonly descriptors: Readonly<Record<string, string>>;
+}
+
+/**
+ * How the focused field's text lies on the canvas, for a shell to lay
+ * the same text over it, line for line: how the browser's own spelling
+ * marks come to be under the words (`EditingProxy`).
+ */
+export interface EditingLook {
+  /** The field, which another one's text is not a change of. */
+  readonly field: string;
+  /** The top-left corner of the first line, in canvas pixels, and the field's pixels to the canvas's. */
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+  /** The width the lines wrap at and the height of them all, in the field's own pixels. */
+  readonly width: number;
+  readonly height: number;
+  readonly lineHeight: number;
+  /** A CSS font shorthand, in the field's own pixels like the lengths below. */
+  readonly font: string;
+  readonly fontStretch: string;
+  readonly fontKerning: string;
+  readonly letterSpacing: number;
+  readonly wordSpacing: number;
+  /** In spaces, as CSS `tab-size`. */
+  readonly tabSize: number;
+  readonly textAlign: 'start' | 'end' | 'left' | 'center' | 'right' | 'justify';
+  readonly textWrap: 'word' | 'none' | 'char' | 'break-word' | 'anywhere';
+  /** The part of the canvas the field shows in, and the boxes drawn over it, in canvas pixels. */
+  readonly clip: LayoutBox;
+  readonly cuts: readonly LayoutBox[];
+  readonly opacity: number;
+  /** Faces `font` names that the page has not been told of yet, when the canvas is drawn in another thread. */
+  readonly faces?: readonly EditingLookFace[];
+}
+
+/** The part of an `EditingLook` the field's own layout says; the host adds what covers it. */
+export type EditingTextLook = Omit<EditingLook, 'clip' | 'cuts' | 'opacity' | 'faces'> & {
+  /** The font's family as the field names it. */
+  readonly family: string;
+  readonly tabular: boolean;
+};
+
 /**
  * What a shell mirrors while an editable has focus: its text and
  * selection (so native copy, cut and IME context are right) and where
@@ -113,6 +164,12 @@ export interface EditingState {
   readonly inputMode?: UiInputMode;
   /** The field asked for spellchecking (`UiProperties.spellCheck`). Never set on a secret field. */
   readonly spellCheck?: true;
+  /**
+   * How the text lies on the canvas, for a field that asked for
+   * spellchecking, where the browser could lay it out the same way
+   * (see `UiEditingController.look`).
+   */
+  readonly look?: EditingLook;
   /**
    * The field's language (`UiProperties.lang`, inherited), as a BCP 47
    * tag; absent for the page's. The spellchecker checks against it and
@@ -968,6 +1025,61 @@ export class UiEditingController {
   }
 
   /**
+   * How the focused field's text is laid out, or null where a page's
+   * text could not lie over it word for word: runs in fonts of their
+   * own, a field turned or skewed, one scrolled sideways from another
+   * edge than the left, or a text so long that laying it out twice
+   * would be felt.
+   */
+  look(): EditingTextLook | null {
+    const node = this.focusedEditable;
+    if (node === null || this.span !== null || isSecret(node) || this.host.recordFor(node) === undefined) {
+      return null;
+    }
+    const unit = this.drawnBox(node, { x: 0, y: 0, width: 1, height: 0 });
+    if (!(unit.width > 0) || Math.abs(unit.height) > 1e-6) {
+      return null;
+    }
+    const layout = this.layoutOf(node);
+    // What `layoutOf` resolved: the field's own font, colours apart.
+    const { paint } = this;
+    if (layout.text.length > LOOK_LONGEST || paint.spans?.some(span => changesWidth(span))) {
+      return null;
+    }
+    const first = layout.lines[0]!;
+    const widest = layout.lines.reduce((most, line) => Math.max(most, line.width), 0);
+    const { box } = layout;
+    let { width } = box;
+    if (paint.textWrap === 'none' && widest > width) {
+      if (paint.rtl || !(paint.textAlign === 'start' || paint.textAlign === 'left' || paint.textAlign === 'justify')) {
+        return null;
+      }
+      // Room for the whole line and the caret after it, so nothing scrolls there.
+      width = Math.ceil(widest) + 4;
+    }
+    const at = this.drawnBox(node, { x: box.x, y: first.y, width: 0, height: 0 });
+    return {
+      field: node.id,
+      x: at.x,
+      y: at.y,
+      scale: unit.width,
+      width,
+      height: first.height * layout.lines.length,
+      lineHeight: first.height,
+      font: buildFontString(paint),
+      family: paint.fontFamily,
+      tabular: paint.fontVariantNumeric === 'tabular-nums',
+      fontStretch: paint.fontStretch,
+      fontKerning: paint.fontKerning,
+      letterSpacing: paint.letterSpacing,
+      wordSpacing: paint.wordSpacing,
+      tabSize: paint.tabSize,
+      textAlign: paint.textAlign,
+      textWrap: paint.textWrap
+    };
+  }
+
+  /**
    * When the focused caret next toggles, or undefined when nothing
    * blinks: no focused editable, a composition in progress (the caret
    * holds), or a hidden page.
@@ -1502,6 +1614,25 @@ export class UiEditingController {
           };
     return new EditableLayout(state.editor!, box, state, this.host.measurer);
   }
+}
+
+/** The longest text `look` answers for. */
+const LOOK_LONGEST = 20_000;
+
+/** Whether a run can give its text another width than the field's own. */
+function changesWidth(style: PaintTextSpan): boolean {
+  return (
+    style.fontSize !== undefined ||
+    style.fontFamily !== undefined ||
+    style.fontWeight !== undefined ||
+    style.fontStyle !== undefined ||
+    style.fontStretch !== undefined ||
+    style.fontVariant !== undefined ||
+    style.fontVariantNumeric !== undefined ||
+    style.fontKerning !== undefined ||
+    style.letterSpacing !== undefined ||
+    style.hidden === true
+  );
 }
 
 /**

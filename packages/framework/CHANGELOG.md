@@ -1,5 +1,257 @@
 # gesso-framework
 
+## 0.14.0
+
+### Minor Changes
+
+- ff8336d: A desktop app can come back from a crash, of a window or of the whole application.
+
+  A window's page runs in a process of its own, and when that process died the window froze for good. Give the transport your `open` returns a `reload`, and `createDesktopApp` notices within about 10 seconds (`pageTimeoutMs`) and loads the page again at the route it was at. It shows what it showed, because the application layer is in the main process; a scroll offset, or text no channel has heard of, is lost. `onPageLost` says when it happens.
+
+  `rememberSession({ file, fs, events })` keeps what was going on for the next run, should this one be killed or throw: the open windows and their routes, and any value you `keep` by name. The Electrobun template does both. In an app you already have:
+
+  ```ts
+  const session = rememberSession({
+    file: join(Utils.paths.userData, 'session.json'),
+    fs,
+    events: Electrobun.events
+  });
+  const draft = new BehaviorSubject(session.kept<string>('draft') ?? '');
+  session.keep('draft', draft);
+
+  const app = createDesktopApp({
+    session,
+    open: (receive, handle) => {
+      // …the RPC and the window
+      return {
+        // …what it returns now
+        reload: route => window.webview.loadURL(withWindowRoute('views://mainview/index.html', route))
+      };
+    }
+  });
+  if (!app.restoreWindows()) app.openWindow();
+  ```
+
+  `serveRemoteChannels` now serves a page that is loaded again over the same transport as a new page. The connection of the page before it used to stay open and patch the new one's channels as well. If you drive it yourself, it has `ping`, `onAlive`, `onRoute` and `onReload` to do the same with.
+
+- 31da0c3: `NativeService.saveFile({ name, contents, accept })` asks where to save a file and writes it there. A desktop window shows the system's own save dialog, which Electrobun does not have: `NSSavePanel` on macOS, `GetSaveFileNameW` on Windows, and on Linux the desktop portal's, or `zenity` or `kdialog` without one. A browser tab uses its save picker, or a download. The answer tells a save that failed from one the person cancelled. The main process can ask for itself with `showSaveDialog` from `gesso-electrobun/desktop`.
+
+  In an app you already have, give `electrobunNative` two more things:
+
+  ```ts
+  import * as ffi from 'bun:ffi';
+
+  electrobunNative({
+    Utils,
+    // …what it has now
+    writeFile: (path, bytes) => Bun.write(path, bytes),
+    ffi
+  });
+  ```
+
+  If you wrote a `NativeHost` of your own, it has a `save` request to answer (`nativeUnsupported(why)` will do), and `NativeCapabilities` has a `saveDialog` to fill in.
+
+- ff17ebe: A desktop app can draw its own title bar, put a count on its icon, and show a file in its folder.
+
+  `WindowTitleBar`, from the new `gesso-electrobun/title-bar`, is a title bar your page draws, with room for your own controls in it. It moves the window when dragged, maximizes it when pressed twice, and has the window's buttons on Windows and Linux; a Mac keeps its own. The page registers `windowDragIsland`, and the main process makes the window with `drawnTitleBar()` and returns it as `window`:
+
+  ```tsx
+  // the render worker
+  <WindowTitleBar title="Juniper Stock">
+    <Button label="Share" size="small" variant="plain" onClick={share} />
+  </WindowTitleBar>;
+
+  // the window
+  createApp({ islands: [windowDragIsland] /* … */ });
+
+  // the main process, in `open`
+  const window = new BrowserWindow({ ...drawnTitleBar(), title: 'Juniper Stock' /* … */ });
+  return { window /* … */ };
+  ```
+
+  `app.setBadge(3)`, or `NativeService.setBadge(3)` in a screen, puts a count on the application's icon: in the Dock, over the taskbar button on Windows, on a Linux panel that shows one, and on an installed web app. Pass Electrobun's `Dock` to `electrobunNative` for macOS.
+
+  `NativeService.showInFolder(path)` shows a file in Finder, File Explorer or a Linux desktop's own file manager, and says when it could not. In the main process it is `showInFolder(path, { Utils })`.
+
+  If you wrote a `NativeHost` of your own, it has two more requests to answer, `showInFolder` and `badge`, and two more capabilities by the same names.
+
+- 678b0a7: The devtools panel opens inside your app while you develop it. Press `Alt+Shift+D`, or the button in the corner, and the node tree, a node's report, the streams, the workers' consoles and the frame profiler open beside the app, which gets smaller to make room. Before, the panel had to be put on the page by hand, or loaded as an extension built from the repository, and a desktop window could not have the extension at all.
+
+  - **With `gesso-vite-plugin`** there is nothing to add: a dev server puts the panel in the page of a project that has `gesso-devtools` installed. `gesso({ devtools: { button: 'top-right', shortcut: 'Mod+J' } })` changes the corner and the key, and `devtools: false` leaves it out. A browser that a test drives has no button.
+  - **In a desktop window** made from the Electrobun template, `hutch run dev` and `hutch run start` have it. An app you already have needs `gesso-devtools`, a few lines in its view and `--mode development` on two scripts; [the devtools panel](https://gesso-docs.vercel.app/tooling/the-devtools-panel#in-a-desktop-window) has them.
+  - **Anywhere else**, `mountDevtools(app)` from `gesso-devtools` is the one call.
+
+  A production build has no trace of it. The panel in the page listens to nothing from outside the page; only `connectDevtools`, which the Chrome extension needs, still does.
+
+  The frame profiler also says how often the display refreshes, beside the frames the app drew. `createApp` and `createSyncApp` apps say which `element` they are mounted in.
+
+- e6d29c9: Things can be dragged out of an application, into another one or a folder.
+
+  `dragOut` goes on the element, with what is carried: text, HTML, a link, files, or a function that answers with them.
+
+  ```tsx
+  <text text={order.id} modifiers={[dragOut({ data: { text: order.id, url: orderUrl(order) } })]} />
+
+  <box modifiers={[dragOut({ data: async () => ({ files: [{ name: 'Sales.csv', bytes: await exportSales() }] }) })]} />
+  ```
+
+  Text and links leave every browser and desktop window. Files leave a desktop window on macOS and Windows, as many as you like, and one at a time on Linux; Chrome and Edge take one file on macOS and Windows, and a picture leaves every browser. `onEnd` hears what became of it, and `payload` lets your own `dropTarget`s take the same drag.
+
+  In a desktop app, pass Electrobun's `ffi` to `electrobunNative` for files on macOS and Windows, as the template does.
+
+  If you wrote a `NativeHost` of your own, it has two more requests to answer, `stageFiles` and `dragFiles`, and one more capability, `dragFiles`.
+
+- feeeec3: `ErrorBoundary` draws a fallback in place of its children when something in them fails to build, and the rest of the screen goes on: a component whose body throws, a stream of children that throws or fails, and a stream bound to a property, or handed to a component, that fails. The fallback receives the error and a `retry` that builds the children again from nothing. `onError` still hears each failure, the nearest boundary takes it, and a boundary adds no box to the layout.
+
+  ```tsx
+  <ErrorBoundary fallback={({ retry }) => <Button label="Try again" onClick={retry} />}>
+    <Orders />
+  </ErrorBoundary>
+  ```
+
+- 1aea53e: Print a component, or save it as a PDF file. `exportPdf(<Invoice order={order} />)`, from `gesso-framework/export`, lays a component out on paper and cuts it into pages between lines and boxes. The file has sharp shapes and words that can be selected, searched and copied, in any font and script the screen can draw. `page`, `margin`, `landscape`, `scale`, `header` and `footer` say how the paper is used, and a list starts each of its parts on a new page.
+
+  `native.print(await exportPages(<Invoice order={order} />))` shows the print dialog with the same pages. A macOS desktop window has no print dialog, and answers `unsupported`.
+
+- c7d36b6: Save a component as an SVG file. `exportSvg(<Plan rooms={rooms} />, { width: 800 })`, from the new `gesso-framework/export`, lays the component out off screen and writes what the canvas draws as shapes and text: sharp at any size, with words that can be selected, your loaded fonts and the pictures inside. `text: 'shapes'` turns letters into outlines for a program without the fonts. An application that does not import it carries none of it.
+
+  `renderFrame` takes `transparent`, which leaves out the background behind the component.
+
+- 39d42f8: Text can be hyphenated. `hyphens="auto"` on a `<text>` breaks a word that does not fit its line by the rules of the text's language (`lang`), and draws the hyphen. Say which languages your app hyphenates, and each is loaded when a text first needs it:
+
+  ```tsx
+  renderRoot(App).useHyphenation({
+    en: () => import('gesso-core/hyphenation/en-us'),
+    de: () => import('gesso-core/hyphenation/de')
+  });
+
+  <text text={description} lang="de" hyphens="auto" />;
+  ```
+
+  There are rules for American and British English, Dutch, French, German, Italian, Portuguese and Spanish, and `hyphenator` from `gesso-core/hyphenation` makes one from any TeX patterns. An app that hyphenates nothing loads none of it.
+
+  A soft hyphen (`U+00AD`) in a text is now a place its word may break, with a hyphen drawn there, as in a browser. It was never broken before. `hyphens="none"` keeps it that way.
+
+  A tab in a text now reaches the next tab stop, every 8 spaces of its font or every `tabSize`, as in a browser. It was drawn one space wide. A `<text>` or a field that holds tabs is laid out differently from this version on.
+
+- 63009c4: A component can learn whether a command worked. `ctx.channel(Notes).request.save(note)` sends the command that `send.save(note)` sends and returns a promise: it resolves with what the handler returned once the handler has finished, and rejects with the message, name and stack of what it failed with. A save button no longer needs a status key of its own, and a load can return its data: `resource(id, key => shop.request.product(key))`.
+
+  ```ts
+  commands: {} as { save(note: Note): Promise<void>; load(id: string): Promise<Note | null> }
+
+  try {
+    await notes.request.save(draft);
+  } catch (error) {
+    problem.value = (error as Error).message;
+  }
+  ```
+
+  The view already holds what the command published when the promise settles. Any command can be requested, also one that declares `void`. A request is rejected when its provider stops, when a remote bridge or host is disposed, or when nothing serves the channel. It has no time limit.
+
+  Also:
+
+  - An `async` command that rejects after it was only sent now reaches `onError` as a `channel` error. It was an unhandled rejection in the application worker, which nothing outside that worker heard. An AI agent that sent one is told it failed.
+  - `send` is typed as returning nothing for every command. One declared to return a promise used to say so on `send` too, where awaiting it waited for nothing: use `request`.
+  - `ChannelHostMessage` has a new member, `channel:answer`. Code that sits on a channel's port and reads its messages needs a case for it.
+
+- a631ffa: `DataGrid` and `DataTable` can show rows that are not in memory. Give either one a `source`, made with `rowSource`, and it loads the rows as they are scrolled to, sorts and filters them where they are kept, and needs no request ids:
+
+  ```tsx
+  const orders = rowSource({
+    load: (query: RowQuery<string>) => shop.request.orders(query),
+    by: order => order.id,
+    filter: ''
+  });
+
+  <TextInput label="Find" onChange={text => orders.filterBy(text)} />
+  <DataGrid columns={COLUMNS} source={orders} />
+  ```
+
+  `load` is asked for `{ start, limit, sort, filter }` and answers `{ rows, total }`, from a channel request, a `fetch` or an array. `pagesOf(rows, { matches, compare })` is that answer for an array, on either thread. `orders.edit(index, change, save)` draws a change at once and puts it back when the save is refused, `orders.error` says why a load or a save failed, and `orders.loading`, `reload` and `retry` do what they say. The rows on screen stay until their replacement has loaded, a late answer is dropped, and what a fast scroll passes over is never asked for.
+
+  Also:
+
+  - A `DataGrid` column with `sortable` sorts from its header, and from the keyboard with Alt+Shift+Up and Alt+Shift+Down. A grid without a source is told what to draw with `sort`, and asks through `onSortChange`.
+  - `onRowsInView` on `DataGrid` and `DataTable` says which rows are mounted as the person scrolls.
+  - `rowCount` and `getValue` on `DataGrid`, and `rows` on `DataTable`, are now optional, because a `source` takes their place.
+
+- 4de73c8: `DataGrid` and `DataTable` can put their rows in groups, under headings that open and close. Name the column on the `rowSource` they draw:
+
+  ```tsx
+  const orders = rowSource({
+    load: query => shop.request.orders(query),
+    by: order => order.id,
+    group: 'status',
+    groupsOpen: false
+  });
+
+  <DataGrid columns={COLUMNS} source={orders} />;
+  ```
+
+  `orders.groupBy(column)` groups by another column or, with `null`, by none, and `orders.setOpen(value, open)` and `orders.setAllOpen(open)` open and close from your own controls. A heading opens from a click, Enter, Space or the arrows, and is announced as expanded or collapsed. `groupLabel` on either grid says what it reads.
+
+  Sorting orders the rows within each group, a filter and a reload keep closed what was closed, and only rows in view are loaded, so a closed group of a million rows costs nothing. The query that `load` is given has a `group`, and its answer then has `groups: [{ value, count }]` beside `rows` and `total`. `pagesOf` answers that for an array, and `groupValue` groups by something no column holds, such as a month.
+
+  With groups, an index is a place in the grid with the headings counted, in `onCellChange`, in `selectedRow` and on the source alike. `orders.groupAt(index)` is the heading at one, and `orders.total` counts the rows without them.
+
+- f539fbe: A screen reader can scroll a Gesso app and step its values.
+
+  - **Scrolling.** The hidden element for anything that scrolls now scrolls itself, and the app follows it. A reader's cursor moving on to something out of sight brings it into view, its page commands work, and a lazy list makes the next rows as it is read. Before, only moving focus scrolled anything. A scroll container with no role and no label has a record of its own, without either.
+  - **Values.** "Increment" and "decrement" on a slider, and in Safari on a number field, now step that control, wherever focus is. The key Chrome and Safari make for it used to go to whatever had focus. A component of your own that answers the arrow keys needs only a role and a `valueNow`.
+
+  A scrolled frame also sends less: how far the container is scrolled, and no longer every row's box.
+
+  If you read `onSemantics` updates yourself, `boxes` no longer has what only scrolled. Take each container's place from `scrolls`, and add `scrolled` to a box to get one that a scroll does not change. `UiSemanticsAction` has the new actions `increment`, `decrement`, `scroll` and `key`.
+
+- 6f40c18: A route can load its screen when it is first opened: `route({ path, load: () => import('./Reports'), pending, failed })`. `pending` is drawn until the screen is here, and `failed` receives the `error` and a `retry` when it does not load or its body throws. The screens in a nested route load side by side, a loaded screen is kept, and `RouterService.preload(route)` fetches one ahead. An app starts without the screens nobody has opened. `RouteOptions` is now a type rather than an interface.
+- 1e2725a: Misspelled words are marked in a field with `spellCheck`, which a `TextArea` has on. The marks are the browser's own, in Chromium, Firefox and WebKit, in the language of `lang`. The browser always checked the field's text, but in a hidden element, so nobody saw the marks.
+
+  Browsers tell no page which words are misspelled, so the shell lays its own text field over the one being edited, see-through but for the marks. Only the field being edited shows them, and Chrome and Edge start once something is typed in it. A field with runs of different fonts, sizes or weights shows none. The code loads with the first such field.
+
+  `EditingState` has a new `look`, which says how the text of a spellchecked field is laid out. A shell of your own can ignore it.
+
+### Patch Changes
+
+- f539fbe: A `LazyList` whose rows are components opens at its first row on a slow machine. When building the page had already taken half a frame, the rows were laid out before they were built, their height was taken as nothing, and the list opened some twenty rows down with no way back up.
+- feeeec3: Three failures to build are now reported to `onError` as `build`. A stream handed to a component as an input that failed was thrown on its thread as an uncaught error, naming no component. A component that threw in a later slice of a `staged` build did the same, and left the rest of the staged screen unbuilt and hidden. And a failure under a component given a subject that had itself failed was lost, because describing the component read the subject. `UiBuildFailure` has `building`, the nodes being built as it failed.
+- 0a5a39e: Test a real Gesso app in a browser with ordinary Playwright code.
+  Playwright could always find a control by its role and name, but a click
+  on it failed: the canvas is on top of the element Playwright found, so it
+  waited for that to change until the test timed out.
+
+  `withGesso(page)`, from the new entry `gesso-testing/playwright`, changes
+  that for one page. `getByRole('button', { name: 'Save' }).click()` then
+  scrolls the control into view, waits for it to be enabled and still,
+  checks that nothing the app draws covers it, and presses the canvas with
+  a real pointer. `fill`, `check`, `press`, `hover`, `dragTo` and `tap` work
+  too, and an element of the page's own behaves as it did. Put it in a
+  fixture once and the tests need nothing else. The new page
+  [Testing in a browser](https://gesso-docs.vercel.app/guide/browser-tests)
+  shows how.
+
+  For it, the accessibility mirror takes one more action, `reveal`: the
+  node scrolls into view, and `UiSemanticsUpdate.reached` says what a press
+  at its centre would reach. The hidden field an editable is typed through
+  carries `data-gesso-editing`.
+
+- 446615c: Going quickly from one `NativeInput` to the next no longer takes focus back to the first, which put what was typed next in the wrong field.
+- a631ffa: A `LazySheet` whose row count fell to 0 went on drawing its last rows. It now lets them go and keeps its header, so a `DataGrid` with no rows still shows its columns. One with fewer rows than it freezes drew nothing, and now draws the rows it has. An application with no `LazySheet` no longer loads its code, which takes 2.4 kB off the render worker.
+- cab0008: Typing, and anything else that draws a frame, is quicker in WebKit where there is no graphics card behind it, as in a Linux desktop window without one. Taking each frame off the GPU there took 45 ms for a window of 880 by 840, and takes 2 now that such a browser draws on the processor. The render worker finds out which is quicker before its first frame. Safari on a Mac is as it was.
+- Updated dependencies [501597a]
+- Updated dependencies [e6d29c9]
+- Updated dependencies [1aea53e]
+- Updated dependencies [c7d36b6]
+- Updated dependencies [39d42f8]
+- Updated dependencies [feeeec3]
+- Updated dependencies [0a5a39e]
+- Updated dependencies [c7d36b6]
+- Updated dependencies [f539fbe]
+- Updated dependencies [a631ffa]
+- Updated dependencies [1e2725a]
+- Updated dependencies [fe890dd]
+- Updated dependencies [cab0008]
+  - gesso-core@0.14.0
+
 ## 0.13.0
 
 ### Minor Changes

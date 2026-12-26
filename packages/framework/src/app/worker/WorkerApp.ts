@@ -27,6 +27,7 @@ import {
   type UiScrollability
 } from 'gesso-core';
 import type { AudioSink } from '../AudioSink';
+import type { DragOutShell } from '../dragOut';
 import { attachFileDrop } from '../fileDrop';
 import type { ShellFiles } from '../shellFiles';
 import { openPicker, type ShellPickers, windowPickers } from '../shellPicker';
@@ -98,6 +99,11 @@ export interface AppLogicEndpoint {
    * worker has no such method, and is not told.
    */
   colorSchemePreference?: (preference: ColorSchemePreference) => void;
+  /**
+   * Told the url the page is at, each time it goes somewhere. A remote bridge passes it to the process outside the page,
+   * which can then open the page there again if it dies.
+   */
+  routeChanged?: (url: string) => void;
 }
 
 export interface WorkerAppOptions {
@@ -573,6 +579,8 @@ export class WorkerApp {
   private islandInput: { wheel(event: WheelEvent): void; hover(event: PointerEvent): void } | null = null;
   /** The one audio element, behind `AudioService`; see `AudioSink`. Made on the first audio request. */
   private audio: AudioSink | null = null;
+  /** Starts drags out of the application, once something can be dragged out; see `attachDragOut`. */
+  private dragOut: Promise<DragOutShell> | null = null;
   /**
    * Files and sound, loaded once the app is on screen rather than before
    * it. Neither is needed to draw the first frame, and together they were
@@ -684,6 +692,11 @@ export class WorkerApp {
    */
   get appLogic(): WorkerHandle | undefined {
     return this.appLogicWorker === undefined ? undefined : portHandle(this.appLogicWorker);
+  }
+
+  /** The element the app is mounted in, or undefined before `mount` and once disposed. */
+  get element(): HTMLElement | undefined {
+    return this.host;
   }
 
   /**
@@ -1309,6 +1322,7 @@ export class WorkerApp {
     this.detachTabEntry?.();
     this.detachTabEntry = null;
     this.audio?.dispose();
+    void this.dragOut?.then(shell => shell.dispose());
     this.audio = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
@@ -1408,6 +1422,21 @@ export class WorkerApp {
       }
       return;
     }
+    if (message.type === 'dragOffer' || message.type === 'dragAccepted') {
+      const canvas = this.canvas;
+      if (canvas !== undefined) {
+        this.dragOut ??= import('../dragOut').then(({ attachDragOut }) =>
+          attachDragOut(
+            canvas,
+            message => this.post(message),
+            () => this.native()
+          )
+        );
+        // In the order they were sent: each waits on the same load.
+        void this.dragOut.then(shell => shell.hear(message));
+      }
+      return;
+    }
     if (message.type === 'claimedKeys') {
       // Cached, as the scrollability is: read when a key arrives.
       this.claimedKeys = new Set(message.keys);
@@ -1484,7 +1513,7 @@ export class WorkerApp {
         // the history as the router would have, and reported back as
         // the url the window is now at, which the router resolves.
         url => {
-          this.history?.push(url);
+          this.applyHistory('push', url);
           this.post({ type: 'url', url });
         }
       );
@@ -1678,6 +1707,7 @@ export class WorkerApp {
         history.replace(url);
       }
     }
+    this.appLogicWorker?.routeChanged?.(history.url);
   }
 
   /**
@@ -2057,7 +2087,9 @@ export class WorkerApp {
       });
     };
     const onMouseDown = (event: MouseEvent): void => {
-      if (this.proxy?.active ?? false) {
+      // A press on something that can be dragged out is left to the
+      // browser, which starts no drag from one it was told to ignore.
+      if ((this.proxy?.active ?? false) && !canvas.draggable) {
         // The default would move focus to the canvas before the worker
         // has said where the press landed.
         event.preventDefault();

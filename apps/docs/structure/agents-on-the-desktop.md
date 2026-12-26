@@ -4,7 +4,7 @@ description: "Let an AI agent operate an Electrobun desktop app: serve its chann
 
 # Agents in a desktop app
 
-A [desktop app](/structure/desktop-windows) serves its channels from Electrobun's main process, so that is where an agent connects. `serveDesktopAgent` from `gesso-electrobun/desktop` serves the same [agent surface](/structure/agents-and-mcp) as a web app's, over MCP with `Bun.serve`, which Cottontail (Electrobun's main-process runtime) provides. A project from `create-gesso-app --template electrobun` has this wired already, in `src/main/agent.ts`, for development builds only.
+A [desktop app](/structure/desktop-windows) serves its channels from Electrobun's main process, so that is where an agent connects. `serveDesktopAgent` from `gesso-electrobun/desktop` serves the same [agent surface](/structure/agents-and-mcp) as a web app's, over MCP with `Bun.serve`. A project from `create-gesso-app --template electrobun` has this wired already, in `src/main/agent.ts`, for development builds only.
 
 ## Serving the channels
 
@@ -113,7 +113,7 @@ const agent = serveDesktopAgent(channels, { screen: screen.surface, catalog: cat
 ## Limits
 
 - **The screen needs the window's relay.** Without `relayScreenAgent` and `createScreenAgent`, an agent gets the channels only.
-- **Windows has not run any of this**, like the rest of the desktop adapter ([Gesso on Electrobun](/structure/gesso-on-electrobun#what-works-on-which-engine)).
+- **On Windows only the channels have run, in CI.** The check of the scaffold is refused without a token and sends its commands with one ([Gesso on Electrobun](/structure/gesso-on-electrobun#checking-the-template)). The screen and catalogue tools have not run there.
 
 ## Next
 

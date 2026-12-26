@@ -102,7 +102,9 @@ describe('resolveFont', () => {
       fontVariantNumeric: '',
       fontKerning: '',
       lang: '',
-      wordSpacing: 0
+      wordSpacing: 0,
+      tabSize: 0,
+      hyphens: 'manual' as const
     };
     resolveFontInto(text, target);
     expect(target).toEqual({ ...resolveFont(text) });

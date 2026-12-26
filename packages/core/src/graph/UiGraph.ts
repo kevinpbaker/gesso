@@ -436,13 +436,25 @@ export class UiGraph {
    */
   public buildFailureListener: ((failure: UiBuildFailure) => void) | null = null;
 
-  public handleBindingError(binding: UiBinding<unknown>, error: unknown): void {
-    const message = `UI binding ${binding.id} failed ` + `(${binding.nodeId}.${binding.property})`;
+  /** The nodes whose children are being built now, outermost first, as the builder keeps them (`UiStaging`). */
+  public building: readonly UiNode[] = [];
+
+  /** Says that a part of a node failed to build: in the console, then to whatever hears build failures. */
+  public buildFailed(nodeId: NodeId, part: string, message: string, error: unknown): void {
     console.error(message, error);
-    const { nodeId, property } = binding;
     reportBuildFailure(
-      { nodeId, node: this.getNode(nodeId), part: `binding: ${String(property)}`, message, error },
+      { nodeId, node: this.getNode(nodeId), part, message, error, building: this.building },
       this.buildFailureListener
+    );
+  }
+
+  public handleBindingError(binding: UiBinding<unknown>, error: unknown): void {
+    const { nodeId, property } = binding;
+    this.buildFailed(
+      nodeId,
+      `binding: ${String(property)}`,
+      `UI binding ${binding.id} failed (${nodeId}.${String(property)})`,
+      error
     );
     this.unbind(binding);
   }
@@ -461,11 +473,11 @@ export class UiGraph {
    * `buildFailureListener`, the application's `onError`.
    */
   public handleModifierError(name: string, node: UiNode, phase: 'attach' | 'update' | 'detach', error: unknown): void {
-    const message = `UI modifier '${name}' threw in ${phase} on node '${node.id}'`;
-    console.error(message, error);
-    reportBuildFailure(
-      { nodeId: node.id, node, part: `modifier: ${name}, in ${phase}`, message, error },
-      this.buildFailureListener
+    this.buildFailed(
+      node.id,
+      `modifier: ${name}, in ${phase}`,
+      `UI modifier '${name}' threw in ${phase} on node '${node.id}'`,
+      error
     );
   }
 

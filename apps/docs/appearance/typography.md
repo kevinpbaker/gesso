@@ -84,8 +84,9 @@ fields, `textShadows` and `lang`.
 
 The style carries a colour because it is what text inherits. A palette
 answers a colour name such as `color="text"`, but text that names no
-colour takes the colour of its style. So a scale for a dark palette
-needs a light ink, and a root provides `textStyle` beside `theme`, as
+colour takes the colour of its style, and the theme's `text` only where
+no style is provided. So a scale for a dark palette needs a light ink,
+and a root provides `textStyle` beside `theme`, as
 [Themes and the environment](/appearance/themes-and-the-environment#providing-a-theme)
 explains.
 
@@ -95,8 +96,8 @@ Each text property is resolved on its own, in this order:
 
 1. The value set on the node.
 2. The matching field of the style provided above the node.
-3. The field of `defaultTextStyle`: 14 pixel `system-ui` in a
-   blue-black ink.
+3. The field of `defaultTextStyle`, which is 14 pixel `system-ui`. For
+   the colour, it is the theme's `text`.
 
 Because the fall-back is per field, a node that sets one property keeps
 the rest of the scale. The spec beside the example checks this for the

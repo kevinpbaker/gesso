@@ -1,13 +1,8 @@
 import type { IslandContext, IslandFactory, IslandInstance, IslandRegistration } from './islandToken';
+import { clipPathFor } from './clipPath';
 import { intersect, subtractRects } from './islandGeometry';
-import type {
-  IslandMount,
-  IslandPlacement,
-  IslandRect,
-  IslandShellMessage,
-  IslandStandIn,
-  IslandUpdate
-} from './IslandProtocol';
+import { isMirrorScroll } from '../app/mirrorScroll';
+import type { IslandMount, IslandPlacement, IslandShellMessage, IslandStandIn, IslandUpdate } from './IslandProtocol';
 
 /**
  * Where the host sends what its elements do. `WorkerApp` posts to the
@@ -102,6 +97,10 @@ export class IslandHost implements IslandMirrorTarget {
   private readonly detach: () => void;
   private readonly prefix = `gesso-island-${hosts++}-`;
   private pendingFocus: string | null = null;
+  /** The island the runtime last said holds its focus. */
+  private runtimeFocus: string | null = null;
+  /** The islands a person has moved focus to since, oldest first, that the runtime has not answered about. */
+  private unanswered: string[] = [];
   /** True while this class is the one moving DOM focus or submitting a form. */
   private applying = false;
   private disposed = false;
@@ -186,7 +185,7 @@ export class IslandHost implements IslandMirrorTarget {
         this.place(island);
       }
     }
-    if (update.focused !== undefined) {
+    if (update.focused !== undefined && !this.isOutdated(update.focused)) {
       this.applyFocus(update.focused);
     }
     for (const { id, message } of update.posts ?? []) {
@@ -457,6 +456,20 @@ export class IslandHost implements IslandMirrorTarget {
   // Focus and input
   // ---------------------------------------------------------------------------
 
+  /**
+   * Whether the runtime is answering about a field the person has left
+   * again. Each answer is a message behind, so going quickly from one
+   * field to the next is met by the answer about the first: following it
+   * would take focus back, and what is typed next would go into the wrong
+   * field. The answer about the field they are in is on its way.
+   */
+  private isOutdated(focused: string | null): boolean {
+    this.runtimeFocus = focused;
+    const at = focused === null ? -1 : this.unanswered.indexOf(focused);
+    this.unanswered = at === -1 ? [] : this.unanswered.slice(at + 1);
+    return this.unanswered.length > 0;
+  }
+
   private applyFocus(id: string | null): void {
     this.pendingFocus = id;
     if (id === null) {
@@ -526,6 +539,10 @@ export class IslandHost implements IslandMirrorTarget {
       }
       this.place(island);
       if (!this.applying) {
+        // Where the runtime's focus is already, there is nothing for it to answer.
+        if (this.unanswered.length > 0 || island.id !== this.runtimeFocus) {
+          this.unanswered.push(island.id);
+        }
         this.sink.post({ type: 'islandFocus', id: island.id });
       }
     };
@@ -611,7 +628,10 @@ export class IslandHost implements IslandMirrorTarget {
     const view = this.doc.defaultView;
     let left = 0;
     let top = 0;
-    const sync = (): void => {
+    const sync = (event?: Event): void => {
+      if (event !== undefined && isMirrorScroll(event)) {
+        return;
+      }
       const canvasBox = this.canvas.getBoundingClientRect();
       const layerBox = layer.getBoundingClientRect();
       const nextLeft = left + canvasBox.left - layerBox.left;
@@ -626,7 +646,7 @@ export class IslandHost implements IslandMirrorTarget {
     sync();
     view?.addEventListener('resize', sync);
     view?.addEventListener('scroll', sync, true);
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => sync());
     observer?.observe(this.canvas);
     return () => {
       layer.removeEventListener('focusin', onFocusIn);
@@ -641,22 +661,4 @@ export class IslandHost implements IslandMirrorTarget {
       observer?.disconnect();
     };
   }
-}
-
-/**
- * A `clip-path` showing `pieces` (rectangles that do not overlap) of an
- * element whose top-left corner is at `box`'s. One sub-path per piece,
- * all wound the same way, so the nonzero rule fills their union.
- */
-export function clipPathFor(pieces: readonly IslandRect[], box: IslandRect): string {
-  const paths = pieces.map(piece => {
-    const x = round(piece.x - box.x);
-    const y = round(piece.y - box.y);
-    return `M${x} ${y}H${round(x + piece.width)}V${round(y + piece.height)}H${x}Z`;
-  });
-  return `path('${paths.join(' ')}')`;
-}
-
-function round(value: number): number {
-  return Math.round(value * 100) / 100;
 }

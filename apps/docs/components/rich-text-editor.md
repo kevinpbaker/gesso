@@ -138,6 +138,11 @@ each field's text, so a screen reader reading a block hears `**bold**`
 with its asterisks, the known limitation
 [hidden runs](/guide/rich-text#hidden-runs) describes.
 
+**Spelling.** The browser marks misspelled words
+[in the block being edited](/interaction/text-editing-and-ime#spelling),
+if all of it is in one font and weight: a block with a bold word or a
+link's hidden markdown shows none.
+
 **Small widths.** Each block wraps its text at the editor's width, so
 the example works at 340 px wide.
 
@@ -145,6 +150,7 @@ the example works at 340 px wide.
 
 - For a line or a paragraph of plain text, with no formatting,
   [TextArea](/components/text-input) is lighter.
+- For source code, use [CodeEditor](/components/code-editor).
 - To show markdown without editing it, use
   [RichTextView](/components/rich-text-view), which
   draws it with the same parser.

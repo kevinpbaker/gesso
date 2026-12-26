@@ -156,12 +156,12 @@ With `gesso()` from `gesso-vite-plugin` in your Vite config, the plugin finds `w
 pnpm create gesso-app my-app --template electrobun    # the same app, as a native desktop app
 ```
 
-| Target      | How                                                                                           | Status                        |
-| ----------- | --------------------------------------------------------------------------------------------- | ----------------------------- |
-| **Web**     | `vite build` writes static files. Any host serves them: Vercel, Cloudflare, Netlify, a bucket | Shipping: the four apps above |
-| **macOS**   | [Electrobun](https://electrobun.dev), in the system's own WKWebView                           | Runs                          |
-| **Linux**   | Electrobun, in WebKitGTK                                                                      | Runs                          |
-| **Windows** | Electrobun, in WebView2                                                                       | Builds; not yet run           |
+| Target      | How                                                                                           | Status                                |
+| ----------- | --------------------------------------------------------------------------------------------- | ------------------------------------- |
+| **Web**     | `vite build` writes static files. Any host serves them: Vercel, Cloudflare, Netlify, a bucket | Shipping: the four apps above         |
+| **macOS**   | [Electrobun](https://electrobun.dev), in the system's own WKWebView                           | Runs                                  |
+| **Linux**   | Electrobun, in WebKitGTK                                                                      | Runs                                  |
+| **Windows** | Electrobun, in WebView2                                                                       | Opens in CI; not yet used by a person |
 
 A desktop app is the same components and the same channels. Its state lives in the main process, so every window shows the same state, and the window is the platform's own webview, not a bundled Chromium. [Gesso on Electrobun](apps/docs/structure/gesso-on-electrobun.md) goes from nothing to a native window.
 
@@ -196,11 +196,11 @@ A figure in this README is written by a script, and CI fails when the repository
 | Claim                           | Evidence                                                                                                                                | Run it                     |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
 | Layout matches Chrome           | <!-- proof:layout-cases -->280<!-- /proof --> conformance cases, every box within 0.1 px of Chrome's                                    | `pnpm test:run`            |
-| Text breaks where Chrome breaks | <!-- proof:text-paragraphs -->151<!-- /proof --> paragraphs in seven scripts, from Latin and CJK to Arabic, Devanagari and colour emoji | `pnpm fixtures:text:check` |
+| Text breaks where Chrome breaks | <!-- proof:text-paragraphs -->176<!-- /proof --> paragraphs in seven scripts, from Latin and CJK to Arabic, Devanagari and colour emoji | `pnpm fixtures:text:check` |
 | The main thread stays small     | The shell is under its <!-- proof:shell-budget-kb -->20<!-- /proof --> kB budget, and holds no Canvas2D call                            | `pnpm check:bundle`        |
 | The packages work as published  | Each package is packed, installed into a fresh Vite app, typechecked, built and clicked in Chrome                                       | `pnpm check:install`       |
 | This README's code compiles     | Every code block above is typechecked under `strict` against the packages                                                               | `pnpm readme:check`        |
-| It stays this way               | More than <!-- proof:tests -->9,800<!-- /proof --> tests in more than <!-- proof:test-files -->700<!-- /proof --> files, on every push  | `pnpm test:run`            |
+| It stays this way               | More than <!-- proof:tests -->11,000<!-- /proof --> tests in more than <!-- proof:test-files -->800<!-- /proof --> files, on every push | `pnpm test:run`            |
 
 Not claimed: no screen reader has been run against Gesso, and the worker figures above are Chrome's alone. [PROOF.md](PROOF.md) lists every claim, which ones are checked by hand, and which CI jobs are switched off and why.
 
@@ -208,18 +208,18 @@ Not claimed: no screen reader has been run against Gesso, and the worker figures
 
 All are on npm under MIT. `pnpm create gesso-app` installs the ones a new app needs.
 
-| Package             | What it is                                                                                                                                           |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gesso-framework`   | Components, cells, the frame runtime, channels, routing and the worker barrier                                                                       |
-| `gesso-core`        | The retained graph, layout, text, the two renderers, input and theming                                                                               |
-| `gesso-components`  | <!-- proof:components Words -->Fifty-nine<!-- /proof --> components under one contract: themed, keyboard operable, announced to assistive technology |
-| `gesso-testing`     | Mount a component with no browser and query it as a screen reader would                                                                              |
-| `gesso-devtools`    | The error overlay, node inspector, frame profiler and action log                                                                                     |
-| `gesso-vite-plugin` | Finds an app's worker entries and writes their wiring and hot replacement. Optional                                                                  |
-| `gesso-electrobun`  | Runs an app in an Electrobun window, with its state in the main process                                                                              |
-| `gesso-react`       | Mounts a Gesso app inside a React app, one panel at a time                                                                                           |
-| `gesso-sync`        | Collaborative channels over Yjs, with presence, offline storage and undo of your own edits                                                           |
-| `create-gesso-app`  | The scaffold, with a browser template and a native window template                                                                                   |
+| Package             | What it is                                                                                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gesso-framework`   | Components, cells, the frame runtime, channels, routing and the worker barrier                                                                      |
+| `gesso-core`        | The retained graph, layout, text, the two renderers, input and theming                                                                              |
+| `gesso-components`  | <!-- proof:components Words -->Sixty-one<!-- /proof --> components under one contract: themed, keyboard operable, announced to assistive technology |
+| `gesso-testing`     | Mount a component with no browser and query it as a screen reader would                                                                             |
+| `gesso-devtools`    | The error overlay, and the devtools panel that opens inside the app while you develop it                                                            |
+| `gesso-vite-plugin` | Finds an app's worker entries and writes their wiring and hot replacement. Optional                                                                 |
+| `gesso-electrobun`  | Runs an app in an Electrobun window, with its state in the main process                                                                             |
+| `gesso-react`       | Mounts a Gesso app inside a React app, one panel at a time                                                                                          |
+| `gesso-sync`        | Collaborative channels over Yjs, with presence, offline storage and undo of your own edits                                                          |
+| `create-gesso-app`  | The scaffold, with a browser template and a native window template                                                                                  |
 
 ## Status
 

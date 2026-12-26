@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { summarize, type FrameSample } from './FrameProfiler';
+import { summarize, watchDisplay, type FrameSample } from './FrameProfiler';
 
 /**
  * The profiler's arithmetic, which is the half worth asserting on.
@@ -81,5 +81,51 @@ describe('summarize', () => {
     const summary = summarize([sample(), sample({ input: 40 }), sample()]);
 
     expect(summary.worstInput).toBe(40);
+  });
+});
+
+describe('watchDisplay', () => {
+  /** A page that is shown a frame when it is told to be. */
+  const page = () => {
+    let next: FrameRequestCallback | null = null;
+    return {
+      requestAnimationFrame: (callback: FrameRequestCallback) => {
+        next = callback;
+        return 1;
+      },
+      cancelAnimationFrame: () => {
+        next = null;
+      },
+      refresh: (time: number) => next?.(time),
+      get asked() {
+        return next !== null;
+      }
+    };
+  };
+
+  it('says what the display refreshes at, through a main thread that missed some', () => {
+    const view = page();
+    const display = watchDisplay(view);
+    display.watch(true);
+    let time = 0;
+    for (let frame = 0; frame < 40; frame++) {
+      view.refresh((time += frame % 9 === 8 ? 25 : 1000 / 120));
+    }
+    expect(display.rate).toBe(120);
+  });
+
+  it('asks the page for nothing while nobody is looking, and starts again from nothing', () => {
+    const view = page();
+    const display = watchDisplay(view);
+    expect(view.asked).toBe(false);
+    display.watch(true);
+    for (let frame = 0; frame < 20; frame++) {
+      view.refresh(frame * 16);
+    }
+    display.watch(false);
+    expect(view.asked).toBe(false);
+    display.watch(true);
+    expect(display.rate).toBeNull();
+    expect(watchDisplay(null).rate).toBeNull();
   });
 });
