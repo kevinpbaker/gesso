@@ -36,7 +36,7 @@ export interface ExportOptions extends Pick<
 export interface ExportReport {
   /** Whether the content was taller than `maxHeight`, and is cut off there. */
   readonly clipped: boolean;
-  /** What was thrown and not caught while the tree was laid out. */
+  /** What was thrown and not caught while the tree was laid out, and what a document on pages is missing. */
   readonly errors: readonly string[];
   /** The pictures still on their way when it was drawn, by source, and left out. */
   readonly unloaded: readonly string[];
@@ -50,7 +50,7 @@ export interface SettledScene extends ExportReport {
 }
 
 /** Taller than any page, and still a number a layout is exact at. */
-const MAX_HEIGHT = 1_000_000;
+export const MAX_HEIGHT = 1_000_000;
 
 /** Lays a tree out off screen, and records what it draws once it has settled. */
 export function settleScene(
