@@ -1,18 +1,12 @@
 import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 import {
-  AnimationDriver,
   Box,
   CharacterCountTextMeasurer,
   Constraints,
-  LayoutEngine,
   linear,
   motion,
-  motionLiftOf,
-  motionLiftWithin,
   slideFrom,
-  UiGraph,
-  UiGraphBuilder,
   fade,
   type BoxProps,
   type MotionStateInput,
@@ -20,6 +14,14 @@ import {
   type UiChild,
   type UiNode
 } from 'gesso-core';
+import {
+  AnimationDriver,
+  LayoutEngine,
+  motionLiftOf,
+  motionLiftWithin,
+  UiGraph,
+  UiGraphBuilder
+} from 'gesso-core/internal';
 
 import { MotionLifts } from './MotionLifts';
 

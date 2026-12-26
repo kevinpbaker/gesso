@@ -1,4 +1,5 @@
-import { clockOf, DirtyFlags, UiSpring, type AnimatedCell, type UiGraph, type UiNode } from 'gesso-core';
+import { DirtyFlags, type AnimatedCell, type UiNode } from 'gesso-core';
+import { clockOf, UiSpring, type UiGraph } from 'gesso-core/internal';
 import type { AnimationService } from './AnimationService';
 
 /** Which offset is moving. */

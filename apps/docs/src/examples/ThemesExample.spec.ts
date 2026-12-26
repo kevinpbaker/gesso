@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { createPaintState, darkTheme, lightTheme, resolvePaintState, UiEnvironmentKeys, type UiNode } from 'gesso-core';
+import { darkTheme, lightTheme, UiEnvironmentKeys, type UiNode } from 'gesso-core';
+import { createPaintState, resolvePaintState } from 'gesso-core/internal';
 import { createComponent } from 'gesso-framework';
 import { jsx } from 'gesso-framework/jsx-runtime';
 import { renderTest, type Rendered } from 'gesso-testing';

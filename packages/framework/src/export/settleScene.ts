@@ -1,4 +1,4 @@
-import { CanvasTextMeasurer } from 'gesso-core';
+import { CanvasTextMeasurer } from 'gesso-core/internal';
 import {
   blankCanvas,
   encodeImages,

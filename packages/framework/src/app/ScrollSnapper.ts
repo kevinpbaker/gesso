@@ -1,4 +1,5 @@
-import { clockOf, isScrollContainer, type UiNode } from 'gesso-core';
+import { type UiNode } from 'gesso-core';
+import { clockOf, isScrollContainer } from 'gesso-core/internal';
 
 import type { AnimationService } from './AnimationService';
 import type { SmoothScroller } from './SmoothScroller';

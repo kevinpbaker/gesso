@@ -1,13 +1,5 @@
-import {
-  editorFor,
-  isEditableNode,
-  isReadOnly,
-  type CaretRect,
-  type UiEditingController,
-  type UiNode,
-  type UiSelectionController,
-  type UiTextPosition
-} from 'gesso-core';
+import { editorFor, isEditableNode, isReadOnly, type CaretRect, type UiNode, type UiTextPosition } from 'gesso-core';
+import { type UiEditingController, type UiSelectionController } from 'gesso-core/internal';
 
 /** The clipboard, as the shell offers it; see `ShellService.copyText` and `readText`. */
 export interface EditingClipboard {

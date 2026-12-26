@@ -1,3 +1,4 @@
+import { UiNodeType, type UiNode } from 'gesso-core';
 import {
   allowOwnSurface,
   isPaintVisible,
@@ -6,11 +7,9 @@ import {
   parseTransform,
   scrollBounds,
   surfaceIdOf,
-  UiNodeType,
   type LayoutRecord,
-  type StickyTerms,
-  type UiNode
-} from 'gesso-core';
+  type StickyTerms
+} from 'gesso-core/internal';
 import type { Subscription } from 'rxjs';
 
 import type { SurfaceAxis, SurfaceBounds, SurfaceCamera } from './SurfaceProtocol';

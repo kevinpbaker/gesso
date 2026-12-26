@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolvePropertyByName, type UiColor } from 'gesso-core';
+import { type UiColor } from 'gesso-core';
+import { resolvePropertyByName } from 'gesso-core/internal';
 import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';

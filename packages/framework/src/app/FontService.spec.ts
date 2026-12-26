@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clearFontStacks, declaredFontMetrics, fontStackFor } from 'gesso-core';
+import { clearFontStacks, declaredFontMetrics, fontStackFor } from 'gesso-core/internal';
 
 import { FontService, type FontFaceLike, type FontHost } from './FontService';
 

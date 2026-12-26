@@ -5,7 +5,8 @@ import { ServiceRegistry } from './service/ServiceRegistry';
 import type { ChannelReplica } from './channel/ChannelReplica';
 import type { ChannelToken, CommandMap } from './channel/ChannelToken';
 
-import { isObservable, type UiChild, type UiEnvironmentKey, type UiNode } from 'gesso-core';
+import { type UiChild, type UiEnvironmentKey, type UiNode } from 'gesso-core';
+import { isObservable } from 'gesso-core/internal';
 import { forceInput, InputCell, isOutputTarget, outputTargetOf, withBodyOf } from './Input';
 import type { Component } from './Component';
 import { type ComponentElement } from './ComponentElement';

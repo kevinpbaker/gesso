@@ -8,13 +8,12 @@ import {
   ScrollView,
   DirtyFlags,
   Text,
-  buildSemanticsTree,
-  type UiGraph,
   type UiNode,
   type UiTextInput,
   type UiSemanticsPatch,
   type UiSemanticsUpdate
 } from 'gesso-core';
+import { buildSemanticsTree, type UiGraph } from 'gesso-core/internal';
 import { noKeyModifiers } from 'gesso-core';
 import { mountRuntime, type MountedRuntime } from './RuntimeTestUtils';
 

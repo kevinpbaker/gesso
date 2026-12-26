@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createComponent } from 'gesso-framework';
-import { isVideoSurface, type UiNode, type UiVideoSurface } from 'gesso-core';
+import { type UiNode, type UiVideoSurface } from 'gesso-core';
+import { isVideoSurface } from 'gesso-core/internal';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
 

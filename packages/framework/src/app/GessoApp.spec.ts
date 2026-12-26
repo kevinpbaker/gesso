@@ -15,9 +15,9 @@ import {
   type UiNode,
   UiNodeType,
   UiManualFrameClock,
-  UiTimerFrameClock,
   type CanvasHost
 } from 'gesso-core';
+import { UiTimerFrameClock } from 'gesso-core/internal';
 import { FakePlatformSurface } from 'gesso-core/testing';
 import { internalState as cell } from '../InternalState';
 import { input } from '../Input';

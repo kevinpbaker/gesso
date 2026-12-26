@@ -5,7 +5,6 @@ import {
   Box,
   Button,
   Column,
-  colorToCss,
   darkColors,
   darkTheme,
   lightColors,
@@ -17,6 +16,7 @@ import {
   UiEnvironmentKeys,
   type UiNode
 } from 'gesso-core';
+import { colorToCss } from 'gesso-core/internal';
 import { AnimationService, createComponent, OverlayScope } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 

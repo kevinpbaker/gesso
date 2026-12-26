@@ -681,37 +681,38 @@ declare function slideFrom(edge: 'left' | 'right' | 'top' | 'bottom', distance?:
 declare function scaleFrom(scale?: number): MotionState;
 declare function rotateFrom(radians: number): MotionState;
 declare function pop(scale?: number): MotionState;
-interface UiBuildFailure {
-  readonly nodeId: NodeId;
-  readonly node: UiNode | undefined;
-  readonly part: string;
-  readonly message: string;
-  readonly error: unknown;
-  readonly building?: readonly UiNode[];
+type UiPropValue = unknown | Observable<unknown>;
+type UiProps = Record<string, UiPropValue>;
+interface UiSourceLocation {
+  readonly fileName: string;
+  readonly lineNumber: number;
+  readonly columnNumber: number;
 }
-declare function onBuildFailure(listener: (failure: UiBuildFailure) => void): () => void;
-declare function reportBuildFailure(failure: UiBuildFailure, own?: ((failure: UiBuildFailure) => void) | null): void;
-declare class DirtyNodeSet {
-  private readonly nodes;
-  mark(node: UiNode): boolean;
-  has(node: UiNode): boolean;
-  delete(node: UiNode): boolean;
-  get size(): number;
-  isEmpty(): boolean;
-  values(): IterableIterator<UiNode>;
-  anyFlags(flags: DirtyFlags): boolean;
-  take(): UiNode[];
-  drainInto(buffer: UiNode[]): number;
-  clear(): void;
+interface ComponentLikeElement {
+  readonly kind: 'component';
+  readonly tag: string;
+  readonly component: Function;
+  readonly props: Record<string, unknown>;
+  readonly key?: string | number;
+  readonly source?: UiSourceLocation;
 }
-declare class UiTeardown {
-  private queue;
-  private next;
-  private timer;
-  add(release: () => void): void;
-  get pending(): number;
-  flush(): void;
-  private readonly slice;
+type UiChild = UiElement | ComponentLikeElement | Observable<UiChild | readonly UiChild[]>;
+interface UiElement {
+  readonly type: UiNodeType;
+  readonly props: UiProps;
+  readonly children: readonly UiChild[];
+  readonly source?: UiSourceLocation;
+}
+declare function isComponentLikeElement(value: unknown): value is ComponentLikeElement;
+declare function isObservable$1(value: unknown): value is Observable<unknown>;
+declare function isUiChild(value: unknown): value is UiChild;
+declare function isUiElement(value: unknown): value is UiElement;
+type UiDefinition = UiElement;
+interface ComponentResolver {
+  resolve(element: ComponentLikeElement, anchorId: string, anchor?: UiNode): UiChild;
+  release(anchorId: string): void;
+  retire?(anchorId: string): (() => void) | null;
+  flushMounts(): void;
 }
 declare enum UiEventType {
   PointerDown = "pointerdown",
@@ -897,38 +898,6 @@ declare class UiInputDispatcher {
   dispatch(event: UiInputEvent, target: UiNode): UiInputEvent;
   private invokeListeners;
 }
-type UiPropValue = unknown | Observable<unknown>;
-type UiProps = Record<string, UiPropValue>;
-interface UiSourceLocation {
-  readonly fileName: string;
-  readonly lineNumber: number;
-  readonly columnNumber: number;
-}
-interface ComponentLikeElement {
-  readonly kind: 'component';
-  readonly tag: string;
-  readonly component: Function;
-  readonly props: Record<string, unknown>;
-  readonly key?: string | number;
-  readonly source?: UiSourceLocation;
-}
-type UiChild = UiElement | ComponentLikeElement | Observable<UiChild | readonly UiChild[]>;
-interface UiElement {
-  readonly type: UiNodeType;
-  readonly props: UiProps;
-  readonly children: readonly UiChild[];
-  readonly source?: UiSourceLocation;
-}
-declare function isComponentLikeElement(value: unknown): value is ComponentLikeElement;
-declare function isObservable$1(value: unknown): value is Observable<unknown>;
-declare function isUiChild(value: unknown): value is UiChild;
-declare function isUiElement(value: unknown): value is UiElement;
-interface ComponentResolver {
-  resolve(element: ComponentLikeElement, anchorId: string, anchor?: UiNode): UiChild;
-  release(anchorId: string): void;
-  retire?(anchorId: string): (() => void) | null;
-  flushMounts(): void;
-}
 type FocusSource = 'pointer' | 'keyboard' | 'program';
 interface FocusOptions {
   readonly preventScroll?: boolean;
@@ -1040,52 +1009,6 @@ declare function defineModifier<A>(kind: Omit<UiModifierKind<A>, 'key'>): ((args
   readonly kind: UiModifierKind<A>;
 };
 declare function isUiModifier(value: unknown): value is UiModifier;
-declare class UiUnknownModifierPropertyError extends Error {}
-interface UiModifierLayout {
-  box(node: UiNode): LayoutBox | null;
-  flowBox(node: UiNode): LayoutBox | null;
-  scroll(node: UiNode): {
-    x: number;
-    y: number;
-  } | null;
-  viewport?(): LayoutBox | null;
-  onLayout(node: UiNode, listener: (box: LayoutBox) => void): () => void;
-  onFlowLayout?(node: UiNode, listener: (box: LayoutBox) => void): () => void;
-}
-interface UiModifierFocus {
-  isFocused(node: UiNode): boolean;
-  isFocusVisible(node: UiNode): boolean;
-  focus(node: UiNode, options?: FocusOptions): void;
-  onFocusChange(node: UiNode, listener: (focused: boolean) => void): () => void;
-  awaitKey?(node: UiNode, take: () => void): () => void;
-}
-interface UiModifierEnvironment {
-  read<T>(node: UiNode, key: UiEnvironmentKey<T>): T;
-  onChange(node: UiNode, listener: () => void): () => void;
-}
-declare class UiModifierSet {
-  private readonly node;
-  private readonly graph;
-  private readonly dispatcher?;
-  private readonly layout?;
-  private readonly focus?;
-  private readonly environment?;
-  private readonly animations?;
-  private readonly sharedElements?;
-  private attached;
-  private decorations;
-  constructor(node: UiNode, graph: UiGraph, dispatcher?: UiInputDispatcher | undefined, layout?: UiModifierLayout | undefined, focus?: UiModifierFocus | undefined, environment?: UiModifierEnvironment | undefined, animations?: AnimationDriver | undefined, sharedElements?: UiSharedElements | undefined);
-  private decorationsFor;
-  get names(): string[];
-  get modifiers(): readonly UiModifier[];
-  get size(): number;
-  reconcile(modifiers: readonly UiModifier[]): void;
-  detach(): void;
-  private attach;
-  private update;
-  private detachOne;
-}
-declare function assertModifierList(node: UiNode, value: unknown): readonly UiModifier[];
 interface UiEditingGroup {
   onEdit(edit: UiGroupEdit): void;
   copyText?(start: UiTextPosition, end: UiTextPosition): string;
@@ -2115,78 +2038,73 @@ type ScrollViewProps = FlexContainerProps & {
   readonly pageScroll?: boolean;
 };
 type GridProps = ContainerProps & PropsOf<'columns' | 'subgrid' | 'rows' | 'autoColumns' | 'autoRows' | 'autoFlow' | 'gap' | 'rowGap' | 'columnGap' | 'x' | 'y' | 'justifyContent' | 'alignContent'>;
-interface UiUnknownProp {
-  readonly name: string;
-  readonly suggestion?: string;
+declare function createElement(type: UiNodeType, props?: UiProps, children?: readonly UiChild[]): UiElement;
+declare function Text(props?: TextProps): UiElement;
+declare function EditableText(props?: EditableTextProps): UiElement;
+declare function Button(props?: ButtonProps, ...children: UiChild[]): UiElement;
+declare function Box(props?: BoxProps, ...children: UiChild[]): UiElement;
+declare function Stack(props?: StackProps, ...children: UiChild[]): UiElement;
+declare function Paint(props?: PaintElementProps, ...children: UiChild[]): UiElement;
+declare function Grid(props?: GridProps, ...children: UiChild[]): UiElement;
+declare function Row(...children: UiChild[]): UiElement;
+declare function Row(props: RowProps, ...children: UiChild[]): UiElement;
+declare function Column(...children: UiChild[]): UiElement;
+declare function Column(props: ColumnProps, ...children: UiChild[]): UiElement;
+declare function ScrollView(props?: ScrollViewProps, ...children: UiChild[]): UiElement;
+declare function pageScrollByDefault(on: boolean): void;
+declare function pageScrollIsDefault(): boolean;
+declare function isImplicitNode(node: UiNode): boolean;
+declare function shownParent(node: UiNode): UiNode | null;
+declare function shownChildren(node: UiNode): UiNode[];
+interface UiBuildFailure {
+  readonly nodeId: NodeId;
+  readonly node: UiNode | undefined;
+  readonly part: string;
+  readonly message: string;
+  readonly error: unknown;
+  readonly building?: readonly UiNode[];
 }
-interface UiGraphBuilderOptions {
-  components?: ComponentResolver;
-  dispatcher?: UiInputDispatcher;
-  layout?: UiModifierLayout;
-  focus?: UiModifierFocus;
-  environment?: UiModifierEnvironment;
-  animations?: AnimationDriver;
-  sharedElements?: UiSharedElements;
+declare function onBuildFailure(listener: (failure: UiBuildFailure) => void): () => void;
+declare function reportBuildFailure(failure: UiBuildFailure, own?: ((failure: UiBuildFailure) => void) | null): void;
+declare class DirtyNodeSet {
+  private readonly nodes;
+  mark(node: UiNode): boolean;
+  has(node: UiNode): boolean;
+  delete(node: UiNode): boolean;
+  get size(): number;
+  isEmpty(): boolean;
+  values(): IterableIterator<UiNode>;
+  anyFlags(flags: DirtyFlags): boolean;
+  take(): UiNode[];
+  drainInto(buffer: UiNode[]): number;
+  clear(): void;
 }
-declare class UiGraphBuilder {
-  private readonly graph;
-  private readonly refs;
-  private readonly reconciledFrom;
-  private readonly pageScrolledElements;
-  private readonly staging;
-  private readonly modifiers;
-  private nextChildrenBindingId;
-  private reconcileDepth;
-  private removedInPass;
-  private readonly reconciling;
-  private readonly deferredChildren;
-  private readonly components;
-  private readonly dispatcher;
-  private readonly layout;
-  private readonly focus;
-  private readonly modifierEnvironment;
-  private readonly animations;
-  private readonly sharedElements;
-  private warnedAboutDispatcher;
-  private warnedAboutAnimations;
-  private warnedAboutIndexKeys;
-  constructor(graph: UiGraph, options?: UiGraphBuilderOptions);
-  build(definition: UiChild, parentId?: string): UiNode;
-  reconcileChildren(parent: UiNode, definitions: readonly UiChild[]): {
-    nodes: UiNode[];
-    changed: boolean;
-  };
-  private reconcile;
-  private reconcileObservableChild;
-  private reconcileComponentChild;
-  private mountComponent;
-  private removeSubtree;
-  private reconcileRef;
-  private matchNode;
-  private pageScrolled;
-  private pageScrollDefaultAbove;
-  private createNode;
-  private inOrder;
-  private moveBefore;
-  private readonly declaredProps;
-  private reconcileProps;
-  private reconcileModifiers;
-  private reconcileTransitions;
-  private warnMissingAnimations;
-  modifiersFor(node: UiNode): UiModifierSet | undefined;
-  sourceOf(node: UiNode): UiSourceLocation | undefined;
-  private knownProp;
-  unknownPropsOf(node: UiNode): readonly UiUnknownProp[];
-  private assertValidValue;
-  private reconcileEventProp;
-  private warnMissingDispatcher;
-  private isObservable;
-  private isIndexKeyed;
-  private elementKey;
-  private collectChildren;
-  private createNodeId;
-  private createFragmentId;
-  private createComponentAnchorId;
+declare class UiTeardown {
+  private queue;
+  private next;
+  private timer;
+  add(release: () => void): void;
+  get pending(): number;
+  flush(): void;
+  private readonly slice;
+}
+type BindingId = number;
+declare class UiBinding<T> {
+  readonly id: BindingId;
+  readonly node: UiNode;
+  readonly property: NodeProperty;
+  readonly observable: Observable<T>;
+  constructor(id: BindingId, node: UiNode, property: NodeProperty, observable: Observable<T>, graph: UiGraph, dirtyFlags: DirtyFlags);
+  get nodeId(): NodeId;
+  private subscription;
+  private readonly received;
+  connect(): void;
+  disconnect(): void;
+  retire(): void;
+  connected(): boolean;
+  value(): T;
+  emissionCount(): number;
+  emittedAt(): number | null;
 }
 type ChildrenBindingId = number;
 declare class UiChildrenBinding {
@@ -2302,43 +2220,125 @@ declare class UiGraph {
   private environmentChangeFlags;
   private providedChangeFlags;
 }
-type BindingId = number;
-declare class UiBinding<T> {
-  readonly id: BindingId;
-  readonly node: UiNode;
-  readonly property: NodeProperty;
-  readonly observable: Observable<T>;
-  constructor(id: BindingId, node: UiNode, property: NodeProperty, observable: Observable<T>, graph: UiGraph, dirtyFlags: DirtyFlags);
-  get nodeId(): NodeId;
-  private subscription;
-  private readonly received;
-  connect(): void;
-  disconnect(): void;
-  retire(): void;
-  connected(): boolean;
-  value(): T;
-  emissionCount(): number;
-  emittedAt(): number | null;
+declare class UiUnknownModifierPropertyError extends Error {}
+interface UiModifierLayout {
+  box(node: UiNode): LayoutBox | null;
+  flowBox(node: UiNode): LayoutBox | null;
+  scroll(node: UiNode): {
+    x: number;
+    y: number;
+  } | null;
+  viewport?(): LayoutBox | null;
+  onLayout(node: UiNode, listener: (box: LayoutBox) => void): () => void;
+  onFlowLayout?(node: UiNode, listener: (box: LayoutBox) => void): () => void;
 }
-type UiDefinition = UiElement;
-declare function createElement(type: UiNodeType, props?: UiProps, children?: readonly UiChild[]): UiElement;
-declare function Text(props?: TextProps): UiElement;
-declare function EditableText(props?: EditableTextProps): UiElement;
-declare function Button(props?: ButtonProps, ...children: UiChild[]): UiElement;
-declare function Box(props?: BoxProps, ...children: UiChild[]): UiElement;
-declare function Stack(props?: StackProps, ...children: UiChild[]): UiElement;
-declare function Paint(props?: PaintElementProps, ...children: UiChild[]): UiElement;
-declare function Grid(props?: GridProps, ...children: UiChild[]): UiElement;
-declare function Row(...children: UiChild[]): UiElement;
-declare function Row(props: RowProps, ...children: UiChild[]): UiElement;
-declare function Column(...children: UiChild[]): UiElement;
-declare function Column(props: ColumnProps, ...children: UiChild[]): UiElement;
-declare function ScrollView(props?: ScrollViewProps, ...children: UiChild[]): UiElement;
-declare function pageScrollByDefault(on: boolean): void;
-declare function pageScrollIsDefault(): boolean;
-declare function isImplicitNode(node: UiNode): boolean;
-declare function shownParent(node: UiNode): UiNode | null;
-declare function shownChildren(node: UiNode): UiNode[];
+interface UiModifierFocus {
+  isFocused(node: UiNode): boolean;
+  isFocusVisible(node: UiNode): boolean;
+  focus(node: UiNode, options?: FocusOptions): void;
+  onFocusChange(node: UiNode, listener: (focused: boolean) => void): () => void;
+  awaitKey?(node: UiNode, take: () => void): () => void;
+}
+interface UiModifierEnvironment {
+  read<T>(node: UiNode, key: UiEnvironmentKey<T>): T;
+  onChange(node: UiNode, listener: () => void): () => void;
+}
+declare class UiModifierSet {
+  private readonly node;
+  private readonly graph;
+  private readonly dispatcher?;
+  private readonly layout?;
+  private readonly focus?;
+  private readonly environment?;
+  private readonly animations?;
+  private readonly sharedElements?;
+  private attached;
+  private decorations;
+  constructor(node: UiNode, graph: UiGraph, dispatcher?: UiInputDispatcher | undefined, layout?: UiModifierLayout | undefined, focus?: UiModifierFocus | undefined, environment?: UiModifierEnvironment | undefined, animations?: AnimationDriver | undefined, sharedElements?: UiSharedElements | undefined);
+  private decorationsFor;
+  get names(): string[];
+  get modifiers(): readonly UiModifier[];
+  get size(): number;
+  reconcile(modifiers: readonly UiModifier[]): void;
+  detach(): void;
+  private attach;
+  private update;
+  private detachOne;
+}
+declare function assertModifierList(node: UiNode, value: unknown): readonly UiModifier[];
+interface UiUnknownProp {
+  readonly name: string;
+  readonly suggestion?: string;
+}
+interface UiGraphBuilderOptions {
+  components?: ComponentResolver;
+  dispatcher?: UiInputDispatcher;
+  layout?: UiModifierLayout;
+  focus?: UiModifierFocus;
+  environment?: UiModifierEnvironment;
+  animations?: AnimationDriver;
+  sharedElements?: UiSharedElements;
+}
+declare class UiGraphBuilder {
+  private readonly graph;
+  private readonly refs;
+  private readonly reconciledFrom;
+  private readonly pageScrolledElements;
+  private readonly staging;
+  private readonly modifiers;
+  private nextChildrenBindingId;
+  private reconcileDepth;
+  private removedInPass;
+  private readonly reconciling;
+  private readonly deferredChildren;
+  private readonly components;
+  private readonly dispatcher;
+  private readonly layout;
+  private readonly focus;
+  private readonly modifierEnvironment;
+  private readonly animations;
+  private readonly sharedElements;
+  private warnedAboutDispatcher;
+  private warnedAboutAnimations;
+  private warnedAboutIndexKeys;
+  constructor(graph: UiGraph, options?: UiGraphBuilderOptions);
+  build(definition: UiChild, parentId?: string): UiNode;
+  reconcileChildren(parent: UiNode, definitions: readonly UiChild[]): {
+    nodes: UiNode[];
+    changed: boolean;
+  };
+  private reconcile;
+  private reconcileObservableChild;
+  private reconcileComponentChild;
+  private mountComponent;
+  private removeSubtree;
+  private reconcileRef;
+  private matchNode;
+  private pageScrolled;
+  private pageScrollDefaultAbove;
+  private createNode;
+  private inOrder;
+  private moveBefore;
+  private readonly declaredProps;
+  private reconcileProps;
+  private reconcileModifiers;
+  private reconcileTransitions;
+  private warnMissingAnimations;
+  modifiersFor(node: UiNode): UiModifierSet | undefined;
+  sourceOf(node: UiNode): UiSourceLocation | undefined;
+  private knownProp;
+  unknownPropsOf(node: UiNode): readonly UiUnknownProp[];
+  private assertValidValue;
+  private reconcileEventProp;
+  private warnMissingDispatcher;
+  private isObservable;
+  private isIndexKeyed;
+  private elementKey;
+  private collectChildren;
+  private createNodeId;
+  private createFragmentId;
+  private createComponentAnchorId;
+}
 declare const STAGED_BUILD_MS = 8;
 declare function stagedBuildsPending(): number;
 type LazyListProps = ScrollViewProps & Omit<LazyListOptions, 'key'> & {
@@ -2668,26 +2668,37 @@ declare const UiEnvironmentKeys: {
   readonly motion: UiEnvironmentKey<UiMotion>;
   readonly clock: UiEnvironmentKey<UiClock | null>;
 };
-interface UiEnvironmentProvider {
-  readonly environment: UiEnvironment;
-}
-declare function provideEnvironment(parent: UiEnvironment | null, values: ReadonlyArray<{
-  key: UiEnvironmentKey<unknown>;
+declare function writeDeclaredProperty(graph: UiGraph, node: UiNode, property: NodeProperty, value: unknown, flags: DirtyFlags): boolean;
+declare function writeOverrideProperty(graph: UiGraph, node: UiNode, property: NodeProperty, override: Omit<UiPropertyOverride, 'value'> & {
   value: unknown;
-}>): UiEnvironmentProvider;
-interface FindMatch {
-  readonly node: UiNode;
-  readonly start: number;
-  readonly end: number;
+}, flags: DirtyFlags): boolean;
+declare function clearOverrideProperty(graph: UiGraph, node: UiNode, property: NodeProperty, source: symbol, flags: DirtyFlags): boolean;
+declare function overrideSources(node: UiNode, property: NodeProperty): string[];
+declare function resetOverrideWarnings(): void;
+declare function transitionNodes(): ReadonlySet<UiNode>;
+declare class NodeTransitions implements UiNodeTransitions {
+  private readonly node;
+  private readonly graph;
+  private readonly driver;
+  private specs;
+  private readonly cells;
+  private readonly targets;
+  constructor(node: UiNode, graph: UiGraph, driver: AnimationDriver);
+  cellOf(property: NodeProperty): AnimatedCell<unknown> | undefined;
+  setSpecs(specs: ReadonlyMap<NodeProperty, UiTransitionSpec | UiTransitionChoice>): void;
+  get size(): number;
+  write(property: NodeProperty, value: unknown, flags: DirtyFlags): boolean;
+  remove(property: NodeProperty, flags: DirtyFlags): boolean;
+  private leaving;
+  private fromClear;
+  release(): void;
+  cancel(property: NodeProperty): void;
+  get declared(): ReadonlyMap<NodeProperty, UiTransitionSpec>;
+  private stopProperty;
+  private cellFor;
+  private startAnimation;
 }
-interface FindOptions {
-  matchCase?: boolean;
-}
-declare function findMatchesIn(nodes: readonly UiNode[], textOf: (node: UiNode) => string | undefined, query: string, options?: FindOptions): FindMatch[];
-declare const TEXT_MATCHES_PROP = "textMatches";
-declare function matchRangesOf(node: UiNode): readonly TextRange[] | undefined;
-declare function setMatchRanges(node: UiNode, ranges: readonly TextRange[]): boolean;
-declare function clearMatchRanges(node: UiNode): boolean;
+declare function resetTransitionWarnings(): void;
 declare const SCROLLBAR_THICKNESS = 6;
 declare const SCROLLBAR_INSET = 2;
 declare const SCROLLBAR_MIN_THUMB = 24;
@@ -2717,6 +2728,46 @@ declare function scrollbarThumbs(rec: LayoutRecord): {
 };
 declare function scrollbarThumb(rec: LayoutRecord, axis: ScrollbarAxis): ScrollbarThumb | null;
 declare function scrollbarZoneAt(rec: LayoutRecord, x: number, y: number): ScrollbarAxis | null;
+interface NotifiedLayout {
+  readonly box: LayoutBox;
+  readonly scrollX: number;
+  readonly scrollY: number;
+}
+interface FlowChanges {
+  readonly version: number;
+  readonly scrolled: readonly UiNode[];
+}
+declare class LayoutNotifier {
+  private readonly listeners;
+  private readonly last;
+  private readonly flowListeners;
+  private readonly flowLast;
+  private readonly flowFresh;
+  private flowVersion;
+  add(node: UiNode, listener: (box: LayoutBox) => void): () => void;
+  addFlow(node: UiNode, listener: (box: LayoutBox) => void): () => void;
+  get size(): number;
+  isEmpty(): boolean;
+  notify(read: (node: UiNode) => NotifiedLayout, readFlow?: (node: UiNode) => NotifiedLayout, flow?: FlowChanges): void;
+  handleNodeRemoved(node: UiNode): void;
+  private notifyFlowSome;
+}
+declare function registerHyphenation(lang: string, source: HyphenationSource): void;
+declare function onHyphenation(listener: () => void): () => void;
+declare function hyphenationsLoading(): number;
+declare const ELLIPSIS = "…";
+declare function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasurer): ParagraphLayout;
+declare function proportionalFontMetrics(fontSize: number, ascentFactor?: number, descentFactor?: number): FontMetrics;
+declare function normalLineHeight(metrics: FontMetrics): number;
+interface Transform {
+  x: number;
+  y: number;
+}
+declare function contentOffset(record: LayoutRecord): Transform;
+declare function accumulatedOffsetTo(node: UiNode, records: ReadonlyMap<UiNode, LayoutRecord>, out: {
+  x: number;
+  y: number;
+}): void;
 interface HitTestLayoutReader {
   recordFor(node: UiNode): LayoutRecord | undefined;
   readonly lifted?: ReadonlySet<UiNode>;
@@ -2786,135 +2837,6 @@ declare class UiHitTester implements HitTester {
   private hitScrollbar;
   private invertPoint;
 }
-interface SelectionHost {
-  recordFor(node: UiNode): LayoutRecord | undefined;
-  visibleBox(node: UiNode): LayoutBox;
-  screenBox?(node: UiNode): LayoutBox;
-  readonly measurer: TextMeasurer;
-  markDirty(node: UiNode, flags: DirtyFlags): void;
-  root(): UiNode;
-  copy(text: string): void;
-  blurEditable(): void;
-  now(): number;
-}
-interface SelectionControllerOptions {
-  platform?: EditingPlatform;
-}
-declare class UiSelectionController {
-  private readonly host;
-  private readonly hitTester;
-  private readonly platform;
-  private readonly paint;
-  private anchor;
-  private focus;
-  private dragging;
-  private changes;
-  private order;
-  private painted;
-  private lastPress;
-  private pendingLink;
-  private hoveredLink;
-  constructor(host: SelectionHost, hitTester: HitTester, options?: SelectionControllerOptions);
-  get hasSelection(): boolean;
-  get revision(): number;
-  get endNode(): UiNode | null;
-  isSelectable(node: UiNode): boolean;
-  pointerDown(node: UiNode | null, x: number, y: number, modifiers: UiKeyModifiers): boolean;
-  pointerMove(x: number, y: number): void;
-  pointerUp(): void;
-  pointerHover(node: UiNode | null, x: number, y: number): void;
-  handleKey(key: string, modifiers: UiKeyModifiers): boolean;
-  selectAll(): boolean;
-  selectRange(node: UiNode, start: number, end: number): boolean;
-  selectedText(): string;
-  clear(): void;
-  handleNodeRemoved(node: UiNode): void;
-  private pointAt;
-  private nearestNode;
-  private apply;
-  private geometryOf;
-}
-interface FindHost {
-  recordFor(node: UiNode): LayoutRecord | undefined;
-  readonly measurer: TextMeasurer;
-  markDirty(node: UiNode, flags: DirtyFlags): void;
-  reveal(node: UiNode, box: LayoutBox): void;
-  root(): UiNode;
-  focus(node: UiNode): void;
-}
-interface FindControllerOptions {
-  platform?: EditingPlatform;
-}
-declare class UiFindController {
-  private readonly host;
-  private readonly selection;
-  private readonly platform;
-  private readonly paint;
-  private readonly listeners;
-  private opened;
-  private field;
-  private currentQuery;
-  private options;
-  private found;
-  private active;
-  private highlighted;
-  constructor(host: FindHost, selection: UiSelectionController, options?: FindControllerOptions);
-  get isOpen(): boolean;
-  onChange(listener: () => void): () => void;
-  setField(node: UiNode | null): void;
-  open(): void;
-  close(): void;
-  handleKey(key: string, modifiers: UiKeyModifiers): boolean;
-  get query(): string;
-  get matches(): readonly FindMatch[];
-  get matchCount(): number;
-  get activeIndex(): number;
-  search(query: string, options?: FindOptions): number;
-  refresh(): void;
-  next(): boolean;
-  previous(): boolean;
-  clear(): void;
-  handleNodeRemoved(node: UiNode): void;
-  private notify;
-  private step;
-  private collect;
-  private highlight;
-  private activate;
-  private revealMatch;
-  private geometryEndOf;
-  private geometryOf;
-}
-declare function writeDeclaredProperty(graph: UiGraph, node: UiNode, property: NodeProperty, value: unknown, flags: DirtyFlags): boolean;
-declare function writeOverrideProperty(graph: UiGraph, node: UiNode, property: NodeProperty, override: Omit<UiPropertyOverride, 'value'> & {
-  value: unknown;
-}, flags: DirtyFlags): boolean;
-declare function clearOverrideProperty(graph: UiGraph, node: UiNode, property: NodeProperty, source: symbol, flags: DirtyFlags): boolean;
-declare function overrideSources(node: UiNode, property: NodeProperty): string[];
-declare function resetOverrideWarnings(): void;
-declare function transitionNodes(): ReadonlySet<UiNode>;
-declare class NodeTransitions implements UiNodeTransitions {
-  private readonly node;
-  private readonly graph;
-  private readonly driver;
-  private specs;
-  private readonly cells;
-  private readonly targets;
-  constructor(node: UiNode, graph: UiGraph, driver: AnimationDriver);
-  cellOf(property: NodeProperty): AnimatedCell<unknown> | undefined;
-  setSpecs(specs: ReadonlyMap<NodeProperty, UiTransitionSpec | UiTransitionChoice>): void;
-  get size(): number;
-  write(property: NodeProperty, value: unknown, flags: DirtyFlags): boolean;
-  remove(property: NodeProperty, flags: DirtyFlags): boolean;
-  private leaving;
-  private fromClear;
-  release(): void;
-  cancel(property: NodeProperty): void;
-  get declared(): ReadonlyMap<NodeProperty, UiTransitionSpec>;
-  private stopProperty;
-  private cellFor;
-  private startAnimation;
-}
-declare function resetTransitionWarnings(): void;
 declare class FocusNotifier {
   private readonly listeners;
   private focused;
@@ -3638,133 +3560,6 @@ declare function isNodeFocusable(node: UiNode): boolean;
 declare function isNodeTabStop(node: UiNode): boolean;
 declare function isNodeSelectable(node: UiNode): boolean;
 declare function resolveCursor(node: UiNode | null): string | null;
-interface NotifiedLayout {
-  readonly box: LayoutBox;
-  readonly scrollX: number;
-  readonly scrollY: number;
-}
-interface FlowChanges {
-  readonly version: number;
-  readonly scrolled: readonly UiNode[];
-}
-declare class LayoutNotifier {
-  private readonly listeners;
-  private readonly last;
-  private readonly flowListeners;
-  private readonly flowLast;
-  private readonly flowFresh;
-  private flowVersion;
-  add(node: UiNode, listener: (box: LayoutBox) => void): () => void;
-  addFlow(node: UiNode, listener: (box: LayoutBox) => void): () => void;
-  get size(): number;
-  isEmpty(): boolean;
-  notify(read: (node: UiNode) => NotifiedLayout, readFlow?: (node: UiNode) => NotifiedLayout, flow?: FlowChanges): void;
-  handleNodeRemoved(node: UiNode): void;
-  private notifyFlowSome;
-}
-declare function registerHyphenation(lang: string, source: HyphenationSource): void;
-declare function onHyphenation(listener: () => void): () => void;
-declare function hyphenationsLoading(): number;
-declare const ELLIPSIS = "…";
-declare function layoutParagraph(request: TextMeasureRequest, runs: TextRunMeasurer): ParagraphLayout;
-declare function proportionalFontMetrics(fontSize: number, ascentFactor?: number, descentFactor?: number): FontMetrics;
-declare function normalLineHeight(metrics: FontMetrics): number;
-declare enum FlexDirection {
-  Row = 0,
-  Column = 1
-}
-declare function parseFlexDirection(value: unknown): FlexDirection | undefined;
-declare enum MainAxisAlignment {
-  Start = 0,
-  Center = 1,
-  End = 2,
-  SpaceBetween = 3,
-  SpaceEvenly = 4,
-  SpaceAround = 5
-}
-declare enum CrossAxisAlignment {
-  Start = 0,
-  Center = 1,
-  End = 2,
-  Stretch = 3,
-  Baseline = 4
-}
-declare function parseMainAxisAlignment(value: unknown): MainAxisAlignment;
-declare function parseCrossAxisAlignment(value: unknown): CrossAxisAlignment | undefined;
-declare enum AlignContent {
-  Start = 0,
-  Center = 1,
-  End = 2,
-  SpaceBetween = 3,
-  SpaceEvenly = 4,
-  SpaceAround = 5,
-  Stretch = 6
-}
-declare function parseAlignContent(value: unknown): AlignContent;
-interface GridItemRequest<T> {
-  item: T;
-  column: number | undefined;
-  row: number | undefined;
-  columnSpan: number;
-  rowSpan: number;
-}
-interface GridPlacement<T> {
-  item: T;
-  columnStart: number;
-  columnEnd: number;
-  rowStart: number;
-  rowEnd: number;
-}
-interface GridPlacementResult<T> {
-  placements: GridPlacement<T>[];
-  columnCount: number;
-  rowCount: number;
-}
-declare function placeGridItems<T>(items: readonly GridItemRequest<T>[], explicitColumns: number, explicitRows: number, flow: 'row' | 'column'): GridPlacementResult<T>;
-interface GridTrack {
-  offset: number;
-  size: number;
-  base: number;
-}
-interface GridContribution {
-  min: number;
-  max: number;
-}
-interface GridTrackSizingInput {
-  sizes: readonly UiTrackSize[];
-  available: number | undefined;
-  gap: number;
-  distribution: AlignContent;
-  items: readonly {
-    start: number;
-    end: number;
-    contribution: GridContribution;
-  }[];
-}
-interface GridTrackSizingResult {
-  tracks: GridTrack[];
-  total: number;
-  minTotal: number;
-}
-declare function sizeGridTracks(input: GridTrackSizingInput): GridTrackSizingResult;
-declare function findPropertyDefinition<T>(name: string): UiPropertyDefinition<T> | undefined;
-declare function getPropertyNames(): string[];
-declare const propertyNarrowers: ReadonlyMap<string, (previous: unknown, next: unknown, flags: DirtyFlags) => DirtyFlags>;
-declare function propertyEffects(name: string): DirtyFlags;
-declare function closestPropertyName(name: string, candidates?: Iterable<string>): string | undefined;
-declare function propertyIsInherited(name: string): boolean;
-declare function inheritedPropertyNames(): string[];
-declare const inheritedPropertyFlags: DirtyFlags;
-declare function propertyValuesEqualByName<T>(name: string, a: T, b: T): boolean;
-interface Transform {
-  x: number;
-  y: number;
-}
-declare function contentOffset(record: LayoutRecord): Transform;
-declare function accumulatedOffsetTo(node: UiNode, records: ReadonlyMap<UiNode, LayoutRecord>, out: {
-  x: number;
-  y: number;
-}): void;
 type UiModifierBundle = readonly UiModifier[];
 declare function bundle(...parts: readonly (UiModifier | UiModifierBundle)[]): UiModifierBundle;
 declare const noModifiers: UiModifierBundle;
@@ -4289,7 +4084,6 @@ declare const insetMargin: ((args: InsetPaddingArgs, key?: string | number) => U
 declare const insetOffset: ((args: InsetPaddingArgs, key?: string | number) => UiModifier<InsetPaddingArgs>) & {
   readonly kind: UiModifierKind<InsetPaddingArgs>;
 };
-declare function sameArgs(a: unknown, b: unknown, depth?: number): boolean;
 interface ThemeTokenTarget<T extends object> {
   readonly extension: UiThemeExtension<T>;
   readonly sink: Subject<T>;
@@ -5005,7 +4799,6 @@ declare class PaintRecorder implements PaintSurface {
   image(image: UiImage, x: number, y: number, width: number, height: number): void;
 }
 declare function replayPaint(recording: PaintRecording, surface: PaintSurface): void;
-declare function tracePathData(surface: PaintSurface, d: string): void;
 interface PaintStats {
   recorded: number;
   rasterized: number;
@@ -5050,28 +4843,6 @@ declare class PaintPictureCache {
   private rasterize;
 }
 declare const paintPictures: PaintPictureCache;
-interface DeclaredFace {
-  readonly weight: readonly [number, number];
-  readonly style: 'normal' | 'italic' | 'oblique';
-  readonly ascent?: number;
-  readonly descent?: number;
-  readonly lineGap?: number;
-}
-interface FontStackOptions {
-  readonly requestTabular?: () => void;
-  readonly faces?: readonly DeclaredFace[];
-  readonly faceFamily?: string;
-}
-declare function registerFontStack(family: string, fallback: readonly string[], options?: FontStackOptions): void;
-declare function declaredFontMetrics(family: string | undefined, weight: string | number | undefined, style: string | undefined, fontSize: number): {
-  ascent?: number;
-  descent?: number;
-  lineGap?: number;
-} | undefined;
-declare function tabularFamilyName(family: string): string;
-declare function fontStackFor(family: string, tabular?: boolean): string;
-declare function bumpFontStack(family: string): void;
-declare function clearFontStacks(): void;
 interface PaintOrderSource {
   recordFor(node: UiNode): {
     readonly paintOrder?: readonly UiNode[] | null;
@@ -5107,18 +4878,6 @@ declare class ChildIndex {
   beginBuild(layout: ChildLayout): boolean;
   indexFor(node: UiNode, order: readonly UiNode[] | null, layout: ChildLayout): IndexedChildren | null;
 }
-declare class WebGPUError extends Error {
-  readonly phase: 'unavailable' | 'adapter' | 'device' | 'context' | 'configure' | 'shader' | 'pipeline' | 'render' | 'lost' | 'disposed';
-  readonly cause?: unknown;
-  constructor(message: string, phase: 'unavailable' | 'adapter' | 'device' | 'context' | 'configure' | 'shader' | 'pipeline' | 'render' | 'lost' | 'disposed', cause?: unknown);
-}
-interface WebGPUDeviceInit {
-  adapter: GPUAdapter;
-  device: GPUDevice;
-  format: GPUTextureFormat;
-}
-declare function isWebGPUAvailable(): boolean;
-declare function initializeWebGPU(): Promise<WebGPUDeviceInit>;
 interface ScaledImageSurface {
   width: number;
   height: number;
@@ -5354,76 +5113,6 @@ declare function buildRenderList(root: UiNode, layout: {
 }, measurer: TextMeasurer, logicalWidth: number, logicalHeight: number, dpr: number, now?: number, overlay?: readonly OverlayShape[], textCache?: RenderTextCache, partial?: PartialBuild | null, childIndex?: ChildIndex | null): RenderList;
 declare function textRuns(list: RenderList): readonly TextRunDraw[];
 declare function glyphCount(list: RenderList): number;
-declare class WebGPUGlyphPages {
-  private readonly device;
-  private readonly pipeline;
-  private readonly atlas;
-  private readonly textures;
-  private readonly bindGroups;
-  private readonly smoothBindGroups;
-  private scratch;
-  private scratchContext;
-  uploads: number;
-  copies: number;
-  constructor(device: GPUDevice, pipeline: TexturedPipeline, atlas: WebGPUGlyphAtlas);
-  flush(): void;
-  bindGroup(page: number, smooth?: boolean): GPUBindGroup | null;
-  dispose(): void;
-  private textureFor;
-  private upload;
-  private scratchFor;
-}
-interface Mp3Format {
-  readonly version: 'mpeg1' | 'mpeg2' | 'mpeg2.5';
-  readonly layer: 1 | 2 | 3;
-  readonly sampleRate: number;
-  readonly channels: number;
-  readonly bitrate: number;
-  readonly samplesPerFrame: number;
-  readonly totalFrames?: number;
-  readonly totalBytes?: number;
-}
-interface Mp3Frame {
-  readonly bytes: Uint8Array;
-  readonly offset: number;
-  readonly samples: number;
-  readonly sampleOffset: number;
-  readonly timestampUs: number;
-  readonly durationUs: number;
-}
-interface Mp3Header {
-  readonly version: Mp3Format['version'];
-  readonly layer: 1 | 2 | 3;
-  readonly sampleRate: number;
-  readonly channels: number;
-  readonly bitrate: number;
-  readonly samples: number;
-  readonly length: number;
-  readonly stereo: boolean;
-}
-declare function readMp3Header(bytes: Uint8Array, at: number): Mp3Header | null;
-declare class Mp3Frames {
-  private carry;
-  private consumed;
-  private skipping;
-  private atStart;
-  private locked;
-  private shape;
-  private frames;
-  private samples;
-  get format(): Mp3Format | null;
-  get frameCount(): number;
-  get sampleCount(): number;
-  get seconds(): number;
-  push(bytes: Uint8Array): readonly Mp3Frame[];
-  flush(): readonly Mp3Frame[];
-  private append;
-  private split;
-}
-declare function splitMp3Frames(bytes: Uint8Array): {
-  format: Mp3Format | null;
-  frames: readonly Mp3Frame[];
-};
 interface Mp4Sample {
   readonly offset: number;
   readonly size: number;
@@ -5487,12 +5176,6 @@ declare function cueAt(cues: readonly VttCue[], seconds: number, from?: number):
   cue: VttCue | null;
   index: number;
 };
-declare const MARK_PREFIX = "gesso";
-declare function setPerformanceMarks(enabled: boolean): void;
-declare function performanceMarksEnabled(): boolean;
-declare function measureSpan(what: string, start: number, end: number, detail?: unknown): void;
-declare function markInstant(what: string, detail?: unknown): void;
-declare function markNow(): number;
 type UiFrameCallback = (frame: UiFrame) => void;
 interface UiSchedulerOptions {
   clock: UiFrameClockFactory;
@@ -5564,32 +5247,6 @@ declare const slowTaskWatching: {
   namer: ((node: UiNode) => string | undefined) | null;
 };
 declare function slowTaskNodeName(node: UiNode): string;
-interface ParagraphGeometry {
-  readonly lines: readonly TextLinePlacement[];
-  readonly text: string;
-  readonly start: number;
-  readonly end: number;
-  readonly source: string;
-  readonly sourceEnd: number;
-  readonly measure: RunMeasure;
-  readonly rtl: boolean;
-  readonly hidden: readonly UiTextRange[];
-}
-declare function paragraphGeometry(text: string, box: LayoutBox, state: PaintState, measurer: TextMeasurer): ParagraphGeometry;
-declare function paragraphGeometryFrom(lines: readonly TextLinePlacement[], text: string, box: LayoutBox, state: PaintState, measurer: TextMeasurer): ParagraphGeometry;
-declare function hasDrawnText(geometry: ParagraphGeometry): boolean;
-declare function offsetAtPointIn(geometry: ParagraphGeometry, x: number, y: number): number;
-declare function selectionRectsIn(geometry: ParagraphGeometry, start: number, end: number): LayoutBox[];
-declare function wordRangeIn(geometry: ParagraphGeometry, offset: number): {
-  start: number;
-  end: number;
-};
-declare function linkHoverOf(node: UiNode): number;
-declare function setLinkHover(node: UiNode, index: number): boolean;
-declare function clearLinkHover(node: UiNode): boolean;
-declare function hasTextLinks(node: UiNode): boolean;
-declare function linkOf(node: UiNode, index: number): UiTextLink | undefined;
-declare function linkRunAtPointIn(geometry: ParagraphGeometry, x: number, y: number): number;
 interface UiSemanticsRecord {
   readonly id: string;
   readonly parent: string | null;
@@ -5705,7 +5362,6 @@ export {
   accumulatedOffsetTo,
   adjacentField,
   Affine,
-  AlignContent,
   animateLayout,
   AnimateLayoutOptions,
   AnimationDriver,
@@ -5741,7 +5397,6 @@ export {
   buildRenderList,
   buildSemanticsSubtree,
   buildSemanticsTree,
-  bumpFontStack,
   bundle,
   Button,
   BUTTON_INTERACTION,
@@ -5764,16 +5419,12 @@ export {
   childrenOutOfPlace,
   claimedKeysOf,
   claimKeys,
-  clearFontStacks,
-  clearLinkHover,
-  clearMatchRanges,
   clearOverrideProperty,
   clearSelectionRange,
   clickOutside,
   ClickOutsideOptions,
   CLIP_STRIDE_BYTES,
   CLIP_STRIDE_FLOATS,
-  closestPropertyName,
   colorToCss,
   Column,
   ColumnProps,
@@ -5796,12 +5447,9 @@ export {
   createElement,
   createPaintState,
   createTextCache,
-  CrossAxisAlignment,
   cueAt,
   cycleAt,
   darkTheme,
-  DeclaredFace,
-  declaredFontMetrics,
   decorated,
   Decorations,
   DEFAULT_BLOCK_SIZE,
@@ -5884,16 +5532,10 @@ export {
   FetchTaskOptions,
   FetchTimeoutError,
   fillTextRects,
-  FindHost,
-  FindMatch,
-  findMatchesIn,
-  FindOptions,
-  findPropertyDefinition,
   fittedFontOf,
   fittedShadowRadius,
   flattenTextSpans,
   FlexContainerProps,
-  FlexDirection,
   FlexItemProps,
   FlowChanges,
   FocusNotifier,
@@ -5901,12 +5543,9 @@ export {
   focusRing,
   FocusRingOptions,
   FocusSource,
-  fontStackFor,
-  FontStackOptions,
   formatShortcut,
   GestureInput,
   GestureRecognizerOptions,
-  getPropertyNames,
   GLYPH_SUBPIXEL_PHASES,
   GlyphCommand,
   glyphCount,
@@ -5915,14 +5554,8 @@ export {
   GlyphUpload,
   graphemeBoundaries,
   Grid,
-  GridContribution,
   GridItemProps,
-  GridItemRequest,
-  GridPlacement,
   GridProps,
-  GridTrack,
-  hasDrawnText,
-  hasTextLinks,
   hasThemeExtension,
   hasVisualState,
   hiddenRangesOf,
@@ -5948,9 +5581,6 @@ export {
   imageSource,
   ImageSourceArgs,
   ImageSources,
-  inheritedPropertyFlags,
-  inheritedPropertyNames,
-  initializeWebGPU,
   insetMargin,
   insetOffset,
   insetPadding,
@@ -5994,7 +5624,6 @@ export {
   isUiModifier,
   isUiRole,
   isUiSemanticState,
-  isWebGPUAvailable,
   KEY_SCROLL_STEP,
   KeyboardControllerOptions,
   keyframeChannels,
@@ -6029,20 +5658,11 @@ export {
   lineIndexForOffset,
   lineLimit,
   lineStartAt,
-  linkHoverOf,
-  linkOf,
-  linkRunAtPointIn,
-  MainAxisAlignment,
-  MARK_PREFIX,
-  markInstant,
-  markNow,
-  matchRangesOf,
   MAX_MEASURES_PER_CHILD,
   measure,
   measuredQuarterArc,
   measureFlow,
   measurePaintText,
-  measureSpan,
   mediaLoadingNodes,
   mediaLoadingSource,
   mediaLoadsInFlight,
@@ -6065,10 +5685,6 @@ export {
   MotionStateInput,
   MotionTiming,
   MOUSE_POINTER,
-  Mp3Format,
-  Mp3Frame,
-  Mp3Frames,
-  Mp3Header,
   Mp4AudioTrack,
   Mp4Sample,
   Mp4VideoTrack,
@@ -6090,7 +5706,6 @@ export {
   ObjectFit,
   observeViewportInsets,
   offsetAtPoint,
-  offsetAtPointIn,
   offsetAtX,
   offsetForVerticalMove,
   onBuildFailure,
@@ -6117,24 +5732,15 @@ export {
   paintTextMetrics,
   PaintTextMetrics,
   PaintTextSpan,
-  paragraphGeometry,
-  ParagraphGeometry,
-  paragraphGeometryFrom,
-  parseAlignContent,
   parseBorderStyle,
-  parseCrossAxisAlignment,
-  parseFlexDirection,
-  parseMainAxisAlignment,
   parseShortcut,
   parseSvg,
   parseWebVtt,
-  performanceMarksEnabled,
   pinchable,
   PinchableOptions,
   PinchRecognizerOptions,
   PlacedLine,
   PlacedTextRun,
-  placeGridItems,
   PlatformAdapterOptions,
   platformDevice,
   PlatformEventTarget,
@@ -6151,14 +5757,9 @@ export {
   previousWordStart,
   PrimitiveCommand,
   PrimitiveKind,
-  propertyEffects,
-  propertyIsInherited,
-  propertyNarrowers,
   propertyValuesEqual,
-  propertyValuesEqualByName,
   proportionalFontMetrics,
   PropsOf,
-  provideEnvironment,
   publishInset,
   PublishInsetArgs,
   QueuedFetch,
@@ -6166,9 +5767,7 @@ export {
   rangeSource,
   RangeSourceOptions,
   Reactive,
-  readMp3Header,
   recordsEqual,
-  registerFontStack,
   registerHyphenation,
   relativeLuminance,
   RenderCommand,
@@ -6202,7 +5801,6 @@ export {
   runCanvasStyleInto,
   runFontString,
   RunMeasure,
-  sameArgs,
   saySlowTasksInConsole,
   scaleFrom,
   scaleSpacing,
@@ -6233,12 +5831,9 @@ export {
   selectableTextNodes,
   selectableTextOf,
   SELECTION_SCROLL_EDGE,
-  SelectionControllerOptions,
   SelectionDrag,
-  SelectionHost,
   selectionRangeOf,
   selectionRects,
-  selectionRectsIn,
   semanticsInertAbove,
   semanticsMemory,
   SemanticsMemory,
@@ -6247,9 +5842,6 @@ export {
   SemanticsReuse,
   SemanticsRewalk,
   SemanticsSpan,
-  setLinkHover,
-  setMatchRanges,
-  setPerformanceMarks,
   setSelectionRange,
   shadowsEqual,
   shadowsOf,
@@ -6274,7 +5866,6 @@ export {
   shownParent,
   sizeContainer,
   SizeContainerArgs,
-  sizeGridTracks,
   slideDown,
   slideFrom,
   slideUp,
@@ -6292,7 +5883,6 @@ export {
   spannedTextOf,
   SpanPaint,
   spansDifferOnlyInPaint,
-  splitMp3Frames,
   squareBorderDashes,
   Stack,
   StackProps,
@@ -6310,9 +5900,7 @@ export {
   swipeToDismiss,
   SwipeToDismissOptions,
   syncEditorValue,
-  tabularFamilyName,
   Text,
-  TEXT_MATCHES_PROP,
   TEXT_RUN_ID_SEPARATOR,
   TEXT_SELECTION_PROP,
   TextAlign,
@@ -6335,6 +5923,7 @@ export {
   textStylesEqual,
   TEXTURED_STRIDE_BYTES,
   TEXTURED_STRIDE_FLOATS,
+  TexturedPipeline,
   themeExtension,
   themeExtensionsEqual,
   themesEqual,
@@ -6343,7 +5932,6 @@ export {
   TOUCH_TARGET,
   touchActionFor,
   TouchScrollerOptions,
-  tracePathData,
   traceRoundedRect,
   Transform,
   transitionNodes,
@@ -6387,14 +5975,12 @@ export {
   UiEditingGroup,
   UiElement,
   UiEnvironmentKeys,
-  UiEnvironmentProvider,
   UiEventBinding,
   UiEventListener,
   UiEventListenerOptions,
   UiEventProps,
   UiEventType,
   UiFileDropMessage,
-  UiFindController,
   UiFittedFont,
   UiFitText,
   UiFocusEvent,
@@ -6470,7 +6056,6 @@ export {
   UiScrollBehavior,
   UiSelectionAutoScroller,
   UiSelectionChangeEvent,
-  UiSelectionController,
   UiSemanticsAction,
   UiSemanticsBox,
   UiSemanticsMap,
@@ -6552,9 +6137,7 @@ export {
   VttTrack,
   watchSlowTasks,
   watchSlowTasksInDevelopment,
-  WebGPUError,
   WebGPUGlyphAtlas,
-  WebGPUGlyphPages,
   WebGPUTextureCache,
   wheelDeltaYOf,
   withContrast,
@@ -6562,13 +6145,1225 @@ export {
   withPointer,
   withThemeExtension,
   wordRangeAt,
-  wordRangeIn,
   writeDeclaredProperty,
   writeOverrideProperty,
   ZoomedPictureMemory,
   ZoomState
 };
 // ==== index.d.ts ====
+import {
+  AnimatedCell,
+  AnimationTrack,
+  auto,
+  AutoLength,
+  AxisExplanation,
+  borderRadius,
+  CharacterCountTextMeasurer,
+  colorToHex,
+  colorToRgba,
+  Constraints,
+  createEnvironmentKey,
+  cubicBezier,
+  CustomLayoutExplanation,
+  darkColors,
+  DecorationFill,
+  DecorationShape,
+  DecorationStroke,
+  defaultMotion,
+  defaultShapes,
+  defineMotion,
+  DirtyFlags,
+  durationIn,
+  easingIn,
+  easings,
+  Edges,
+  FixedMetricsOptions,
+  FontMetrics,
+  formatExplanation,
+  fr,
+  FrLength,
+  inputsEqual,
+  KeyframesTrack,
+  LayoutBox,
+  LayoutExplanation,
+  LayoutStateExplanation,
+  lightColors,
+  linear,
+  linearGradient,
+  minmax,
+  MinMaxTrack,
+  NodeId,
+  NodeProperty,
+  OverrideSources,
+  PaintBlendMode,
+  PaintBox,
+  PaintFillRule,
+  PaintLineCap,
+  PaintLineJoin,
+  PaintMaskMode,
+  PaintSurface,
+  PaintTextAlign,
+  PaintTextStyle,
+  ParagraphLayout,
+  ParagraphTextMeasurer,
+  parseColor,
+  percent,
+  PercentLength,
+  provided,
+  radialGradient,
+  RelayoutExplanation,
+  repeat,
+  ResolvedGradient,
+  ResolvedGradientStop,
+  rgb8,
+  rgba,
+  Size,
+  SizeDecision,
+  spring,
+  springCurve,
+  springIn,
+  SpringTrack,
+  steps,
+  TextHyphens,
+  TextLine,
+  TextLineRun,
+  TextMeasurer,
+  TextMeasureRequest,
+  TextOverflow,
+  TextRunMeasurer,
+  TextRunSpan,
+  TextRunStyle,
+  TextWrap,
+  toward,
+  transform,
+  tween,
+  TweenTrack,
+  UiAlignment,
+  UiAnimation,
+  UiAnimationOptions,
+  UiBorderRadius,
+  UiBorderRadiusValue,
+  UiClock,
+  UiColor,
+  UiColorExtensions,
+  UiColorName,
+  UiColors,
+  UiColorValue,
+  UiContentDistribution,
+  UiCursor,
+  UiDirection,
+  UiDurationExtensions,
+  UiDurationToken,
+  UiEasing,
+  UiEasingExtensions,
+  UiEasingToken,
+  UiEnvironment,
+  UiEnvironmentKey,
+  UiFlexWrap,
+  UiFontWeight,
+  UiFrameClock,
+  UiFrameClockFactory,
+  UiFrameTime,
+  UiGradient,
+  UiGradientOffset,
+  UiGradientStop,
+  UiGridAutoFlow,
+  UiHitSlop,
+  UiHyphensValue,
+  UiImage,
+  UiKeyframesOptions,
+  UiKeyframeStop,
+  UiLength,
+  UiLinearGradient,
+  UiManualFrameClock,
+  UiMotion,
+  UiMotionChanges,
+  UiNode,
+  UiNodeTransitions,
+  UiNodeType,
+  UiObjectFit,
+  UiObjectPosition,
+  UiOverflow,
+  UiPaint,
+  UiPath,
+  UiPlacement,
+  UiPointerEvents,
+  UiPosition,
+  UiPropertyOverride,
+  UiPropertyOverrides,
+  UiProvision,
+  UiRadialGradient,
+  UiReducedMotionPolicy,
+  UiSelfAlignment,
+  UiShapeExtensions,
+  UiShapeName,
+  UiShapes,
+  UiSpringCurve,
+  UiSpringExtensions,
+  UiSpringOptions,
+  UiSpringSpec,
+  UiSpringToken,
+  UiTextAlign,
+  UiTextDirection,
+  UiTextOverflowValue,
+  UiTextWrapValue,
+  UiThemeColorName,
+  UiThemeColors,
+  UiThemeShapes,
+  UiTrackSize,
+  UiTransform,
+  UiTransitionChoice,
+  UiTransitionSpec,
+  UiTransitionValue,
+  UiTweenOptions,
+  UiVerticalAlign
+} from "./PaintSurface.js";
+import {
+  CanvasHost
+} from "./CanvasSurface.js";
+import {
+  MotionLiftRefusal,
+  PaintCanvas,
+  PaintCanvasFactory,
+  PaintContext2D,
+  PaintDeviceRect,
+  PaintGradient,
+  PaintLayers,
+  PaintMatrix,
+  PaintPixels,
+  PaintResolver,
+  PaintTarget,
+  RendererBackend,
+  UiKeptPicture
+} from "./WebGPURenderer.js";
+import {
+  HyphenationSource,
+  Hyphenator
+} from "./hyphenator.js";
+import {
+  animateLayout,
+  AnimateLayoutOptions,
+  autoFocus,
+  AutoScrollOptions,
+  BorderEdge,
+  borders,
+  borderShapes,
+  BordersOptions,
+  Box,
+  BoxModelProps,
+  BoxProps,
+  boxShadow,
+  breakpoint,
+  BreakpointArgs,
+  bufferSource,
+  bundle,
+  Button,
+  ButtonProps,
+  ByteSource,
+  CaretRect,
+  claimKeys,
+  clickOutside,
+  ClickOutsideOptions,
+  Column,
+  ColumnProps,
+  commandForKey,
+  CommonProps,
+  ComponentLikeElement,
+  CompositionRange,
+  ContainerProps,
+  contextMenu,
+  ContextMenuOptions,
+  contrastRatio,
+  createElement,
+  cueAt,
+  cycleAt,
+  darkTheme,
+  decorated,
+  Decorations,
+  DefaultImageResolver,
+  DefaultImageResolverOptions,
+  defaultShadows,
+  defaultSpacing,
+  DefaultSvgResolver,
+  DefaultSvgResolverOptions,
+  defaultTextStyle,
+  defaultTypography,
+  defaultUnits,
+  defineModifier,
+  defineThemeExtension,
+  demuxMp4Audio,
+  demuxMp4Video,
+  describeShortcut,
+  detectEditingPlatform,
+  draggable,
+  DraggableOptions,
+  dragHandle,
+  DragOffset,
+  dragOut,
+  DragOutEnd,
+  DragOutOptions,
+  dragSessionFor,
+  dragSource,
+  DragSourceOptions,
+  drawSvg,
+  dropTarget,
+  DropTargetOptions,
+  EditableText,
+  EditableTextModel,
+  EditableTextProps,
+  EditCommand,
+  EditingLook,
+  EditingLookFace,
+  EditingPlatform,
+  EditingState,
+  editorFor,
+  EditUnit,
+  EnvironmentProps,
+  fade,
+  FetchPriority,
+  FetchQueue,
+  FetchQueueOptions,
+  FetchTaskOptions,
+  FetchTimeoutError,
+  FlexContainerProps,
+  FlexItemProps,
+  FocusOptions,
+  focusRing,
+  FocusRingOptions,
+  formatShortcut,
+  Grid,
+  GridItemProps,
+  GridProps,
+  highContrastColors,
+  HighContrastOptions,
+  hoverable,
+  IconCanvas,
+  IconContext,
+  IconRasterizer,
+  IconRasterizerOptions,
+  iconSource,
+  IconSourceArgs,
+  IconSpec,
+  IdentityProps,
+  ImageResolver,
+  imageSource,
+  ImageSourceArgs,
+  ImageSources,
+  insetMargin,
+  insetOffset,
+  insetPadding,
+  InsetPaddingArgs,
+  InteractionProps,
+  interactive,
+  InteractiveOptions,
+  isEditableNode,
+  isImplicitNode,
+  isNodeTabStop,
+  isPrintable,
+  isReadOnly,
+  isUiElement,
+  keyframes,
+  layoutParagraph,
+  LazyAxis,
+  LazyColumn,
+  LazyGrid,
+  LazyGridOptions,
+  LazyGridProps,
+  LazyItemRenderer,
+  LazyListOptions,
+  LazyListProps,
+  LazyRow,
+  LazySheet,
+  LazySheetProps,
+  lazySource,
+  LazySourceArgs,
+  lengths,
+  lightTheme,
+  measure,
+  measureFlow,
+  measurePaintText,
+  motion,
+  MOTION_CHANNELS,
+  MotionArgs,
+  MotionChannel,
+  MotionDelay,
+  MotionKeyframe,
+  MotionKeyframes,
+  MotionStagger,
+  MotionState,
+  MotionStateInput,
+  MotionTiming,
+  Mp4AudioTrack,
+  Mp4Sample,
+  Mp4VideoTrack,
+  nextGraphemeEnd,
+  nextWordEnd,
+  noInsets,
+  noKeyModifiers,
+  ObjectFit,
+  observeViewportInsets,
+  onSlowTask,
+  pageScrollByDefault,
+  Paint,
+  PaintElementProps,
+  PaintProps,
+  paintTextMetrics,
+  PaintTextMetrics,
+  parseShortcut,
+  parseSvg,
+  parseWebVtt,
+  pinchable,
+  PinchableOptions,
+  pop,
+  PositionProps,
+  pressable,
+  previousGraphemeStart,
+  previousWordStart,
+  PropsOf,
+  publishInset,
+  PublishInsetArgs,
+  QueuedFetch,
+  raiseContrast,
+  rangeSource,
+  RangeSourceOptions,
+  Reactive,
+  registerHyphenation,
+  relativeLuminance,
+  reorderable,
+  ReorderableOptions,
+  resolveProperty,
+  resolveString,
+  Responsive,
+  ResponsiveProps,
+  ripple,
+  RippleOptions,
+  rotateFrom,
+  Row,
+  RowProps,
+  scaleFrom,
+  ScrollOffset,
+  scrollPosition,
+  ScrollPositionArgs,
+  ScrollView,
+  ScrollViewProps,
+  SharedClaim,
+  sharedElement,
+  SharedElementArgs,
+  sharedFetchQueue,
+  SheetHeaderRenderer,
+  SheetRange,
+  SheetRowRenderer,
+  SheetViewport,
+  shortcut,
+  shortcutKeyCaps,
+  ShortcutOptions,
+  ShortcutRegistryOptions,
+  shortcuts,
+  ShortcutsOptions,
+  ShownAsKey,
+  shownChildren,
+  shownParent,
+  sizeContainer,
+  SizeContainerArgs,
+  slideDown,
+  slideFrom,
+  slideUp,
+  SlowTask,
+  SlowTaskCause,
+  SlowTaskCauseKind,
+  smoothScroll,
+  Stack,
+  StackProps,
+  STAGED_BUILD_MS,
+  stagedBuildsPending,
+  stagger,
+  SvgDocument,
+  SvgDrawOptions,
+  SvgFit,
+  svgPaint,
+  SvgRect,
+  SvgResolver,
+  SwipeDirection,
+  swipeToDismiss,
+  SwipeToDismissOptions,
+  Text,
+  TextContentProps,
+  TextProps,
+  textShadow,
+  themeExtension,
+  TOUCH_TARGET,
+  Transform,
+  TypographyProps,
+  UI_ROLES,
+  UiAutocomplete,
+  UiBeforeInputEvent,
+  UiBorderEdges,
+  UiBorderStyle,
+  UiBoxShadow,
+  UiBoxShadows,
+  UiBrowser,
+  UiChild,
+  UiCompositionEvent,
+  UiContainerSize,
+  UiContainerSizeSource,
+  UiContrast,
+  UiCycle,
+  UiDensity,
+  UiDevice,
+  UiDragOffer,
+  UiDragOutContent,
+  UiDragOutFile,
+  UiDragOutMessage,
+  UiDragOutSource,
+  UiDragPayload,
+  UiDragResult,
+  UiDragSession,
+  UiDragState,
+  UiDropEffect,
+  UiDroppedFile,
+  UiDropZone,
+  UiEdgeStyle,
+  UiEditingGroup,
+  UiElement,
+  UiEnvironmentKeys,
+  UiEventListener,
+  UiEventListenerOptions,
+  UiEventProps,
+  UiEventType,
+  UiFileDropMessage,
+  UiFitText,
+  UiFocusEvent,
+  UiFontKerning,
+  UiFontStretch,
+  UiFontStyle,
+  UiFontVariant,
+  UiFontVariantNumeric,
+  UiFormFactor,
+  UiGestureEvent,
+  UiGroupEdit,
+  UiHoldState,
+  UiHoldUnseen,
+  UiInputEvent,
+  UiInputMode,
+  UiInsetEdge,
+  UiInsetRegistry,
+  UiInsets,
+  UiInsetSource,
+  UiKeyboardEvent,
+  UiKeyModifiers,
+  UiLayoutChild,
+  UiLayoutContext,
+  UiLayoutProtocol,
+  UiLengths,
+  UiLiveRegion,
+  UiModifier,
+  UiModifierBundle,
+  UiModifierHost,
+  UiModifierKind,
+  UiModifierTeardown,
+  UiNodeRef,
+  UiOperatingSystem,
+  UiOrientation,
+  UiPasteEvent,
+  UiPictureState,
+  UiPinchEvent,
+  UiPointer,
+  UiPointerDevice,
+  UiPointerEvent,
+  UiPointerKind,
+  UiProperties,
+  UiPropertyDefinition,
+  UiPropertyName,
+  UiPropertyValueOf,
+  UiPropertyValues,
+  UiProps,
+  UiPropValue,
+  UiReplacedRange,
+  UiRole,
+  UiScrollability,
+  UiSelectionChangeEvent,
+  UiSemanticsAction,
+  UiSemanticsBox,
+  UiSemanticsMap,
+  UiSemanticsPatch,
+  UiSemanticsRecord,
+  UiSemanticsScroll,
+  UiSemanticState,
+  UiSemanticStates,
+  UiSemanticsUpdate,
+  UiShadowName,
+  UiShadows,
+  UiSharedElements,
+  UiShortcut,
+  UiShortcutBinding,
+  UiShortcutRegistry,
+  UiShortcutStep,
+  UiShownAs,
+  UiSmoothScroll,
+  UiSourceLocation,
+  UiSpacing,
+  UiSurfaceHover,
+  UiTextBackgroundPadding,
+  UiTextChangeEvent,
+  UiTextDecoration,
+  UiTextDecorationStyle,
+  UiTextInput,
+  UiTextInputState,
+  UiTextLink,
+  UiTextMetrics,
+  UiTextPosition,
+  UiTextRange,
+  UiTextShadow,
+  UiTextSpan,
+  UiTextStyle,
+  UiTheme,
+  UiThemeExtension,
+  UiThemeExtensionOptions,
+  UiThemeExtensions,
+  UiThemeTouch,
+  UiThemeTypography,
+  UiTypography,
+  UiTypographyExtensions,
+  UiTypographyRole,
+  UiUnits,
+  UiUnknownProp,
+  UiVirtualSheet,
+  UiVirtualSheetOptions,
+  UiVirtualWindow,
+  UiVisualState,
+  UiVisualStateSet,
+  UiWheelDeltaMode,
+  UiWheelEvent,
+  VideoClock,
+  videoSource,
+  VideoSourceArgs,
+  VideoState,
+  VideoTransport,
+  VirtualItemMeasure,
+  VirtualUpdate,
+  VirtualViewport,
+  visualState,
+  VttCue,
+  VttTrack,
+  watchSlowTasks,
+  withContrast,
+  withDensity,
+  withPointer,
+  withThemeExtension,
+  wordRangeAt,
+  ZoomState
+} from "./index.js";
+import {
+  canDecodeVideo,
+  DefaultVideoResolver,
+  DefaultVideoResolverOptions,
+  RangeResponse,
+  UiVideoSurface,
+  VideoPlayback,
+  VideoResolver
+} from "./VideoResolver.js";
+export {
+  animateLayout,
+  auto,
+  autoFocus,
+  borderRadius,
+  borders,
+  borderShapes,
+  Box,
+  boxShadow,
+  breakpoint,
+  bufferSource,
+  bundle,
+  Button,
+  canDecodeVideo,
+  CharacterCountTextMeasurer,
+  claimKeys,
+  clickOutside,
+  colorToHex,
+  colorToRgba,
+  Column,
+  commandForKey,
+  Constraints,
+  contextMenu,
+  contrastRatio,
+  createElement,
+  createEnvironmentKey,
+  cubicBezier,
+  cueAt,
+  cycleAt,
+  darkColors,
+  darkTheme,
+  decorated,
+  DefaultImageResolver,
+  defaultMotion,
+  defaultShadows,
+  defaultShapes,
+  defaultSpacing,
+  DefaultSvgResolver,
+  defaultTextStyle,
+  defaultTypography,
+  defaultUnits,
+  DefaultVideoResolver,
+  defineModifier,
+  defineMotion,
+  defineThemeExtension,
+  demuxMp4Audio,
+  demuxMp4Video,
+  describeShortcut,
+  detectEditingPlatform,
+  DirtyFlags,
+  draggable,
+  dragHandle,
+  dragOut,
+  dragSessionFor,
+  dragSource,
+  drawSvg,
+  dropTarget,
+  durationIn,
+  easingIn,
+  easings,
+  EditableText,
+  EditableTextModel,
+  editorFor,
+  fade,
+  FetchQueue,
+  FetchTimeoutError,
+  focusRing,
+  formatExplanation,
+  formatShortcut,
+  fr,
+  Grid,
+  highContrastColors,
+  hoverable,
+  IconRasterizer,
+  iconSource,
+  imageSource,
+  inputsEqual,
+  insetMargin,
+  insetOffset,
+  insetPadding,
+  interactive,
+  isEditableNode,
+  isImplicitNode,
+  isNodeTabStop,
+  isPrintable,
+  isReadOnly,
+  isUiElement,
+  keyframes,
+  layoutParagraph,
+  LazyColumn,
+  LazyGrid,
+  LazyRow,
+  LazySheet,
+  lazySource,
+  lengths,
+  lightColors,
+  lightTheme,
+  linear,
+  linearGradient,
+  measure,
+  measureFlow,
+  measurePaintText,
+  minmax,
+  motion,
+  MOTION_CHANNELS,
+  nextGraphemeEnd,
+  nextWordEnd,
+  noInsets,
+  noKeyModifiers,
+  observeViewportInsets,
+  onSlowTask,
+  pageScrollByDefault,
+  Paint,
+  PaintTarget,
+  paintTextMetrics,
+  ParagraphTextMeasurer,
+  parseColor,
+  parseShortcut,
+  parseSvg,
+  parseWebVtt,
+  percent,
+  pinchable,
+  pop,
+  pressable,
+  previousGraphemeStart,
+  previousWordStart,
+  provided,
+  publishInset,
+  radialGradient,
+  raiseContrast,
+  rangeSource,
+  registerHyphenation,
+  relativeLuminance,
+  reorderable,
+  repeat,
+  resolveProperty,
+  resolveString,
+  Responsive,
+  rgb8,
+  rgba,
+  ripple,
+  rotateFrom,
+  Row,
+  scaleFrom,
+  scrollPosition,
+  ScrollView,
+  sharedElement,
+  sharedFetchQueue,
+  shortcut,
+  shortcutKeyCaps,
+  shortcuts,
+  ShownAsKey,
+  shownChildren,
+  shownParent,
+  sizeContainer,
+  slideDown,
+  slideFrom,
+  slideUp,
+  smoothScroll,
+  spring,
+  springCurve,
+  springIn,
+  Stack,
+  STAGED_BUILD_MS,
+  stagedBuildsPending,
+  stagger,
+  steps,
+  svgPaint,
+  swipeToDismiss,
+  Text,
+  textShadow,
+  themeExtension,
+  TOUCH_TARGET,
+  toward,
+  transform,
+  tween,
+  type AnimatedCell,
+  type AnimateLayoutOptions,
+  type AnimationTrack,
+  type AutoLength,
+  type AutoScrollOptions,
+  type AxisExplanation,
+  type BorderEdge,
+  type BordersOptions,
+  type BoxModelProps,
+  type BoxProps,
+  type BreakpointArgs,
+  type ButtonProps,
+  type ByteSource,
+  type CanvasHost,
+  type CaretRect,
+  type ClickOutsideOptions,
+  type ColumnProps,
+  type CommonProps,
+  type ComponentLikeElement,
+  type CompositionRange,
+  type ContainerProps,
+  type ContextMenuOptions,
+  type CustomLayoutExplanation,
+  type DecorationFill,
+  type Decorations,
+  type DecorationShape,
+  type DecorationStroke,
+  type DefaultImageResolverOptions,
+  type DefaultSvgResolverOptions,
+  type DefaultVideoResolverOptions,
+  type DraggableOptions,
+  type DragOffset,
+  type DragOutEnd,
+  type DragOutOptions,
+  type DragSourceOptions,
+  type DropTargetOptions,
+  type Edges,
+  type EditableTextProps,
+  type EditCommand,
+  type EditingLook,
+  type EditingLookFace,
+  type EditingPlatform,
+  type EditingState,
+  type EditUnit,
+  type EnvironmentProps,
+  type FetchPriority,
+  type FetchQueueOptions,
+  type FetchTaskOptions,
+  type FixedMetricsOptions,
+  type FlexContainerProps,
+  type FlexItemProps,
+  type FocusOptions,
+  type FocusRingOptions,
+  type FontMetrics,
+  type FrLength,
+  type GridItemProps,
+  type GridProps,
+  type HighContrastOptions,
+  type HyphenationSource,
+  type Hyphenator,
+  type IconCanvas,
+  type IconContext,
+  type IconRasterizerOptions,
+  type IconSourceArgs,
+  type IconSpec,
+  type IdentityProps,
+  type ImageResolver,
+  type ImageSourceArgs,
+  type ImageSources,
+  type InsetPaddingArgs,
+  type InteractionProps,
+  type InteractiveOptions,
+  type KeyframesTrack,
+  type LayoutBox,
+  type LayoutExplanation,
+  type LayoutStateExplanation,
+  type LazyAxis,
+  type LazyGridOptions,
+  type LazyGridProps,
+  type LazyItemRenderer,
+  type LazyListOptions,
+  type LazyListProps,
+  type LazySheetProps,
+  type LazySourceArgs,
+  type MinMaxTrack,
+  type MotionArgs,
+  type MotionChannel,
+  type MotionDelay,
+  type MotionKeyframe,
+  type MotionKeyframes,
+  type MotionLiftRefusal,
+  type MotionStagger,
+  type MotionState,
+  type MotionStateInput,
+  type MotionTiming,
+  type Mp4AudioTrack,
+  type Mp4Sample,
+  type Mp4VideoTrack,
+  type NodeId,
+  type NodeProperty,
+  type ObjectFit,
+  type OverrideSources,
+  type PaintBlendMode,
+  type PaintBox,
+  type PaintCanvas,
+  type PaintCanvasFactory,
+  type PaintContext2D,
+  type PaintDeviceRect,
+  type PaintElementProps,
+  type PaintFillRule,
+  type PaintGradient,
+  type PaintLayers,
+  type PaintLineCap,
+  type PaintLineJoin,
+  type PaintMaskMode,
+  type PaintMatrix,
+  type PaintPixels,
+  type PaintProps,
+  type PaintResolver,
+  type PaintSurface,
+  type PaintTextAlign,
+  type PaintTextMetrics,
+  type PaintTextStyle,
+  type ParagraphLayout,
+  type PercentLength,
+  type PinchableOptions,
+  type PositionProps,
+  type PropsOf,
+  type PublishInsetArgs,
+  type QueuedFetch,
+  type RangeResponse,
+  type RangeSourceOptions,
+  type Reactive,
+  type RelayoutExplanation,
+  type RendererBackend,
+  type ReorderableOptions,
+  type ResolvedGradient,
+  type ResolvedGradientStop,
+  type ResponsiveProps,
+  type RippleOptions,
+  type RowProps,
+  type ScrollOffset,
+  type ScrollPositionArgs,
+  type ScrollViewProps,
+  type SharedClaim,
+  type SharedElementArgs,
+  type SheetHeaderRenderer,
+  type SheetRange,
+  type SheetRowRenderer,
+  type SheetViewport,
+  type ShortcutOptions,
+  type ShortcutRegistryOptions,
+  type ShortcutsOptions,
+  type Size,
+  type SizeContainerArgs,
+  type SizeDecision,
+  type SlowTask,
+  type SlowTaskCause,
+  type SlowTaskCauseKind,
+  type SpringTrack,
+  type StackProps,
+  type SvgDocument,
+  type SvgDrawOptions,
+  type SvgFit,
+  type SvgRect,
+  type SvgResolver,
+  type SwipeDirection,
+  type SwipeToDismissOptions,
+  type TextContentProps,
+  type TextHyphens,
+  type TextLine,
+  type TextLineRun,
+  type TextMeasurer,
+  type TextMeasureRequest,
+  type TextOverflow,
+  type TextProps,
+  type TextRunMeasurer,
+  type TextRunSpan,
+  type TextRunStyle,
+  type TextWrap,
+  type Transform,
+  type TweenTrack,
+  type TypographyProps,
+  type UiAlignment,
+  type UiAnimationOptions,
+  type UiAutocomplete,
+  type UiBorderEdges,
+  type UiBorderRadius,
+  type UiBorderRadiusValue,
+  type UiBorderStyle,
+  type UiBoxShadow,
+  type UiBoxShadows,
+  type UiBrowser,
+  type UiChild,
+  type UiColor,
+  type UiColorExtensions,
+  type UiColorName,
+  type UiColors,
+  type UiColorValue,
+  type UiContainerSize,
+  type UiContentDistribution,
+  type UiContrast,
+  type UiCursor,
+  type UiCycle,
+  type UiDensity,
+  type UiDevice,
+  type UiDirection,
+  type UiDragOffer,
+  type UiDragOutContent,
+  type UiDragOutFile,
+  type UiDragOutMessage,
+  type UiDragOutSource,
+  type UiDragPayload,
+  type UiDragResult,
+  type UiDragState,
+  type UiDropEffect,
+  type UiDroppedFile,
+  type UiDropZone,
+  type UiDurationExtensions,
+  type UiDurationToken,
+  type UiEasing,
+  type UiEasingExtensions,
+  type UiEasingToken,
+  type UiEdgeStyle,
+  type UiEditingGroup,
+  type UiElement,
+  type UiEnvironmentKey,
+  type UiEventListener,
+  type UiEventListenerOptions,
+  type UiEventProps,
+  type UiFileDropMessage,
+  type UiFitText,
+  type UiFlexWrap,
+  type UiFontKerning,
+  type UiFontStretch,
+  type UiFontStyle,
+  type UiFontVariant,
+  type UiFontVariantNumeric,
+  type UiFontWeight,
+  type UiFormFactor,
+  type UiFrameClock,
+  type UiFrameClockFactory,
+  type UiFrameTime,
+  type UiGradient,
+  type UiGradientOffset,
+  type UiGradientStop,
+  type UiGridAutoFlow,
+  type UiGroupEdit,
+  type UiHitSlop,
+  type UiHoldState,
+  type UiHoldUnseen,
+  type UiHyphensValue,
+  type UiImage,
+  type UiInputMode,
+  type UiInsetEdge,
+  type UiInsets,
+  type UiInsetSource,
+  type UiKeptPicture,
+  type UiKeyframesOptions,
+  type UiKeyframeStop,
+  type UiKeyModifiers,
+  type UiLayoutChild,
+  type UiLayoutContext,
+  type UiLayoutProtocol,
+  type UiLength,
+  type UiLengths,
+  type UiLinearGradient,
+  type UiLiveRegion,
+  type UiModifier,
+  type UiModifierBundle,
+  type UiModifierHost,
+  type UiModifierKind,
+  type UiModifierTeardown,
+  type UiMotion,
+  type UiMotionChanges,
+  type UiNodeRef,
+  type UiNodeTransitions,
+  type UiObjectFit,
+  type UiObjectPosition,
+  type UiOperatingSystem,
+  type UiOrientation,
+  type UiOverflow,
+  type UiPaint,
+  type UiPath,
+  type UiPictureState,
+  type UiPlacement,
+  type UiPointer,
+  type UiPointerDevice,
+  type UiPointerEvents,
+  type UiPointerKind,
+  type UiPosition,
+  type UiPropertyDefinition,
+  type UiPropertyName,
+  type UiPropertyOverride,
+  type UiPropertyOverrides,
+  type UiPropertyValueOf,
+  type UiPropertyValues,
+  type UiProps,
+  type UiPropValue,
+  type UiProvision,
+  type UiRadialGradient,
+  type UiReducedMotionPolicy,
+  type UiReplacedRange,
+  type UiRole,
+  type UiScrollability,
+  type UiSelfAlignment,
+  type UiSemanticsAction,
+  type UiSemanticsBox,
+  type UiSemanticsMap,
+  type UiSemanticsPatch,
+  type UiSemanticsRecord,
+  type UiSemanticsScroll,
+  type UiSemanticState,
+  type UiSemanticStates,
+  type UiSemanticsUpdate,
+  type UiShadowName,
+  type UiShadows,
+  type UiShapeExtensions,
+  type UiShapeName,
+  type UiShapes,
+  type UiShortcut,
+  type UiShortcutBinding,
+  type UiShortcutStep,
+  type UiShownAs,
+  type UiSmoothScroll,
+  type UiSourceLocation,
+  type UiSpacing,
+  type UiSpringCurve,
+  type UiSpringExtensions,
+  type UiSpringOptions,
+  type UiSpringSpec,
+  type UiSpringToken,
+  type UiSurfaceHover,
+  type UiTextAlign,
+  type UiTextBackgroundPadding,
+  type UiTextDecoration,
+  type UiTextDecorationStyle,
+  type UiTextDirection,
+  type UiTextInput,
+  type UiTextInputState,
+  type UiTextLink,
+  type UiTextMetrics,
+  type UiTextOverflowValue,
+  type UiTextPosition,
+  type UiTextRange,
+  type UiTextShadow,
+  type UiTextSpan,
+  type UiTextStyle,
+  type UiTextWrapValue,
+  type UiTheme,
+  type UiThemeColorName,
+  type UiThemeColors,
+  type UiThemeExtension,
+  type UiThemeExtensionOptions,
+  type UiThemeExtensions,
+  type UiThemeShapes,
+  type UiThemeTouch,
+  type UiThemeTypography,
+  type UiTrackSize,
+  type UiTransform,
+  type UiTransitionChoice,
+  type UiTransitionSpec,
+  type UiTransitionValue,
+  type UiTweenOptions,
+  type UiTypography,
+  type UiTypographyExtensions,
+  type UiTypographyRole,
+  type UiUnits,
+  type UiUnknownProp,
+  type UiVerticalAlign,
+  type UiVideoSurface,
+  type UiVirtualSheetOptions,
+  type UiVisualStateSet,
+  type VideoClock,
+  type VideoPlayback,
+  type VideoResolver,
+  type VideoSourceArgs,
+  type VideoState,
+  type VideoTransport,
+  type VirtualItemMeasure,
+  type VirtualUpdate,
+  type VirtualViewport,
+  type VttCue,
+  type VttTrack,
+  type ZoomState,
+  UI_ROLES,
+  UiAnimation,
+  UiBeforeInputEvent,
+  UiClock,
+  UiCompositionEvent,
+  UiContainerSizeSource,
+  UiDragSession,
+  UiEnvironment,
+  UiEnvironmentKeys,
+  UiEventType,
+  UiFocusEvent,
+  UiGestureEvent,
+  UiInputEvent,
+  UiInsetRegistry,
+  UiKeyboardEvent,
+  UiManualFrameClock,
+  UiNode,
+  UiNodeType,
+  UiPasteEvent,
+  UiPinchEvent,
+  UiPointerEvent,
+  UiProperties,
+  UiSelectionChangeEvent,
+  UiSharedElements,
+  UiShortcutRegistry,
+  UiTextChangeEvent,
+  UiVirtualSheet,
+  UiVirtualWindow,
+  UiVisualState,
+  UiWheelDeltaMode,
+  UiWheelEvent,
+  videoSource,
+  visualState,
+  watchSlowTasks,
+  withContrast,
+  withDensity,
+  withPointer,
+  withThemeExtension,
+  wordRangeAt
+};
+// ==== internal.d.ts ====
 import {
   AnimatedCell,
   AnimationTrack,
@@ -6925,7 +7720,6 @@ import {
   accumulatedOffsetTo,
   adjacentField,
   Affine,
-  AlignContent,
   animateLayout,
   AnimateLayoutOptions,
   AnimationDriver,
@@ -6961,7 +7755,6 @@ import {
   buildRenderList,
   buildSemanticsSubtree,
   buildSemanticsTree,
-  bumpFontStack,
   bundle,
   Button,
   BUTTON_INTERACTION,
@@ -6984,16 +7777,12 @@ import {
   childrenOutOfPlace,
   claimedKeysOf,
   claimKeys,
-  clearFontStacks,
-  clearLinkHover,
-  clearMatchRanges,
   clearOverrideProperty,
   clearSelectionRange,
   clickOutside,
   ClickOutsideOptions,
   CLIP_STRIDE_BYTES,
   CLIP_STRIDE_FLOATS,
-  closestPropertyName,
   colorToCss,
   Column,
   ColumnProps,
@@ -7016,12 +7805,9 @@ import {
   createElement,
   createPaintState,
   createTextCache,
-  CrossAxisAlignment,
   cueAt,
   cycleAt,
   darkTheme,
-  DeclaredFace,
-  declaredFontMetrics,
   decorated,
   Decorations,
   DEFAULT_BLOCK_SIZE,
@@ -7104,16 +7890,10 @@ import {
   FetchTaskOptions,
   FetchTimeoutError,
   fillTextRects,
-  FindHost,
-  FindMatch,
-  findMatchesIn,
-  FindOptions,
-  findPropertyDefinition,
   fittedFontOf,
   fittedShadowRadius,
   flattenTextSpans,
   FlexContainerProps,
-  FlexDirection,
   FlexItemProps,
   FlowChanges,
   FocusNotifier,
@@ -7121,12 +7901,9 @@ import {
   focusRing,
   FocusRingOptions,
   FocusSource,
-  fontStackFor,
-  FontStackOptions,
   formatShortcut,
   GestureInput,
   GestureRecognizerOptions,
-  getPropertyNames,
   GLYPH_SUBPIXEL_PHASES,
   GlyphCommand,
   glyphCount,
@@ -7135,14 +7912,8 @@ import {
   GlyphUpload,
   graphemeBoundaries,
   Grid,
-  GridContribution,
   GridItemProps,
-  GridItemRequest,
-  GridPlacement,
   GridProps,
-  GridTrack,
-  hasDrawnText,
-  hasTextLinks,
   hasThemeExtension,
   hasVisualState,
   hiddenRangesOf,
@@ -7168,9 +7939,6 @@ import {
   imageSource,
   ImageSourceArgs,
   ImageSources,
-  inheritedPropertyFlags,
-  inheritedPropertyNames,
-  initializeWebGPU,
   insetMargin,
   insetOffset,
   insetPadding,
@@ -7214,7 +7982,6 @@ import {
   isUiModifier,
   isUiRole,
   isUiSemanticState,
-  isWebGPUAvailable,
   KEY_SCROLL_STEP,
   KeyboardControllerOptions,
   keyframeChannels,
@@ -7249,20 +8016,11 @@ import {
   lineIndexForOffset,
   lineLimit,
   lineStartAt,
-  linkHoverOf,
-  linkOf,
-  linkRunAtPointIn,
-  MainAxisAlignment,
-  MARK_PREFIX,
-  markInstant,
-  markNow,
-  matchRangesOf,
   MAX_MEASURES_PER_CHILD,
   measure,
   measuredQuarterArc,
   measureFlow,
   measurePaintText,
-  measureSpan,
   mediaLoadingNodes,
   mediaLoadingSource,
   mediaLoadsInFlight,
@@ -7285,10 +8043,6 @@ import {
   MotionStateInput,
   MotionTiming,
   MOUSE_POINTER,
-  Mp3Format,
-  Mp3Frame,
-  Mp3Frames,
-  Mp3Header,
   Mp4AudioTrack,
   Mp4Sample,
   Mp4VideoTrack,
@@ -7310,7 +8064,6 @@ import {
   ObjectFit,
   observeViewportInsets,
   offsetAtPoint,
-  offsetAtPointIn,
   offsetAtX,
   offsetForVerticalMove,
   onBuildFailure,
@@ -7337,24 +8090,15 @@ import {
   paintTextMetrics,
   PaintTextMetrics,
   PaintTextSpan,
-  paragraphGeometry,
-  ParagraphGeometry,
-  paragraphGeometryFrom,
-  parseAlignContent,
   parseBorderStyle,
-  parseCrossAxisAlignment,
-  parseFlexDirection,
-  parseMainAxisAlignment,
   parseShortcut,
   parseSvg,
   parseWebVtt,
-  performanceMarksEnabled,
   pinchable,
   PinchableOptions,
   PinchRecognizerOptions,
   PlacedLine,
   PlacedTextRun,
-  placeGridItems,
   PlatformAdapterOptions,
   platformDevice,
   PlatformEventTarget,
@@ -7371,14 +8115,9 @@ import {
   previousWordStart,
   PrimitiveCommand,
   PrimitiveKind,
-  propertyEffects,
-  propertyIsInherited,
-  propertyNarrowers,
   propertyValuesEqual,
-  propertyValuesEqualByName,
   proportionalFontMetrics,
   PropsOf,
-  provideEnvironment,
   publishInset,
   PublishInsetArgs,
   QueuedFetch,
@@ -7386,9 +8125,7 @@ import {
   rangeSource,
   RangeSourceOptions,
   Reactive,
-  readMp3Header,
   recordsEqual,
-  registerFontStack,
   registerHyphenation,
   relativeLuminance,
   RenderCommand,
@@ -7422,7 +8159,6 @@ import {
   runCanvasStyleInto,
   runFontString,
   RunMeasure,
-  sameArgs,
   saySlowTasksInConsole,
   scaleFrom,
   scaleSpacing,
@@ -7453,12 +8189,9 @@ import {
   selectableTextNodes,
   selectableTextOf,
   SELECTION_SCROLL_EDGE,
-  SelectionControllerOptions,
   SelectionDrag,
-  SelectionHost,
   selectionRangeOf,
   selectionRects,
-  selectionRectsIn,
   semanticsInertAbove,
   semanticsMemory,
   SemanticsMemory,
@@ -7467,9 +8200,6 @@ import {
   SemanticsReuse,
   SemanticsRewalk,
   SemanticsSpan,
-  setLinkHover,
-  setMatchRanges,
-  setPerformanceMarks,
   setSelectionRange,
   shadowsEqual,
   shadowsOf,
@@ -7494,7 +8224,6 @@ import {
   shownParent,
   sizeContainer,
   SizeContainerArgs,
-  sizeGridTracks,
   slideDown,
   slideFrom,
   slideUp,
@@ -7512,7 +8241,6 @@ import {
   spannedTextOf,
   SpanPaint,
   spansDifferOnlyInPaint,
-  splitMp3Frames,
   squareBorderDashes,
   Stack,
   StackProps,
@@ -7530,9 +8258,7 @@ import {
   swipeToDismiss,
   SwipeToDismissOptions,
   syncEditorValue,
-  tabularFamilyName,
   Text,
-  TEXT_MATCHES_PROP,
   TEXT_RUN_ID_SEPARATOR,
   TEXT_SELECTION_PROP,
   TextAlign,
@@ -7555,6 +8281,7 @@ import {
   textStylesEqual,
   TEXTURED_STRIDE_BYTES,
   TEXTURED_STRIDE_FLOATS,
+  TexturedPipeline,
   themeExtension,
   themeExtensionsEqual,
   themesEqual,
@@ -7563,7 +8290,6 @@ import {
   TOUCH_TARGET,
   touchActionFor,
   TouchScrollerOptions,
-  tracePathData,
   traceRoundedRect,
   Transform,
   transitionNodes,
@@ -7607,14 +8333,12 @@ import {
   UiEditingGroup,
   UiElement,
   UiEnvironmentKeys,
-  UiEnvironmentProvider,
   UiEventBinding,
   UiEventListener,
   UiEventListenerOptions,
   UiEventProps,
   UiEventType,
   UiFileDropMessage,
-  UiFindController,
   UiFittedFont,
   UiFitText,
   UiFocusEvent,
@@ -7690,7 +8414,6 @@ import {
   UiScrollBehavior,
   UiSelectionAutoScroller,
   UiSelectionChangeEvent,
-  UiSelectionController,
   UiSemanticsAction,
   UiSemanticsBox,
   UiSemanticsMap,
@@ -7772,9 +8495,7 @@ import {
   VttTrack,
   watchSlowTasks,
   watchSlowTasksInDevelopment,
-  WebGPUError,
   WebGPUGlyphAtlas,
-  WebGPUGlyphPages,
   WebGPUTextureCache,
   wheelDeltaYOf,
   withContrast,
@@ -7782,7 +8503,6 @@ import {
   withPointer,
   withThemeExtension,
   wordRangeAt,
-  wordRangeIn,
   writeDeclaredProperty,
   writeOverrideProperty,
   ZoomedPictureMemory,
@@ -7799,6 +8519,349 @@ import {
   VideoPlayback,
   VideoResolver
 } from "./VideoResolver.js";
+interface UiEnvironmentProvider {
+  readonly environment: UiEnvironment;
+}
+declare function provideEnvironment(parent: UiEnvironment | null, values: ReadonlyArray<{
+  key: UiEnvironmentKey<unknown>;
+  value: unknown;
+}>): UiEnvironmentProvider;
+declare enum FlexDirection {
+  Row = 0,
+  Column = 1
+}
+declare function parseFlexDirection(value: unknown): FlexDirection | undefined;
+declare enum MainAxisAlignment {
+  Start = 0,
+  Center = 1,
+  End = 2,
+  SpaceBetween = 3,
+  SpaceEvenly = 4,
+  SpaceAround = 5
+}
+declare enum CrossAxisAlignment {
+  Start = 0,
+  Center = 1,
+  End = 2,
+  Stretch = 3,
+  Baseline = 4
+}
+declare function parseMainAxisAlignment(value: unknown): MainAxisAlignment;
+declare function parseCrossAxisAlignment(value: unknown): CrossAxisAlignment | undefined;
+declare enum AlignContent {
+  Start = 0,
+  Center = 1,
+  End = 2,
+  SpaceBetween = 3,
+  SpaceEvenly = 4,
+  SpaceAround = 5,
+  Stretch = 6
+}
+declare function parseAlignContent(value: unknown): AlignContent;
+interface GridItemRequest<T> {
+  item: T;
+  column: number | undefined;
+  row: number | undefined;
+  columnSpan: number;
+  rowSpan: number;
+}
+interface GridPlacement<T> {
+  item: T;
+  columnStart: number;
+  columnEnd: number;
+  rowStart: number;
+  rowEnd: number;
+}
+interface GridPlacementResult<T> {
+  placements: GridPlacement<T>[];
+  columnCount: number;
+  rowCount: number;
+}
+declare function placeGridItems<T>(items: readonly GridItemRequest<T>[], explicitColumns: number, explicitRows: number, flow: 'row' | 'column'): GridPlacementResult<T>;
+interface GridTrack {
+  offset: number;
+  size: number;
+  base: number;
+}
+interface GridContribution {
+  min: number;
+  max: number;
+}
+interface GridTrackSizingInput {
+  sizes: readonly UiTrackSize[];
+  available: number | undefined;
+  gap: number;
+  distribution: AlignContent;
+  items: readonly {
+    start: number;
+    end: number;
+    contribution: GridContribution;
+  }[];
+}
+interface GridTrackSizingResult {
+  tracks: GridTrack[];
+  total: number;
+  minTotal: number;
+}
+declare function sizeGridTracks(input: GridTrackSizingInput): GridTrackSizingResult;
+declare function findPropertyDefinition<T>(name: string): UiPropertyDefinition<T> | undefined;
+declare function getPropertyNames(): string[];
+declare const propertyNarrowers: ReadonlyMap<string, (previous: unknown, next: unknown, flags: DirtyFlags) => DirtyFlags>;
+declare function propertyEffects(name: string): DirtyFlags;
+declare function closestPropertyName(name: string, candidates?: Iterable<string>): string | undefined;
+declare function propertyIsInherited(name: string): boolean;
+declare function inheritedPropertyNames(): string[];
+declare const inheritedPropertyFlags: DirtyFlags;
+declare function propertyValuesEqualByName<T>(name: string, a: T, b: T): boolean;
+declare function sameArgs(a: unknown, b: unknown, depth?: number): boolean;
+declare function tracePathData(surface: PaintSurface, d: string): void;
+interface DeclaredFace {
+  readonly weight: readonly [number, number];
+  readonly style: 'normal' | 'italic' | 'oblique';
+  readonly ascent?: number;
+  readonly descent?: number;
+  readonly lineGap?: number;
+}
+interface FontStackOptions {
+  readonly requestTabular?: () => void;
+  readonly faces?: readonly DeclaredFace[];
+  readonly faceFamily?: string;
+}
+declare function registerFontStack(family: string, fallback: readonly string[], options?: FontStackOptions): void;
+declare function declaredFontMetrics(family: string | undefined, weight: string | number | undefined, style: string | undefined, fontSize: number): {
+  ascent?: number;
+  descent?: number;
+  lineGap?: number;
+} | undefined;
+declare function tabularFamilyName(family: string): string;
+declare function fontStackFor(family: string, tabular?: boolean): string;
+declare function bumpFontStack(family: string): void;
+declare function clearFontStacks(): void;
+declare class WebGPUError extends Error {
+  readonly phase: 'unavailable' | 'adapter' | 'device' | 'context' | 'configure' | 'shader' | 'pipeline' | 'render' | 'lost' | 'disposed';
+  readonly cause?: unknown;
+  constructor(message: string, phase: 'unavailable' | 'adapter' | 'device' | 'context' | 'configure' | 'shader' | 'pipeline' | 'render' | 'lost' | 'disposed', cause?: unknown);
+}
+interface WebGPUDeviceInit {
+  adapter: GPUAdapter;
+  device: GPUDevice;
+  format: GPUTextureFormat;
+}
+declare function isWebGPUAvailable(): boolean;
+declare function initializeWebGPU(): Promise<WebGPUDeviceInit>;
+declare class WebGPUGlyphPages {
+  private readonly device;
+  private readonly pipeline;
+  private readonly atlas;
+  private readonly textures;
+  private readonly bindGroups;
+  private readonly smoothBindGroups;
+  private scratch;
+  private scratchContext;
+  uploads: number;
+  copies: number;
+  constructor(device: GPUDevice, pipeline: TexturedPipeline, atlas: WebGPUGlyphAtlas);
+  flush(): void;
+  bindGroup(page: number, smooth?: boolean): GPUBindGroup | null;
+  dispose(): void;
+  private textureFor;
+  private upload;
+  private scratchFor;
+}
+interface Mp3Format {
+  readonly version: 'mpeg1' | 'mpeg2' | 'mpeg2.5';
+  readonly layer: 1 | 2 | 3;
+  readonly sampleRate: number;
+  readonly channels: number;
+  readonly bitrate: number;
+  readonly samplesPerFrame: number;
+  readonly totalFrames?: number;
+  readonly totalBytes?: number;
+}
+interface Mp3Frame {
+  readonly bytes: Uint8Array;
+  readonly offset: number;
+  readonly samples: number;
+  readonly sampleOffset: number;
+  readonly timestampUs: number;
+  readonly durationUs: number;
+}
+interface Mp3Header {
+  readonly version: Mp3Format['version'];
+  readonly layer: 1 | 2 | 3;
+  readonly sampleRate: number;
+  readonly channels: number;
+  readonly bitrate: number;
+  readonly samples: number;
+  readonly length: number;
+  readonly stereo: boolean;
+}
+declare function readMp3Header(bytes: Uint8Array, at: number): Mp3Header | null;
+declare class Mp3Frames {
+  private carry;
+  private consumed;
+  private skipping;
+  private atStart;
+  private locked;
+  private shape;
+  private frames;
+  private samples;
+  get format(): Mp3Format | null;
+  get frameCount(): number;
+  get sampleCount(): number;
+  get seconds(): number;
+  push(bytes: Uint8Array): readonly Mp3Frame[];
+  flush(): readonly Mp3Frame[];
+  private append;
+  private split;
+}
+declare function splitMp3Frames(bytes: Uint8Array): {
+  format: Mp3Format | null;
+  frames: readonly Mp3Frame[];
+};
+declare const MARK_PREFIX = "gesso";
+declare function setPerformanceMarks(enabled: boolean): void;
+declare function performanceMarksEnabled(): boolean;
+declare function measureSpan(what: string, start: number, end: number, detail?: unknown): void;
+declare function markInstant(what: string, detail?: unknown): void;
+declare function markNow(): number;
+interface FindMatch {
+  readonly node: UiNode;
+  readonly start: number;
+  readonly end: number;
+}
+interface FindOptions {
+  matchCase?: boolean;
+}
+declare function findMatchesIn(nodes: readonly UiNode[], textOf: (node: UiNode) => string | undefined, query: string, options?: FindOptions): FindMatch[];
+declare const TEXT_MATCHES_PROP = "textMatches";
+declare function matchRangesOf(node: UiNode): readonly TextRange[] | undefined;
+declare function setMatchRanges(node: UiNode, ranges: readonly TextRange[]): boolean;
+declare function clearMatchRanges(node: UiNode): boolean;
+interface SelectionHost {
+  recordFor(node: UiNode): LayoutRecord | undefined;
+  visibleBox(node: UiNode): LayoutBox;
+  screenBox?(node: UiNode): LayoutBox;
+  readonly measurer: TextMeasurer;
+  markDirty(node: UiNode, flags: DirtyFlags): void;
+  root(): UiNode;
+  copy(text: string): void;
+  blurEditable(): void;
+  now(): number;
+}
+interface SelectionControllerOptions {
+  platform?: EditingPlatform;
+}
+declare class UiSelectionController {
+  private readonly host;
+  private readonly hitTester;
+  private readonly platform;
+  private readonly paint;
+  private anchor;
+  private focus;
+  private dragging;
+  private changes;
+  private order;
+  private painted;
+  private lastPress;
+  private pendingLink;
+  private hoveredLink;
+  constructor(host: SelectionHost, hitTester: HitTester, options?: SelectionControllerOptions);
+  get hasSelection(): boolean;
+  get revision(): number;
+  get endNode(): UiNode | null;
+  isSelectable(node: UiNode): boolean;
+  pointerDown(node: UiNode | null, x: number, y: number, modifiers: UiKeyModifiers): boolean;
+  pointerMove(x: number, y: number): void;
+  pointerUp(): void;
+  pointerHover(node: UiNode | null, x: number, y: number): void;
+  handleKey(key: string, modifiers: UiKeyModifiers): boolean;
+  selectAll(): boolean;
+  selectRange(node: UiNode, start: number, end: number): boolean;
+  selectedText(): string;
+  clear(): void;
+  handleNodeRemoved(node: UiNode): void;
+  private pointAt;
+  private nearestNode;
+  private apply;
+  private geometryOf;
+}
+interface FindHost {
+  recordFor(node: UiNode): LayoutRecord | undefined;
+  readonly measurer: TextMeasurer;
+  markDirty(node: UiNode, flags: DirtyFlags): void;
+  reveal(node: UiNode, box: LayoutBox): void;
+  root(): UiNode;
+  focus(node: UiNode): void;
+}
+interface FindControllerOptions {
+  platform?: EditingPlatform;
+}
+declare class UiFindController {
+  private readonly host;
+  private readonly selection;
+  private readonly platform;
+  private readonly paint;
+  private readonly listeners;
+  private opened;
+  private field;
+  private currentQuery;
+  private options;
+  private found;
+  private active;
+  private highlighted;
+  constructor(host: FindHost, selection: UiSelectionController, options?: FindControllerOptions);
+  get isOpen(): boolean;
+  onChange(listener: () => void): () => void;
+  setField(node: UiNode | null): void;
+  open(): void;
+  close(): void;
+  handleKey(key: string, modifiers: UiKeyModifiers): boolean;
+  get query(): string;
+  get matches(): readonly FindMatch[];
+  get matchCount(): number;
+  get activeIndex(): number;
+  search(query: string, options?: FindOptions): number;
+  refresh(): void;
+  next(): boolean;
+  previous(): boolean;
+  clear(): void;
+  handleNodeRemoved(node: UiNode): void;
+  private notify;
+  private step;
+  private collect;
+  private highlight;
+  private activate;
+  private revealMatch;
+  private geometryEndOf;
+  private geometryOf;
+}
+interface ParagraphGeometry {
+  readonly lines: readonly TextLinePlacement[];
+  readonly text: string;
+  readonly start: number;
+  readonly end: number;
+  readonly source: string;
+  readonly sourceEnd: number;
+  readonly measure: RunMeasure;
+  readonly rtl: boolean;
+  readonly hidden: readonly UiTextRange[];
+}
+declare function paragraphGeometry(text: string, box: LayoutBox, state: PaintState, measurer: TextMeasurer): ParagraphGeometry;
+declare function paragraphGeometryFrom(lines: readonly TextLinePlacement[], text: string, box: LayoutBox, state: PaintState, measurer: TextMeasurer): ParagraphGeometry;
+declare function hasDrawnText(geometry: ParagraphGeometry): boolean;
+declare function offsetAtPointIn(geometry: ParagraphGeometry, x: number, y: number): number;
+declare function selectionRectsIn(geometry: ParagraphGeometry, start: number, end: number): LayoutBox[];
+declare function wordRangeIn(geometry: ParagraphGeometry, offset: number): {
+  start: number;
+  end: number;
+};
+declare function linkHoverOf(node: UiNode): number;
+declare function setLinkHover(node: UiNode, index: number): boolean;
+declare function clearLinkHover(node: UiNode): boolean;
+declare function hasTextLinks(node: UiNode): boolean;
+declare function linkOf(node: UiNode, index: number): UiTextLink | undefined;
+declare function linkRunAtPointIn(geometry: ParagraphGeometry, x: number, y: number): number;
 export {
   accumulatedOffsetTo,
   adjacentField,

@@ -1,13 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { BehaviorSubject, map, type Observable } from 'rxjs';
 
-import {
-  DEFAULT_LINE_HEIGHT_FACTOR,
-  UiProperties,
-  lightTheme,
-  resolveProperty,
-  type UiTextDecoration
-} from 'gesso-core';
+import { UiProperties, lightTheme, resolveProperty, type UiTextDecoration } from 'gesso-core';
+import { DEFAULT_LINE_HEIGHT_FACTOR } from 'gesso-core/internal';
 
 import { renderTest, type Rendered } from './renderTest';
 

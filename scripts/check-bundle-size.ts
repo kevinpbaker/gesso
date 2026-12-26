@@ -245,6 +245,7 @@ async function measure(
       alias: [
         { find: /^gesso-framework$/, replacement: file('framework', 'index') },
         { find: /^gesso-core$/, replacement: file('core', 'index') },
+        { find: /^gesso-core\/internal$/, replacement: file('core', 'internal') },
         { find: /^gesso-core\/webgpu$/, replacement: file('core', 'webgpu') },
         { find: /^gesso-core\/video$/, replacement: file('core', 'video') },
         { find: /^gesso-components$/, replacement: file('components', 'index') }

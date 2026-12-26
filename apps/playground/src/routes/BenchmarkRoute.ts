@@ -1,4 +1,5 @@
-import { Box, Column, type UiElement, UiAnimationFrameClock } from 'gesso-core';
+import { Box, Column, type UiElement } from 'gesso-core';
+import { UiAnimationFrameClock } from 'gesso-core/internal';
 import { LayoutPlayground } from '../LayoutPlayground';
 import { WebGPUPreview } from '../WebGPUPreview';
 import { mountShell } from '../shell/AppShell';

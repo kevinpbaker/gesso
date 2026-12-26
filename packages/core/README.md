@@ -33,7 +33,8 @@ engine.explain(node);
 
 ## Entry points
 
-- `gesso-core` -- the engine
+- `gesso-core` -- what you build against: elements, properties, modifiers, theming, events, motion, painting and media. A name leaves it only with a change note
+- `gesso-core/internal` -- the engine itself, such as `LayoutEngine`, `UiGraph` and the two renderers, for the other Gesso packages and for tools. Any of it can change in the next minor release, without a change note
 - `gesso-core/testing` -- the canvas doubles its own suite uses
 
 ## Documentation

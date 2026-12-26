@@ -1,6 +1,5 @@
 import {
   colorToHex,
-  easingCss,
   springCurve,
   type UiBoxShadow,
   type UiColor,
@@ -8,6 +7,7 @@ import {
   type UiSpringSpec,
   type UiTheme
 } from 'gesso-core';
+import { easingCss } from 'gesso-core/internal';
 
 /**
  * A theme, as the design tokens an agent designs with.

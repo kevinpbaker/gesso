@@ -4,7 +4,6 @@ import {
   Box,
   Column,
   EditableText,
-  editorOf,
   noKeyModifiers,
   UiManualFrameClock,
   type CanvasHost,
@@ -17,6 +16,7 @@ import {
   type UiPasteEvent,
   type UiTextInputState
 } from 'gesso-core';
+import { editorOf } from 'gesso-core/internal';
 import { GessoRuntime } from './GessoRuntime';
 
 /**

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { DEFAULT_LINE_HEIGHT_FACTOR, isNormalLineHeight, resolveProperty, UiProperties } from 'gesso-core';
+import { resolveProperty, UiProperties } from 'gesso-core';
+import { DEFAULT_LINE_HEIGHT_FACTOR, isNormalLineHeight } from 'gesso-core/internal';
 
 import { renderTest, type Rendered } from './renderTest';
 

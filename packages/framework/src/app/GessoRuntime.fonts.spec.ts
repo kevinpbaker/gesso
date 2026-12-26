@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  CharacterCountTextMeasurer,
-  Column,
-  Text,
-  UiManualFrameClock,
-  clearFontStacks,
-  fontStackFor
-} from 'gesso-core';
+import { CharacterCountTextMeasurer, Column, Text, UiManualFrameClock } from 'gesso-core';
+import { clearFontStacks, fontStackFor } from 'gesso-core/internal';
 import type { TextMeasureRequest } from 'gesso-core';
 
 import { ServiceRegistry } from '../service/ServiceRegistry';

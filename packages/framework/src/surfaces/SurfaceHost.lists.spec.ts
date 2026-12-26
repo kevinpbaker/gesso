@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SurfaceBoxUpdate } from 'gesso-core';
+import type { SurfaceBoxUpdate } from 'gesso-core/internal';
 
 import { SurfaceHost } from './SurfaceHost';
 

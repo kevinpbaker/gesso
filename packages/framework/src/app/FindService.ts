@@ -1,4 +1,5 @@
-import type { UiNode, UiFindController } from 'gesso-core';
+import type { UiNode } from 'gesso-core';
+import type { UiFindController } from 'gesso-core/internal';
 import { internalState } from '../InternalState';
 
 /**

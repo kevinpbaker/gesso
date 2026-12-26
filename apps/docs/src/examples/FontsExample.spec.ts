@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { createPaintState, resolvePaintState, type UiNode } from 'gesso-core';
+import { type UiNode } from 'gesso-core';
+import { createPaintState, resolvePaintState } from 'gesso-core/internal';
 import { createComponent, FontService } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';

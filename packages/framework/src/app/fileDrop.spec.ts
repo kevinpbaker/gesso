@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  Box,
-  Column,
-  dropTarget,
-  EXTERNAL_FILES,
-  type UiDragPayload,
-  type UiDroppedFile,
-  type UiFileDropMessage
-} from 'gesso-core';
+import { Box, Column, dropTarget, type UiDragPayload, type UiDroppedFile, type UiFileDropMessage } from 'gesso-core';
+import { EXTERNAL_FILES } from 'gesso-core/internal';
 
 import { attachFileDrop, type FileDropTarget } from './fileDrop';
 import { mountRuntime } from './RuntimeTestUtils';

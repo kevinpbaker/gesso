@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { Button, Column, Text, selectableTextNodes, selectionRangeOf, type UiNode } from 'gesso-core';
+import { Button, Column, Text, type UiNode } from 'gesso-core';
+import { selectableTextNodes, selectionRangeOf } from 'gesso-core/internal';
 import { createComponent, type ShellRequest } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';

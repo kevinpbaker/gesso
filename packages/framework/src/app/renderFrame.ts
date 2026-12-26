@@ -2,14 +2,8 @@ import {
   Column,
   UiEnvironmentKeys,
   UiManualFrameClock,
-  hyphenationsLoading,
   lightTheme,
-  mediaLoadingNodes,
-  mediaLoadingSource,
-  mediaLoadsInFlight,
-  mediaLoadsSettled,
   stagedBuildsPending,
-  nextMediaLoad,
   provided,
   type CanvasHost,
   type UiChild,
@@ -18,6 +12,14 @@ import {
   type UiPointer,
   type UiTheme
 } from 'gesso-core';
+import {
+  hyphenationsLoading,
+  mediaLoadingNodes,
+  mediaLoadingSource,
+  mediaLoadsInFlight,
+  mediaLoadsSettled,
+  nextMediaLoad
+} from 'gesso-core/internal';
 
 import type { ChannelRegistry } from '../channel/ChannelRegistry';
 import type { FrameworkChild } from '../ComponentElement';

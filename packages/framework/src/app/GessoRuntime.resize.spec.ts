@@ -1,7 +1,8 @@
 import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
-import { Box, Column, type LayoutEngine, percent, Row, Text, type UiNode } from 'gesso-core';
+import { Box, Column, percent, Row, Text, type UiNode } from 'gesso-core';
+import { type LayoutEngine } from 'gesso-core/internal';
 import { mountRuntime } from './RuntimeTestUtils';
 
 /**

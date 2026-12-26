@@ -4,7 +4,8 @@ import { BehaviorSubject } from 'rxjs';
 import { createComponent, internalState, type ComponentProps } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
-import { Column, UiGraph, type UiChild, type UiNode } from 'gesso-core';
+import { Column, type UiChild, type UiNode } from 'gesso-core';
+import { UiGraph } from 'gesso-core/internal';
 
 import { Pagination, paginationItems, type PaginationItem } from './Pagination';
 import { controlTokens } from './tokens';

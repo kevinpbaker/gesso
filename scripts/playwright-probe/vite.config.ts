@@ -15,6 +15,7 @@ export default defineConfig({
     // links, to the same files.
     alias: [
       { find: /^gesso-core$/, replacement: `${packages}core/src/index.ts` },
+      { find: /^gesso-core\/internal$/, replacement: `${packages}core/src/internal.ts` },
       { find: /^gesso-components$/, replacement: `${packages}components/src/index.ts` },
       { find: /^gesso-framework$/, replacement: `${packages}framework/src/index.ts` },
       { find: /^gesso-framework\/jsx-runtime$/, replacement: `${packages}framework/src/jsx/jsx-runtime.ts` },

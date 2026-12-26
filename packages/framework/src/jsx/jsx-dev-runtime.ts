@@ -1,4 +1,5 @@
-import { watchSlowTasksInDevelopment, type UiSourceLocation } from 'gesso-core';
+import { type UiSourceLocation } from 'gesso-core';
+import { watchSlowTasksInDevelopment } from 'gesso-core/internal';
 import { jsxDEV as elementWithSource, type JSX } from './jsx-runtime';
 
 /**

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { Column, Paint, ScrollView, paintPictures, type PaintSurface, type UiNode } from 'gesso-core';
+import { Column, Paint, ScrollView, type PaintSurface, type UiNode } from 'gesso-core';
+import { paintPictures } from 'gesso-core/internal';
 import type { BackgroundWorkHost } from './BackgroundWork';
 import { mountRuntime } from './RuntimeTestUtils';
 

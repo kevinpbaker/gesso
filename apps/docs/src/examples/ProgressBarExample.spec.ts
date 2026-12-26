@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { PaintRecorder, UiNodeType, type UiPaint } from 'gesso-core';
+import { UiNodeType, type UiPaint } from 'gesso-core';
+import { PaintRecorder } from 'gesso-core/internal';
 import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';

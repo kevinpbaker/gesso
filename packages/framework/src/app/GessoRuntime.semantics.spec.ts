@@ -4,7 +4,6 @@ import { BehaviorSubject, map } from 'rxjs';
 import {
   Box,
   Button,
-  buildSemanticsTree,
   ScrollView,
   Column,
   EditableText,
@@ -15,6 +14,7 @@ import {
   type UiSemanticsRecord,
   type UiSemanticsUpdate
 } from 'gesso-core';
+import { buildSemanticsTree } from 'gesso-core/internal';
 import { mountRuntime } from './RuntimeTestUtils';
 
 /** The records a run of patches leaves behind, by label. */

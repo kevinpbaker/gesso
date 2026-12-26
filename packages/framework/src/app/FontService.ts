@@ -1,11 +1,11 @@
+import { type EditingLookFace } from 'gesso-core';
 import {
   bumpFontStack,
   registerFontStack,
   slowTaskWatching,
   tabularFamilyName,
-  type DeclaredFace,
-  type EditingLookFace
-} from 'gesso-core';
+  type DeclaredFace
+} from 'gesso-core/internal';
 
 /**
  * One face of a family: where its bytes come from and what it covers.

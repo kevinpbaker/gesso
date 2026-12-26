@@ -1,12 +1,7 @@
 import {
-  MOTION_REST,
-  UiSpring,
   defineModifier,
-  delayIn,
   durationIn,
   easingIn,
-  motionOf,
-  resolveMotionState,
   springIn,
   type AnimateLayoutOptions,
   type AnimatedCell,
@@ -15,6 +10,7 @@ import {
   type UiModifierHost,
   type UiMotion
 } from 'gesso-core';
+import { MOTION_REST, UiSpring, delayIn, motionOf, resolveMotionState } from 'gesso-core/internal';
 
 /**
  * How a row `AnimatedList` shows gives up its slot once its exit is

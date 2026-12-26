@@ -1,4 +1,5 @@
-import type { ComponentResolver, ComponentLikeElement, UiChild, UiNode } from 'gesso-core';
+import type { ComponentLikeElement, UiChild, UiNode } from 'gesso-core';
+import type { ComponentResolver } from 'gesso-core/internal';
 import type { ComponentElement } from './ComponentElement';
 import { ComponentHost, type InputFailed } from './ComponentHost';
 import { ChannelRegistry } from './channel/ChannelRegistry';

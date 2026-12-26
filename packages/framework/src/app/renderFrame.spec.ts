@@ -11,7 +11,6 @@ import {
   percent,
   DefaultImageResolver,
   DefaultSvgResolver,
-  LayoutEngine,
   Text,
   darkTheme,
   defineModifier,
@@ -25,6 +24,7 @@ import {
   type UiImage,
   type UiProvision
 } from 'gesso-core';
+import { LayoutEngine } from 'gesso-core/internal';
 import { Component } from '../Component';
 import { createComponent } from '../createComponent';
 import { Inject } from '../decorators';

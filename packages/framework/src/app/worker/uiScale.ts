@@ -1,4 +1,5 @@
-import type { EditingState, SurfaceClip, UiSemanticsUpdate } from 'gesso-core';
+import type { EditingState, UiSemanticsUpdate } from 'gesso-core';
+import type { SurfaceClip } from 'gesso-core/internal';
 
 import type { SurfaceCameraMessage, SurfaceCommand, SurfaceShellUpdate } from '../../surfaces/SurfaceProtocol';
 import type { RuntimeToShellMessage, ShellToRuntimeMessage } from './RenderWorkerProtocol';

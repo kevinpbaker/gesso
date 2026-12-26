@@ -2,16 +2,18 @@ import type { FrameworkChild } from '../ComponentElement';
 import { attachNativeHost, nativeUnsupported, type NativeHost } from './native';
 import { browserNativeHost } from './nativeBrowser';
 import {
-  CanvasPlatformSurface,
   observeViewportInsets,
-  prepareInputSurface,
-  UiPlatformAdapter,
   type UiNode,
   type CanvasHost,
-  UiAnimationFrameClock,
   type UiFrameClock,
   type UiFrameClockFactory
 } from 'gesso-core';
+import {
+  CanvasPlatformSurface,
+  prepareInputSurface,
+  UiPlatformAdapter,
+  UiAnimationFrameClock
+} from 'gesso-core/internal';
 import { FrameService } from './FrameService';
 import { GessoRuntime, type FrameMetrics, type PatchSource, type RendererChoice } from './GessoRuntime';
 import type { UiNodeReport } from './NodeReport';

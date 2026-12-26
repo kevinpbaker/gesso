@@ -17,6 +17,7 @@ export default defineConfig({
     conditions: ['worker', ...defaultClientConditions],
     alias: [
       { find: /^gesso-core$/, replacement: `${packages}core/src/index.ts` },
+      { find: /^gesso-core\/internal$/, replacement: `${packages}core/src/internal.ts` },
       { find: /^gesso-framework$/, replacement: `${packages}framework/src/index.ts` }
     ]
   },
