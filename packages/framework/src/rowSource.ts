@@ -183,10 +183,16 @@ export interface RowSource<T, F = undefined> {
    *
    *   rows.edit(index, { stock: 40 }, order => orders.request.save(order))
    *
-   * `save` is given the row as changed. When it rejects or resolves
-   * `false`, the change is taken back and `error` says why; when it
-   * resolves a row, that row is drawn. Answers whether it was saved, and
-   * never rejects.
+   * `save` is given the row as it was last loaded or saved, with this
+   * change in it. When it rejects or resolves `false`, the change is taken
+   * back and `error` says why; when it resolves a row, that row is drawn.
+   * Answers whether it was saved, and never rejects.
+   *
+   * The edits of one row are saved one at a time, in the order they were
+   * made: the first at once, and each other when the one before it has
+   * been answered. So the last one made is the one that stays, and a
+   * change that was refused is not in the row the next one saves. Edits of
+   * different rows do not wait for each other.
    */
   edit(index: number, change: Partial<T>, save: (row: T) => Promise<T | boolean | void>): Promise<boolean>;
   /**
@@ -229,9 +235,23 @@ interface Layout {
   readonly firsts: readonly number[];
 }
 
-/** A change drawn and not saved yet. */
-interface PendingEdit<T> {
-  readonly change: Partial<T>;
+/**
+ * The changes to one row that are drawn and not saved yet.
+ *
+ * Kept by the row's key and not by where it is, so that they stay on the
+ * row through another order, a reload, or its page being let go.
+ */
+interface Unsaved<T> {
+  /** What tells the row from others, as it is loaded: a change to it counts once it is saved. */
+  key: string | number;
+  /** The row without the changes, as last loaded or saved. */
+  base: T;
+  /** Oldest first: the first one is being saved, and the others wait for it. */
+  changes: readonly { readonly change: Partial<T> }[];
+  /** Resolves when the newest edit has been answered. */
+  last: Promise<void> | null;
+  /** The row with the changes in it, and the loaded row it was made from. */
+  drawn: { readonly from: T; readonly row: T } | null;
 }
 
 /** The rows of one order and filter, as far as they are loaded. */
@@ -251,10 +271,6 @@ interface View<T, F> {
   readonly asked: Map<number, object>;
   /** Pages that failed, which wait for `retry` rather than being asked for on every scroll. */
   readonly failed: Set<number>;
-  /** Changes not saved yet, by row, oldest first. */
-  readonly edits: Map<number, PendingEdit<T>[]>;
-  /** Each edited row with its changes in it. */
-  readonly drawn: Map<number, T>;
   stop: AbortController;
 }
 
@@ -338,8 +354,6 @@ export function rowSource<T, F = undefined>(options: RowSourceOptions<T, F>): Ro
     pages: new Map(),
     asked: new Map(),
     failed: new Set(),
-    edits: new Map(),
-    drawn: new Map(),
     stop: new AbortController()
   });
 
@@ -347,6 +361,8 @@ export function rowSource<T, F = undefined>(options: RowSourceOptions<T, F>): Ro
   let shown = viewOf('order');
   /** The view being loaded: the same one, except between a new question and its first answers. */
   let next = shown;
+  /** The rows with changes not saved yet, by key. */
+  const unsaved = new Map<string | number, Unsaved<T>>();
   /** Whether `row` may answer differently since `revision` last said so. */
   let changed = false;
 
@@ -498,9 +514,12 @@ export function rowSource<T, F = undefined>(options: RowSourceOptions<T, F>): Ro
       }
     }
     view.pages.set(page, answer.rows.length > size ? answer.rows.slice(0, size) : answer.rows);
-    for (const index of view.edits.keys()) {
-      if (Math.floor(index / size) === page) {
-        redraw(view, index);
+    if (unsaved.size > 0) {
+      for (const row of answer.rows) {
+        const edited = unsaved.get(by(row));
+        if (edited !== undefined) {
+          edited.base = row;
+        }
       }
     }
     changed ||= view === shown;
@@ -578,9 +597,6 @@ export function rowSource<T, F = undefined>(options: RowSourceOptions<T, F>): Ro
       return;
     }
     const stay = wanted(shown);
-    for (const index of shown.edits.keys()) {
-      stay.add(Math.floor(index / size));
-    }
     const centres = [...windows].map(({ first, last }) => rowNear(shown.layout, (first + last) / 2) / size);
     const away = (page: number): number => Math.min(...centres.map(centre => Math.abs(page - centre)));
     const spare = [...shown.pages.keys()].filter(page => !stay.has(page)).sort((a, b) => away(b) - away(a));
@@ -715,16 +731,34 @@ export function rowSource<T, F = undefined>(options: RowSourceOptions<T, F>): Ro
   const stored = (view: View<T, F>, index: number): T | undefined =>
     view.pages.get(Math.floor(index / size))?.[index % size];
   /** A row by its index in the data, with the changes not saved yet. */
-  const rowIn = (view: View<T, F>, at: number): T | undefined => view.drawn.get(at) ?? stored(view, at);
-  const row = (index: number): T | undefined => rowIn(shown, dataIndex(shown.layout, index));
-  const redraw = (view: View<T, F>, index: number): void => {
-    const base = stored(view, index);
-    const edits = view.edits.get(index);
-    if (base === undefined || edits === undefined) {
-      view.drawn.delete(index);
-    } else {
-      view.drawn.set(index, Object.assign({}, base, ...edits.map(edit => edit.change)) as T);
+  const rowIn = (view: View<T, F>, at: number): T | undefined => {
+    const from = stored(view, at);
+    const edited = from === undefined || unsaved.size === 0 ? undefined : unsaved.get(by(from));
+    if (from === undefined || edited === undefined) {
+      return from;
     }
+    if (edited.drawn?.from !== from) {
+      edited.drawn = { from, row: Object.assign({}, from, ...edited.changes.map(({ change }) => change)) as T };
+    }
+    return edited.drawn.row;
+  };
+  const row = (index: number): T | undefined => rowIn(shown, dataIndex(shown.layout, index));
+
+  /**
+   * Puts a saved row in the place of the loaded one, wherever that is now.
+   * A page on its way may have been read before the save, and would bring
+   * the old row back, so its answer is dropped and it is asked for again.
+   */
+  const keepSaved = (key: string | number, saved: T): void => {
+    for (const [page, rows] of shown.pages) {
+      const at = rows.findIndex(held => by(held) === key);
+      if (at >= 0) {
+        shown.pages.set(page, rows.with(at, saved));
+        shown.asked.delete(page);
+        return;
+      }
+    }
+    shown.asked.clear();
   };
 
   const edit = async (
@@ -733,49 +767,56 @@ export function rowSource<T, F = undefined>(options: RowSourceOptions<T, F>): Ro
     save: (row: T) => Promise<T | boolean | void>
   ): Promise<boolean> => {
     const view = shown;
-    // From here on by its index in the data, which stays when a group
-    // opens or closes before the answer comes.
-    const index = dataIndex(view.layout, place);
-    if (rowIn(view, index) === undefined) {
+    const loaded = stored(view, dataIndex(view.layout, place));
+    if (loaded === undefined) {
       fail(new Error(`Row ${place} is not loaded, so it was not changed.`));
       return false;
     }
     if (next.failed.size === 0) {
       put(error, null);
     }
-    const pending: PendingEdit<T> = { change };
-    view.edits.set(index, [...(view.edits.get(index) ?? []), pending]);
-    redraw(view, index);
+    const key = by(loaded);
+    const edited: Unsaved<T> = unsaved.get(key) ?? { key, base: loaded, changes: [], last: null, drawn: null };
+    unsaved.set(key, edited);
+    const pending = { change };
+    const before = edited.last;
+    let answered!: () => void;
+    edited.last = new Promise(resolve => (answered = resolve));
+    edited.changes = [...edited.changes, pending];
+    edited.drawn = null;
     changed = true;
     saving.value = saving.getValue() + 1;
     settle();
 
+    if (before !== null) {
+      await before;
+    }
     let answer: T | boolean | void = false;
     let problem: unknown = null;
     try {
-      answer = await save(view.drawn.get(index)!);
+      answer = await save({ ...edited.base, ...change });
     } catch (thrown) {
       problem = thrown ?? new Error('The change was not saved.');
     }
     const kept = problem === null && answer !== false;
 
-    // Only this change is settled: another to the same row may still be
-    // on its way, and is drawn over whatever this one came to.
-    const left = view.edits.get(index)!.filter(other => other !== pending);
-    const page = Math.floor(index / size);
-    const base = stored(view, index);
-    // Gone when the data shrank past it while the save was in the air.
-    if (kept && base !== undefined) {
-      const saved = typeof answer === 'object' && answer !== null ? (answer as T) : { ...base, ...change };
-      view.pages.set(page, view.pages.get(page)!.with(index % size, saved));
+    // Only this change is settled: the ones made after it are drawn over whatever it came to.
+    edited.changes = edited.changes.filter(other => other !== pending);
+    edited.drawn = null;
+    if (unsaved.get(edited.key) === edited) {
+      unsaved.delete(edited.key);
     }
-    if (left.length > 0) {
-      view.edits.set(index, left);
-    } else {
-      view.edits.delete(index);
+    if (kept) {
+      edited.base = typeof answer === 'object' && answer !== null ? (answer as T) : { ...edited.base, ...change };
+      keepSaved(edited.key, edited.base);
+      edited.key = by(edited.base);
     }
-    redraw(view, index);
-    changed ||= view === shown;
+    if (edited.changes.length > 0) {
+      unsaved.set(edited.key, edited);
+    }
+    // The next save starts once this one is drawn and told.
+    answered();
+    changed = true;
     saving.value = saving.getValue() - 1;
     if (!kept) {
       fail(problem ?? new Error('The change was not saved.'));
