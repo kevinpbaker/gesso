@@ -17,6 +17,14 @@ import { SCROLLER_ATTRIBUTE } from './mirrorScroll';
 const READER_REST_MS = 150;
 
 /**
+ * The longest the app's place is held back for its answer to the last of
+ * those scrolls. What it says until then is where an earlier one put it,
+ * or where it was before them: an app whose frames took longer than the
+ * rest took the reader back there, and then on again.
+ */
+const READER_ANSWER_MS = 1000;
+
+/**
  * The most of a container's content its element spans, in pixels, and how
  * far along it goes before the element's content is moved under it.
  *
@@ -77,6 +85,10 @@ export class MirrorScroller {
    */
   readonly end: HTMLElement;
   private rest: ReturnType<typeof setTimeout> | null = null;
+  /** Where a reader last scrolled it, until the app says it is there too. */
+  private asked: { readonly x: number; readonly y: number } | null = null;
+  /** Whether the reader has stopped, and only the app's answer is waited for. */
+  private late = false;
   private readonly onScroll: () => void;
   /** Whether the app has moved it while a reader was scrolling. */
   private owed = false;
@@ -117,6 +129,12 @@ export class MirrorScroller {
    */
   told(state: UiSemanticsScroll): boolean {
     this.state = state;
+    if (this.asked !== null && Math.abs(state.x - this.asked.x) <= 1 && Math.abs(state.y - this.asked.y) <= 1) {
+      this.asked = null;
+      if (this.late) {
+        this.settle();
+      }
+    }
     const spanX = Math.min(Math.round(state.width), MOST_SPAN);
     const spanY = Math.min(Math.round(state.height), MOST_SPAN);
     if (spanX !== this.spanX) {
@@ -169,25 +187,41 @@ export class MirrorScroller {
     }
     this.left = scrollLeft;
     this.top = scrollTop;
+    this.settle();
+    this.asked = { x: scrollLeft + this.shiftX, y: scrollTop + this.shiftY };
+    this.rest = setTimeout(() => {
+      if (this.asked === null) {
+        this.release();
+        return;
+      }
+      this.late = true;
+      this.rest = setTimeout(() => this.release(), READER_ANSWER_MS - READER_REST_MS);
+    }, READER_REST_MS);
+    scrolledTo(this.asked.x, this.asked.y);
+  }
+
+  /** Holds the app's place back no longer. */
+  private settle(): void {
     if (this.rest !== null) {
       clearTimeout(this.rest);
-    }
-    this.rest = setTimeout(() => {
       this.rest = null;
-      if (this.owed) {
-        this.owed = false;
-        this.write();
-      }
-    }, READER_REST_MS);
-    scrolledTo(scrollLeft + this.shiftX, scrollTop + this.shiftY);
+    }
+    this.late = false;
+  }
+
+  /** Puts the element where the app has it, if that was held back. */
+  private release(): void {
+    this.settle();
+    this.asked = null;
+    if (this.owed) {
+      this.owed = false;
+      this.write();
+    }
   }
 
   /** Has nowhere to scroll any more: a box that clips, as the others are. */
   dispose(): void {
-    if (this.rest !== null) {
-      clearTimeout(this.rest);
-      this.rest = null;
-    }
+    this.settle();
     this.element.removeEventListener('scroll', this.onScroll);
     this.end.remove();
     this.element.removeAttribute(SCROLLER_ATTRIBUTE);

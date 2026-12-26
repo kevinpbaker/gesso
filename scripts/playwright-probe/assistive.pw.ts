@@ -73,12 +73,13 @@ test('scrolls the app to an element brought into view', async ({ page }) => {
   await expect(page.getByText('Pressed Line 41')).toBeAttached();
 
   // And back, by a page at a time, as TalkBack scrolls.
+  const { y } = await box(line);
   await line.evaluate(element => {
     let holder = element.parentElement!;
     while (holder.scrollTop === 0) holder = holder.parentElement!;
     holder.scrollBy(0, -3 * holder.clientHeight);
   });
-  await expect.poll(async () => (await box(line)).y).toBeGreaterThan((await box(named(page, 'Line 30'))).y);
+  await expect.poll(async () => (await box(line)).y).toBeGreaterThan(y + 400);
   const shown = named(page, 'Line 31');
   await shown.evaluate(element => element.scrollIntoView({ block: 'nearest' }));
   await pressAt(page, shown);

@@ -799,6 +799,27 @@ describe('SemanticsMirror', () => {
       }
     });
 
+    it('does not take a reader back to where an app still drawing had it', () => {
+      vi.useFakeTimers();
+      try {
+        const { apply, elementFor } = setup();
+        const answer = (y: number) => apply({ scrolls: [{ id: 'list', x: 0, y, width: 100, height: 300 }] });
+        apply(list(10));
+        elementFor('list').scrollTop = 90;
+        elementFor('list').scrollTop = 200;
+        // The frame for the first of the two, and a long one for the second.
+        answer(90);
+        vi.advanceTimersByTime(400);
+        expect(elementFor('list').scrollTop).toBe(200);
+        answer(200);
+        // Answered, so the app's own next place is taken at once.
+        answer(120);
+        expect(elementFor('list').scrollTop).toBe(120);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('clips one again once its content fits', () => {
       const { apply, elementFor } = setup();
       apply(list(10, 120));

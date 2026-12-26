@@ -545,6 +545,8 @@ export class GessoRuntime {
   private lastDiscreteInput = -Infinity;
   /** The wheel's steps since the last frame, added together; see `wheel`. */
   private heldWheel: Parameters<UiWheelController['wheel']> | null = null;
+  /** Whether an assistive technology has scrolled since the last frame; see `drawReaderScroll`. */
+  private readerScrolled = false;
   /** The display time the frame being drawn is for; see `FrameMetrics.time`. */
   private frameTime: number | null = null;
   /** When the frame's first phase began, before its changes were collected; see `FrameMetrics.durationMs`. */
@@ -1766,6 +1768,21 @@ export class GessoRuntime {
     }
     this.heldWheel = null;
     this.input.wheel.wheel(...held);
+  }
+
+  /**
+   * Draws the frame an assistive technology's scroll is waiting for, if
+   * one is, before a press.
+   *
+   * A person presses what they see, which is the last frame. A reader
+   * that presses by pointer goes by the page's elements, and those were
+   * scrolled at once: pressed before the frame, the app had what used to
+   * be there under the pointer.
+   */
+  drawReaderScroll(): void {
+    if (this.readerScrolled && this.scheduler.framePending) {
+      this.scheduler.flush(now());
+    }
   }
 
   /** Draws the pending frame in a task of its own, if the guards in `answerInput` allow. */
@@ -3896,6 +3913,7 @@ export class GessoRuntime {
     // The element is where it was put, and has to be told where the
     // container is even if that is where it was: it may not go that far.
     this.semanticsPlaces.resendScroll(node.id);
+    this.readerScrolled = true;
     sink.scrollBy(node, x === undefined ? 0 : x - state.scrollX, y === undefined ? 0 : y - state.scrollY, 'instant');
     return true;
   }
@@ -4530,6 +4548,7 @@ export class GessoRuntime {
     // The wheel's steps since the last frame, as one (see `wheel`), before
     // anything reads what they change: a smooth scroll they start ticks below.
     this.releaseWheel();
+    this.readerScrolled = false;
 
     // Animation first: every phase after this one reads values a tick
     // may have just written. `hasWork` is a set's size, so an app with
