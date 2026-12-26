@@ -868,6 +868,9 @@ import {
   RouterService,
   RouteState,
   RouteTarget,
+  RowGroup,
+  RowGroupValue,
+  RowHeading,
   RowPage,
   RowQuery,
   RowSort,
@@ -1366,6 +1369,9 @@ export {
   type RouterHistorySink,
   type RouterRoutes,
   type RouteTarget,
+  type RowGroup,
+  type RowGroupValue,
+  type RowHeading,
   type RowPage,
   type RowQuery,
   type RowSort,
@@ -2626,15 +2632,26 @@ interface RowSort {
   readonly column: string;
   readonly direction: 'ascending' | 'descending';
 }
+type RowGroupValue = string | number | boolean | null;
+interface RowGroup {
+  readonly value: RowGroupValue;
+  readonly count: number;
+}
+interface RowHeading extends RowGroup {
+  readonly by: string;
+  readonly open: boolean;
+}
 interface RowQuery<F = undefined> {
   readonly start: number;
   readonly limit: number;
   readonly sort: RowSort | null;
   readonly filter: F;
+  readonly group?: string;
 }
 interface RowPage<T> {
   readonly rows: readonly T[];
   readonly total: number;
+  readonly groups?: readonly RowGroup[];
 }
 interface RowSourceOptions<T, F = undefined> {
   readonly load: (query: RowQuery<F>, signal: AbortSignal) => RowPage<T> | Promise<RowPage<T>>;
@@ -2643,8 +2660,10 @@ interface RowSourceOptions<T, F = undefined> {
   readonly keep?: number;
   readonly sort?: RowSort | null;
   readonly filter?: F;
+  readonly group?: string | null;
+  readonly groupsOpen?: boolean;
 }
-type RowsReplaced = 'order' | 'reload';
+type RowsReplaced = 'order' | 'reload' | 'groups';
 interface RowWindow {
   show(first: number, last: number, pinned?: number): void;
   hold(on: boolean): void;
@@ -2652,28 +2671,35 @@ interface RowWindow {
 }
 interface RowSource<T, F = undefined> {
   readonly rowCount: ReadableCell<number>;
+  readonly total: ReadableCell<number>;
   readonly revision: ReadableCell<number>;
   readonly sort: ReadableCell<RowSort | null>;
   readonly filter: ReadableCell<F>;
+  readonly group: ReadableCell<string | null>;
   readonly loading: ReadableCell<boolean>;
   readonly saving: ReadableCell<number>;
   readonly error: ReadableCell<string | null>;
   row(index: number): T | undefined;
+  groupAt(index: number): RowHeading | null;
   keyOf(row: T): string | number;
   indexOf(key: string | number): number;
   sortBy(sort: RowSort | null): void;
   filterBy(filter: F): void;
+  groupBy(column: string | null): void;
+  setOpen(group: RowGroupValue, open: boolean): void;
+  setAllOpen(open: boolean): void;
   reload(): void;
   retry(): void;
   edit(index: number, change: Partial<T>, save: (row: T) => Promise<T | boolean | void>): Promise<boolean>;
   withRows<R>(first: number, last: number, run: () => R): Promise<R | undefined>;
   report(message: string): void;
-  open(replaced?: (what: RowsReplaced) => void): RowWindow;
+  open(replaced?: (what: RowsReplaced, moved: (index: number) => number) => void): RowWindow;
 }
 declare function rowSource<T, F = undefined>(options: RowSourceOptions<T, F>): RowSource<T, F>;
 interface PagesOfOptions<T, F = undefined> {
   readonly compare?: Readonly<Record<string, (a: T, b: T) => number>>;
   readonly matches?: (row: T, filter: F) => boolean;
+  readonly groupValue?: Readonly<Record<string, (row: T) => RowGroupValue>>;
 }
 declare function pagesOf<T, F = undefined>(rows: readonly T[] | (() => readonly T[]), options?: PagesOfOptions<T, F>): (query: RowQuery<F>) => RowPage<T>;
 declare function debounced<T>(source: Observable<T>, ms: number): ReadableCell<T>;
@@ -6709,6 +6735,9 @@ export {
   RouterService,
   RouteState,
   RouteTarget,
+  RowGroup,
+  RowGroupValue,
+  RowHeading,
   RowPage,
   RowQuery,
   RowSort,
@@ -6921,6 +6950,9 @@ import {
   ResourceOptions,
   ResourceState,
   ResourceStatus,
+  RowGroup,
+  RowGroupValue,
+  RowHeading,
   RowPage,
   RowQuery,
   RowSort,
@@ -7100,6 +7132,9 @@ export {
   type ResourceOptions,
   type ResourceState,
   type ResourceStatus,
+  type RowGroup,
+  type RowGroupValue,
+  type RowHeading,
   type RowPage,
   type RowQuery,
   type RowSort,

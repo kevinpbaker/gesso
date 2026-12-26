@@ -1,10 +1,11 @@
-import { BehaviorSubject, combineLatest, distinctUntilChanged, map, type Observable } from 'rxjs';
+import { BehaviorSubject, combineLatest, distinctUntilChanged, filter, map, type Observable } from 'rxjs';
 
 import {
   input,
   themeTokenCell,
   type ComponentContext,
   type Inputs,
+  type RowHeading,
   type RowSource,
   type RowsReplaced
 } from 'gesso-framework';
@@ -26,11 +27,15 @@ import {
   measureFlow,
   type LayoutBox,
   percent,
+  resolveString,
+  type UiKeyboardEvent,
   type UiModifierHost,
+  type UiNode,
   type UiSemanticState
 } from 'gesso-core';
 import { controlled, type ControlledValue } from './controlled';
 import { trackFocus } from './focus';
+import { groupHeading, headingWords } from './groupHeading';
 import {
   CONTROL_EDGE,
   CONTROL_FOCUS_RING,
@@ -111,17 +116,23 @@ export interface DataTableProps<T> extends ControlLayoutProps {
    * Where the rows come from, when they are loaded as they come into
    * view: a `rowSource`. It takes the place of `rows`, and of `sort`,
    * which is the source's. A row still on its way is drawn as a
-   * placeholder of `rowHeight`. Read once.
+   * placeholder of `rowHeight`. With the source's rows in groups, each
+   * group has a heading across the table that opens and closes it. Read
+   * once.
    */
   source?: RowSource<T, any>;
+  /** The text of a group's heading. The group's value when left out. The number of rows is drawn after it. */
+  groupLabel?: (heading: RowHeading) => string;
   sort?: DataTableSort | null;
   defaultSort?: DataTableSort | null;
   onSortChange?: (sort: DataTableSort | null) => void;
   /**
    * The chosen row, as its index in `rows` — so it survives a sort. With
    * a `source` it is the index the source has it at now: after another
-   * order, a filter or a reload `onSelect` says where the row went, or -1
-   * when it is not among the rows that loaded.
+   * order, a filter, a reload or a group that opened or closed `onSelect`
+   * says where the row went, or -1 when it is not among the rows that
+   * loaded. The heading of a group can be chosen like a row, and
+   * `source.groupAt` tells which it is.
    */
   selectedRow?: number;
   defaultSelectedRow?: number;
@@ -140,7 +151,7 @@ export interface DataTableProps<T> extends ControlLayoutProps {
    * the rows in view and a few beyond each edge.
    */
   onRowsInView?: (first: number, last: number) => void;
-  /** Enter or Space on the chosen row. */
+  /** Enter or Space on the chosen row. On a heading they open or close the group instead. */
   onActivate?: (index: number) => void;
   /** Expected row height, for the rows that have not been measured. */
   rowHeight?: number;
@@ -266,15 +277,44 @@ export function DataTable<T>(inputs: Inputs<DataTableProps<T>>, ctx: ComponentCo
   };
   const step = (by: number): void => choose(stepIndex(positionOfSelected(), by, countNow()));
 
+  /** What each mounted place was built as, a heading or a row, and how many rows there were then. */
+  const built = new Map<number, boolean>();
+  let builtOf = -1;
+  /**
+   * Whether the window has to be told that some of its places are another
+   * kind of row now. It builds its rows again by itself when their number
+   * changes, and only then keeps what the ones above had measured, so it
+   * is told when the number is the same: a reload that found a row in
+   * another group.
+   */
+  const regrouped = (): boolean => {
+    if (countNow() !== builtOf) {
+      return false;
+    }
+    const [first, last] = rowsInView.value;
+    for (let position = first; position <= last; position++) {
+      const was = built.get(position);
+      if (was !== undefined && was !== (source!.groupAt(position) !== null)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   if (source !== undefined) {
-    const onReplaced = (what: RowsReplaced): void => {
+    const onReplaced = (what: RowsReplaced, moved: (index: number) => number): void => {
       if (what === 'order') {
         orders.next(orders.value + 1);
         list.toTop();
+      } else if (regrouped()) {
+        orders.next(orders.value + 1);
       }
       const row = selected.current();
       if (row >= 0) {
-        const now = chosenKey === null ? -1 : source.indexOf(chosenKey);
+        // A row by its key, which it is known by even once it has been
+        // let go; a heading, and a row whose group has closed over it, by
+        // where the source says it went.
+        const now = what === 'groups' || chosenKey === null ? moved(row) : source.indexOf(chosenKey);
         if (now !== row) {
           selected.change(now);
         }
@@ -298,6 +338,11 @@ export function DataTable<T>(inputs: Inputs<DataTableProps<T>>, ctx: ComponentCo
     ctx.onUnmount(() => inView.close());
   }
   ctx.effect(rowsInView, ([first, last]) => {
+    for (const position of built.keys()) {
+      if (position < first || position > last) {
+        built.delete(position);
+      }
+    }
     if (last >= first) {
       inputs.onRowsInView.value?.(first, last);
     }
@@ -332,9 +377,18 @@ export function DataTable<T>(inputs: Inputs<DataTableProps<T>>, ctx: ComponentCo
     });
     ctx.effect(combineLatest([revision, list.size, headerBox]), revealPending);
   }
+  /** Opens or closes the group whose heading is chosen; the other way from how it is, when not told. */
+  const fold = (open?: boolean): boolean => {
+    const heading = source?.groupAt(selected.current()) ?? null;
+    if (heading === null) {
+      return false;
+    }
+    source!.setOpen(heading.value, open ?? !heading.open);
+    return true;
+  };
   const activate = (): void => {
     const row = selected.current();
-    if (row >= 0) {
+    if (row >= 0 && !fold()) {
       inputs.onActivate.value?.(row);
     }
   };
@@ -379,7 +433,71 @@ export function DataTable<T>(inputs: Inputs<DataTableProps<T>>, ctx: ComponentCo
     label: 'DataTable.selected'
   });
 
+  const words = headingWords(ctx);
+  /**
+   * The heading of a group: a row of the table with one cell across all
+   * of its columns.
+   *
+   * What it says is laid over that cell rather than in it, because the
+   * columns are sized by what is in their cells: a long name would make
+   * them wider for as long as its heading was in view.
+   */
+  const heading = (position: number): UiElement => {
+    const chosen = isSelected(position);
+    const text = source!.revision.pipe(
+      map(() => source!.groupAt(position)),
+      // While the row of a group that has gone is on its way out.
+      filter(group => group !== null),
+      map(group => {
+        const label = inputs.groupLabel.value?.(group) ?? (group.value === null ? '' : String(group.value));
+        return words(label, group);
+      }),
+      distinctUntilChanged((a, b) => a.name === b.name && a.open === b.open)
+    );
+    const color = chosen.pipe(map((on): UiColorValue => (on ? 'selectionForeground' : 'controlForeground')));
+    const muted = chosen.pipe(map((on): UiColorValue => (on ? 'selectionForeground' : 'textMuted')));
+    return Grid(
+      {
+        subgrid: 'columns',
+        modifiers: [choosableInteraction(chosen, 'selectionBackground')],
+        cursor: 'pointer',
+        role: 'row',
+        posInSet: position + 1,
+        setSize: count,
+        states: chosen.pipe(map(on => (on ? SELECTED_STATES : NO_STATES))),
+        backgroundColor: chosen.pipe(map(on => (on ? 'selectionBackground' : 'surface'))),
+        onClick: () => {
+          choose(position);
+          fold();
+        }
+      },
+      Box(
+        {
+          key: 'heading',
+          role: 'gridcell',
+          label: text.pipe(map(({ name }) => name)),
+          states: text.pipe(map(({ open }): UiSemanticState[] => [open ? 'expanded' : 'collapsed'])),
+          columnSpan: columns.length,
+          height: rowHeight.value,
+          position: 'relative'
+        },
+        Row(
+          { position: 'absolute', top: 0, bottom: 0, left: 8, right: 8, y: 'center' },
+          groupHeading(text, color, muted)
+        )
+      )
+    );
+  };
+
   const row = (position: number): UiElement => {
+    if (source !== undefined) {
+      const isHeading = source.groupAt(position) !== null;
+      built.set(position, isHeading);
+      builtOf = countNow();
+      if (isHeading) {
+        return heading(position);
+      }
+    }
     const rowIndex = source === undefined ? view().order[position] : position;
     const data = source === undefined ? inMemory.value[rowIndex] : undefined;
     /** What a source has for the row now, for the cells to follow. */
@@ -434,12 +552,42 @@ export function DataTable<T>(inputs: Inputs<DataTableProps<T>>, ctx: ComponentCo
     );
   };
 
+  const onKeyDown = keymap({
+    ArrowDown: () => step(1),
+    ArrowUp: () => step(-1),
+    PageDown: () => step(PAGE),
+    PageUp: () => step(-PAGE),
+    Home: () => choose(0),
+    End: () => choose(countNow() - 1),
+    Enter: activate,
+    ' ': activate
+  });
+  let node: UiNode | null = null;
+  /**
+   * Left and Right close and open the group whose heading is chosen, as
+   * they do a tree's branch, and are left for the application on a row,
+   * which has nothing for them to do.
+   */
+  const onTableKey = (event: UiKeyboardEvent): void => {
+    const { ctrl, meta, alt, shift } = event.modifiers;
+    if ((event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') || ctrl || meta || alt || shift) {
+      onKeyDown(event);
+      return;
+    }
+    const rtl = node !== null && resolveString(node, 'textDirection') === 'rtl';
+    if (fold((event.key === 'ArrowRight') !== rtl)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
   return LazyGrid(
     {
       ...layoutOf(inputs),
-      ref: node => {
-        list.ref(node);
-        focus.ref(node);
+      ref: value => {
+        node = value;
+        list.ref(value);
+        focus.ref(value);
       },
       windowRef: value => {
         list.windowRef(value);
@@ -467,16 +615,7 @@ export function DataTable<T>(inputs: Inputs<DataTableProps<T>>, ctx: ComponentCo
       // The border is `CONTROL_EDGE` rather than a `borderWidth`: the
       // sticky header's own background would be painted over it.
       borderRadius: tokens.select(t => t.radius.scroller),
-      onKeyDown: keymap({
-        ArrowDown: () => step(1),
-        ArrowUp: () => step(-1),
-        PageDown: () => step(PAGE),
-        PageUp: () => step(-PAGE),
-        Home: () => choose(0),
-        End: () => choose(countNow() - 1),
-        Enter: activate,
-        ' ': activate
-      })
+      onKeyDown: onTableKey
     },
     row
   );
