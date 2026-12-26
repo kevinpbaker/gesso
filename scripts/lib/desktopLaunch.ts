@@ -215,6 +215,9 @@ console.error = (...args) => {
 addEventListener('error', event => errors.push('error: ' + event.message));
 addEventListener('unhandledrejection', event => errors.push('unhandled: ' + String(event.reason)));
 
+const heardOf = [];
+for (const type of ['pointerdown', 'pointerup', 'pointermove', 'pointercancel', 'mousedown', 'mouseup', 'mousemove', 'dragstart', 'dragend'])
+  addEventListener(type, e => { heardOf.push(type + ' b' + e.buttons + ' ' + e.target?.tagName + '.' + (e.target?.className ?? '').slice(0, 20) + ' ' + Math.round(e.clientX) + ',' + Math.round(e.clientY) + (e.isTrusted ? '' : ' MADE')); if (heardOf.length > 60) heardOf.shift(); }, true);
 const canvas = () => document.querySelector('#app canvas');
 
 function boxes() {
@@ -334,7 +337,8 @@ async function report() {
     rate,
     devtools: devtools(),
     tall: canvas()?.getBoundingClientRect().height ?? 0,
-    draggable: canvas()?.draggable === true
+    draggable: canvas()?.draggable === true,
+    heardOf
   };
   // Also to the console, which a development build prints from the main
   // process, so a page that cannot reach the check still says why.
@@ -984,7 +988,11 @@ async function checkDragOut(
   }
   // WebKit loses the press after a drag, and the page makes up for it.
   const had = Number((await callTool(agent, 'counter_view', {})).count);
-  await reach(had + 1, 'a button to be pressed after a drag', () => usePointer(inTitled(pages, n, 'Add one')));
+  await reach(had + 1, 'a button to be pressed after a drag', () => usePointer(inTitled(pages, n, 'Add one'))).catch(error => {
+    console.log('HEARD ' + JSON.stringify((page() as any).heardOf, null, 1));
+    throw error;
+  });
+  console.log('HEARD ok ' + JSON.stringify((page() as any).heardOf, null, 1));
 }
 
 /** Puts a count on the application's icon, and looks at the icon. */
