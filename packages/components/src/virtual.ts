@@ -42,6 +42,8 @@ export interface VirtualList {
    * it could not yet: the list is not mounted or has no height.
    */
   reveal(index: number): boolean;
+  /** Scrolls to the start, for when the rows are others and the offset means nothing. */
+  toTop(): void;
 }
 
 export function virtualList(): VirtualList {
@@ -62,6 +64,7 @@ export function virtualList(): VirtualList {
   };
 
   return {
+    toTop: () => scroll.next(0),
     windowRef: value => {
       window = value;
     },
