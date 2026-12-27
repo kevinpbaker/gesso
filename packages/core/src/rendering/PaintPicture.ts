@@ -946,15 +946,19 @@ function offscreenPaintCanvas(width: number, height: number): PaintCanvas | null
  * Physical pixels per logical pixel under a transform: the device scale
  * times any zoom or scale above the node. The device scale itself when
  * that is all there is, so a picture at 100% is made exactly as it
- * always was; otherwise to a 256th, so a zoom of 110% on a 2x display
- * is one scale and not a rounding error a frame.
+ * always was; otherwise to sixteen binary digits, so a zoom of 110% on
+ * a 2x display is one scale and not a rounding error a frame, and the
+ * widest picture (`MAX_PICTURE_SIDE`) is right to an eighth of a pixel
+ * at any zoom. To a 256th, a picture across a board at 3.2% was made
+ * 2.4% too small.
  */
 export function pictureScale(m: { a: number; b: number; c: number; d: number }, deviceScale: number): number {
   const scale = Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d));
   if (!(scale > 0) || !Number.isFinite(scale) || Math.abs(scale - deviceScale) < 1e-6) {
     return deviceScale;
   }
-  return Math.round(scale * 256) / 256;
+  const digits = 2 ** (15 - Math.floor(Math.log2(scale)));
+  return Math.round(scale * digits) / digits;
 }
 
 /**
@@ -962,7 +966,9 @@ export function pictureScale(m: { a: number; b: number; c: number; d: number }, 
  * at, under no rotation or skew, is copied one pixel to one onto whole
  * device pixels, so it is as sharp as it was drawn; the box's corner
  * moves by under half a device pixel. At the device scale, or
- * stretched, it is drawn into its box as it always was.
+ * stretched, it is drawn into its box as it always was, and so is one
+ * whose bitmap is not the box's size to the pixel: copied, everything
+ * in it but its corner would be out of place.
  */
 function place(
   ctx: PaintContext2D,
@@ -1003,8 +1009,8 @@ function place(
     ctx.setTransform === undefined ||
     m.b !== 0 ||
     m.c !== 0 ||
-    Math.abs(m.a - scale) > 1e-3 ||
-    Math.abs(m.d - scale) > 1e-3
+    Math.abs(picture.width - m.a * rec.width) > 1 ||
+    Math.abs(picture.height - m.d * rec.height) > 1
   ) {
     ctx.drawImage(picture, rec.x, rec.y, rec.width, rec.height);
     return;
