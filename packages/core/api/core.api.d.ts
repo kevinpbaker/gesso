@@ -4581,6 +4581,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly layersHeldInTiles;
   private readonly layersOnly;
   private fills;
+  private rings;
   private readonly layerMovesDue;
   private boundsWidth;
   private boundsHeight;
