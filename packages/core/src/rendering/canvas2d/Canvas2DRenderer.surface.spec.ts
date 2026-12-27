@@ -562,6 +562,38 @@ describe('surfaceLive', () => {
     expect(tiles.some(tile => filled(tile.calls, '#0f0'))).toBe(true);
   });
 
+  it('paints the whole of a box again as it lets go of its fill and keeps its border', () => {
+    // The tint of a status behind a section of a board: past the view on every side, so its edges are on no tile here.
+    const wash = box('wash', '#00ff00');
+    for (const [name, value] of Object.entries({ left: -100, top: -100, width: 600, height: 600, zIndex: -1 })) {
+      wash.setProperty(name, value);
+    }
+    wash.setProperty('borderWidth', 2);
+    wash.setProperty('borderColor', '#445566');
+    const content = graph.getNode('content')!;
+    graph.appendChild(content, wash);
+    graph.markDirty(content, DirtyFlags.Children);
+    frame();
+    expect(sent().some(tile => !tile.live && filled(tile.calls, '#0f0'))).toBe(true);
+    // The first layout after it is painted from nothing.
+    graph.updateProperty('wash', 'left', -99, DirtyFlags.Layout);
+    frame();
+    sent();
+    for (const id of ['once', 'twice']) {
+      graph.updateProperty('wash', 'backgroundColor', undefined, DirtyFlags.Paint);
+      graph.updateProperty('wash', 'left', id === 'once' ? -101 : -102, DirtyFlags.Layout);
+      frame();
+      expect(paintedAt(0, 0), id).toBe(true);
+      // A border alone from here: moved, only its edges are painted again.
+      graph.updateProperty('wash', 'left', -103, DirtyFlags.Layout);
+      frame();
+      expect(paintedAt(0, 0), id).toBe(false);
+      graph.updateProperty('wash', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+      frame();
+      expect(sent().some(tile => !tile.live && filled(tile.calls, '#0f0'))).toBe(true);
+    }
+  });
+
   it('makes no live tiles where the live subtrees paint nothing, and lets them go once they stop', () => {
     graph.updateProperty('outline', 'backgroundColor', undefined, DirtyFlags.Paint);
     frame();
