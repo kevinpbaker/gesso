@@ -28,6 +28,17 @@ describe('toggling a mark', () => {
     expect(toggleMark(once.text, once.start, once.end, 'italic').text).toBe('_    _');
   });
 
+  it('marks code with the spaces at its edges, as it was before it was unmarked', () => {
+    // Found by the property below: code is the one mark that reads with a space at its edge.
+    for (const text of [' `  `   ', '` a`', '`a `']) {
+      const start = text.indexOf('`');
+      const end = text.lastIndexOf('`') + 1;
+      const once = toggleMark(text, start, end, 'code');
+      expect(once.text).toBe(text.replaceAll('`', ''));
+      expect(toggleMark(once.text, once.start, once.end, 'code').text).toBe(text);
+    }
+  });
+
   it('comes back to where it started when toggled twice', () => {
     const marks: Mark[] = ['bold', 'italic', 'code', 'strike'];
     fc.assert(
