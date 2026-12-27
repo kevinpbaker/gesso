@@ -82,6 +82,7 @@ const app = createDesktopApp({
       send: frame => window.webview.rpc?.send.gessoFrame(frame),
       close: () => window.close(),
       onClosed: closed => window.on('close', closed),
+      onClosing: closing => window.on('will-close', closing),
       onFocused: focused => window.on('focus', focused)
     };
   },
@@ -105,7 +106,7 @@ app.openWindow();
 | `setBadge(count)`      | Puts a count on the application's icon; null or 0 takes it off            |
 | `dispose()`            | Closes every window and stops serving                                     |
 
-A `DesktopWindowHandle` has an `id` that is never reused, the `route` it was opened at (or null), the `location` it is at now, and `close()`. When `open` returns Electrobun's window as `window`, it also has `state` (whether the window is maximized, full screen or in use), `minimize()` and `toggleMaximize()`, which a [title bar of your own](/structure/desktop-platform#a-title-bar-of-your-own) uses.
+A `DesktopWindowHandle` has an `id` that is never reused, the `route` it was opened at (or null), the `location` it is at now, `close()`, and `requestClose()`, which asks `beforeClose` first. When `open` returns Electrobun's window as `window`, it also has `state` (whether the window is maximized, full screen or in use), `minimize()` and `toggleMaximize()`, which a [title bar of your own](/structure/desktop-platform#a-title-bar-of-your-own) uses.
 
 **The window's main thread** builds the bridge and hands its `endpoint` to `createApp` where a second worker goes on the web:
 
@@ -195,6 +196,40 @@ The name is a kind of window, `'main'` or `'preferences'`. Several open at once 
 **Keep the `follow` line even if you only want the frame.** A Mac measures a new window's `frame` without its title bar and reports it with one, so a window made from its last frame alone grows a little on every launch. `follow` puts it back exactly.
 
 A window left in full screen opens at the size it had before. How many windows were open, and at which routes, is kept for a run after a crash (below) and not after an ordinary quit: open those yourself.
+
+## Keeping a window with unsaved work open
+
+`beforeClose` is asked before a window closes. Return true to let it, false to keep it open, or a promise while you ask the person:
+
+```ts
+import Electrobun, { Utils } from 'electrobun/main';
+
+async function askToSave(): Promise<boolean> {
+  const { response } = await Utils.showMessageBox({
+    type: 'warning',
+    message: 'Save your changes before closing?',
+    buttons: ['Save', 'Cancel', 'Close without saving'],
+    defaultId: 0,
+    cancelId: 1
+  });
+  if (response === 0) await save();
+  return response !== 1;
+}
+
+const app = createDesktopApp({
+  // …channels and open, as above
+  events: Electrobun.events,
+  beforeClose: () => (unsaved.value ? askToSave() : true)
+});
+```
+
+It is handed the window, and `'close'` or `'quit'` for what is happening. It needs two things: `onClosing` from `open`, for the title bar's button, and `events`, for a quit from the menu, the Dock or `process.exit`. The window waits for the promise, and closing it again meanwhile asks nothing more. A quit asks each window in turn, and closes none unless all of them agree. If `save` fails, let it throw: the window stays open, and the error goes to the console.
+
+`unsaved` has to be something the main process can see, so a page that holds edits of its own sends that through a channel. `ShellService.warnOnLeave` is the browser's own warning, and does not stop a desktop window.
+
+Return a plain `true` when nothing is unsaved, not a promise of one. Electrobun wants its answer at once, so a promise has the quit refused and then asked for again, and a restart into an update becomes an ordinary quit, with the update offered at the next launch.
+
+`window.close()`, `app.dispose()` and a system that ends the application itself do not ask. [`rememberSession`](#coming-back-from-a-crash) keeps a draft through the last of those.
 
 ## Coming back from a crash
 

@@ -27,6 +27,7 @@
  *       return {
  *         send: frame => window.webview.rpc.send.gessoFrame(frame),
  *         close: () => window.close(),
+ *         onClosing: closing => window.on('will-close', closing),
  *         onClosed: closed => window.on('close', closed),
  *         onFocused: focused => window.on('focus', focused)
  *       };
@@ -49,7 +50,7 @@ import type { DesktopNative } from './native';
 import type { NativeRequest } from 'gesso-framework';
 import { serveChannelsToWindow, type ChannelHost } from './main';
 import { watchPage, type PageWatch } from './pageWatch';
-import type { DesktopSession } from './session';
+import type { DesktopSession, RememberSessionOptions } from './session';
 import { windowState, type DesktopWindowState, type FramedWindow } from './windowState';
 
 export { withWindowRoute } from './route';
@@ -115,6 +116,16 @@ export interface DesktopWindowTransport {
    * `onLastWindowClosed` never fires.
    */
   onClosed?: (closed: () => void) => void;
+  /**
+   * Calls `closing` when the person asks for the native window to close,
+   * and before it does: `closing => window.on('will-close', closing)`.
+   *
+   * It is how `DesktopAppOptions.beforeClose` keeps a window open that is
+   * closed from its title bar, the taskbar or with the system's own key,
+   * by answering on the event Electrobun hands it. `close` above does not
+   * come here.
+   */
+  onClosing?: (closing: (event: unknown) => void) => void;
   /**
    * Calls `focused` whenever the window comes to the front:
    * `focused => window.on('focus', focused)`. It is what sends menu
@@ -187,8 +198,13 @@ export interface DesktopWindowHandle {
   minimize(): void;
   /** Maximizes the window, or puts it back as it was. Nothing without the transport's `window`. */
   toggleMaximize(): void;
-  /** Closes the window and disposes the channels it was served. */
+  /**
+   * Closes the window and disposes the channels it was served, whatever
+   * it holds: `beforeClose` is not asked. `requestClose` asks.
+   */
   close(): void;
+  /** Closes the window if `DesktopAppOptions.beforeClose` lets it, as the person's own close does. */
+  requestClose(): void;
 }
 
 /** A window whose page stopped running, and what is being done about it. */
@@ -302,6 +318,42 @@ export interface DesktopAppOptions {
    */
   onLastWindowClosed?: () => void;
   /**
+   * Whether a window may close, asked before it does, so that one with
+   * unsaved work can stay. True lets it, false keeps it open, and with a
+   * promise it stays open until there is an answer:
+   *
+   *   beforeClose: () => (unsaved.value ? askToSave() : true)
+   *
+   * It is asked when the person closes the window from its title bar
+   * (which takes the transport's `onClosing`), when its page asks for the
+   * same (`closeThis`, `requestClose`), and, for each window in turn, when
+   * the application quits (which takes `events`). `reason` says which. A
+   * window is asked once at a time: closing it again while there is a
+   * question open asks nothing. A quit closes no window until every one
+   * has agreed.
+   *
+   * `DesktopWindowHandle.close` and `dispose` do not ask. Nor does a
+   * system that ends the application itself, as one shutting down may; keep a
+   * draft with `rememberSession` for that. One that throws, or whose
+   * promise rejects, keeps the window open and is reported on the console.
+   *
+   * Return a plain `true` when there is nothing to ask. A promise has the
+   * quit refused and asked for again once it is answered, and a restart
+   * into an update (`keepUpToDate`) that was refused comes back as a quit:
+   * the update is offered again at the next launch.
+   */
+  beforeClose?: (window: DesktopWindowHandle, reason: 'close' | 'quit') => boolean | Promise<boolean>;
+  /**
+   * `Electrobun.events`, whose `before-quit` is how `beforeClose` hears of
+   * a quit: from the menu, the Dock, `Utils.quit` or `process.exit`.
+   */
+  events?: RememberSessionOptions['events'];
+  /**
+   * Quits the application, once the windows a quit had to wait for have
+   * agreed. Default `process.exit(0)`, which Electrobun makes its own quit.
+   */
+  quit?: () => void;
+  /**
    * Answers each window's `NativeService` with the operating system's
    * own: `electrobunNative({ Utils, ApplicationMenu, ContextMenu, events:
    * Electrobun.events, readFile, writeFile, ffi })`. Without it every window's native
@@ -403,6 +455,15 @@ const RELOAD_MS = 30_000;
 /** Losses further apart than this are each the first. */
 const LOSSES_MS = 60_000;
 
+/** Refuses what an Electrobun event is about to do. It has to be before the handler returns. */
+function refuse(event: unknown): void {
+  (event as { response?: { allow: boolean } }).response = { allow: false };
+}
+
+function exit(): void {
+  (globalThis as { process?: { exit(code: number): void } }).process?.exit(0);
+}
+
 export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
   interface Entry {
     handle: DesktopWindowHandle;
@@ -486,6 +547,99 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
     }
   };
 
+  /** The question each window has open, which whatever else would close it waits for too. */
+  const asking = new Map<number, Promise<boolean>>();
+  const mayClose = (window: DesktopWindowHandle, reason: 'close' | 'quit'): boolean | Promise<boolean> => {
+    const open = asking.get(window.id);
+    if (open !== undefined) {
+      return open;
+    }
+    const failed = (error: unknown): false => {
+      console.error(`Window ${window.id} stays open, because asking whether it may close failed:`, error);
+      return false;
+    };
+    try {
+      const answer = options.beforeClose?.(window, reason) ?? true;
+      if (typeof answer === 'boolean') {
+        return answer;
+      }
+      const asked = answer.catch(failed).finally(() => asking.delete(window.id));
+      asking.set(window.id, asked);
+      return asked;
+    } catch (error) {
+      return failed(error);
+    }
+  };
+  /** Whether the window may close now. One that has to be asked first closes by itself once it agrees. */
+  const closesNow = (window: DesktopWindowHandle): boolean => {
+    const answer = mayClose(window, 'close');
+    if (typeof answer !== 'boolean') {
+      void answer.then(yes => {
+        if (yes) forget(window.id, true);
+      });
+      return false;
+    }
+    return answer;
+  };
+
+  /** A quit is waiting for its windows, or has their word. */
+  let quitting: 'asking' | 'agreed' | null = null;
+  /** Whether the application may quit now. One that has to ask first quits by itself once they all agree. */
+  const quitsNow = (): boolean => {
+    if (quitting !== null) {
+      return quitting === 'agreed';
+    }
+    const agreed = new Set<number>();
+    const next = (): DesktopWindowHandle | undefined => order.find(window => !agreed.has(window.id));
+    for (let window = next(); window !== undefined; window = next()) {
+      const answer = mayClose(window, 'quit');
+      if (typeof answer !== 'boolean') {
+        quitting = 'asking';
+        void quitAfter(window, answer, agreed, next);
+        return false;
+      }
+      if (!answer) {
+        return false;
+      }
+      agreed.add(window.id);
+    }
+    return true;
+  };
+  const quitAfter = async (
+    asked: DesktopWindowHandle,
+    answer: Promise<boolean>,
+    agreed: Set<number>,
+    next: () => DesktopWindowHandle | undefined
+  ): Promise<void> => {
+    let yes = await answer;
+    agreed.add(asked.id);
+    for (let window = next(); yes && window !== undefined; window = next()) {
+      yes = await mayClose(window, 'quit');
+      agreed.add(window.id);
+    }
+    quitting = null;
+    if (!yes || disposed) {
+      return;
+    }
+    // Asked for again rather than let through: the first was refused, which is all it could be told in time.
+    quitting = 'agreed';
+    try {
+      (options.quit ?? exit)();
+    } finally {
+      quitting = null;
+    }
+  };
+  if (options.beforeClose !== undefined) {
+    if (options.events === undefined) {
+      console.warn('Quitting closes windows without asking `beforeClose`: give createDesktopApp `events` too.');
+    }
+    options.events?.on('before-quit', event => {
+      if (!disposed && !quitsNow()) refuse(event);
+    });
+  }
+  /** Whether it has been said that a window closes from its title bar unasked. */
+  let unaskedWarned = false;
+
   const forget = (id: number, closeNative: boolean): void => {
     const entry = entries.get(id);
     if (entry === undefined) {
@@ -537,7 +691,10 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
           if (window?.isMaximized()) window.unmaximize();
           else window?.maximize();
         },
-        close: () => forget(id, true)
+        close: () => forget(id, true),
+        requestClose: () => {
+          if (entries.has(id) && closesNow(handle)) forget(id, true);
+        }
       };
 
       // The host exists before the window does, because `open` may
@@ -681,6 +838,13 @@ export function createDesktopApp(options: DesktopAppOptions): DesktopApp {
       // Closing it from here ends at the same event, by when it is
       // already forgotten.
       transport.onClosed?.(() => forget(id, false));
+      if (options.beforeClose !== undefined && transport.onClosing === undefined && !unaskedWarned) {
+        unaskedWarned = true;
+        console.warn('A title bar closes its window without asking `beforeClose`: return `onClosing` from `open` too.');
+      }
+      transport.onClosing?.(event => {
+        if (entries.has(id) && !closesNow(handle)) refuse(event);
+      });
       transport.onFocused?.(() => {
         if (entries.has(id)) {
           front = id;
@@ -758,6 +922,7 @@ export interface DesktopWindowsView {
 
 export interface DesktopWindowsCommands {
   open: () => void;
+  /** Closes this window, if `DesktopAppOptions.beforeClose` lets it. */
   closeThis: () => void;
   minimizeThis: () => void;
   /** Maximizes this window, or puts it back as it was. */
@@ -790,7 +955,7 @@ export function windowsChannel(app: DesktopApp, window: DesktopWindowHandle): Se
           app.openWindow();
         },
         closeThis: () => {
-          window.close();
+          window.requestClose();
         },
         minimizeThis: () => {
           window.minimize();

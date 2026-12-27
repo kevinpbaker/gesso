@@ -42,8 +42,9 @@
  *     holds, over MCP changes both pictures (the
  *     appearance is pushed to every window).
  *   - Window 2, closed natively rather than through its handle, as a
- *     person's click on its title bar closes it, leaves window 1 saying
- *     it is the only one.
+ *     person's click on its title bar closes it, stays open while the
+ *     application's `beforeClose` refuses, and once it agrees leaves
+ *     window 1 saying it is the only one.
  *
  *   - `NativeService`'s save request, sent from the page over the bridge
  *     as a screen's `saveFile` is, shows the system's own save dialog;
@@ -376,9 +377,9 @@ setTimeout(report, 0);
 
 /**
  * What is added to the main process once it has a window. Each window
- * asks the check whether to close, and closes itself when told to, past
- * the adapter. `requestClose` is what a title bar's button does; `close`
- * stands in where the SDK has none. Window 1 says where it is, and goes
+ * asks the check whether to close, and asks to close itself for as long as
+ * it is told to, past the adapter. `requestClose` is what a title bar's
+ * button does; `close` stands in where the SDK has none. Window 1 says where it is, and goes
  * where it is told. It also says how many web views follow their
  * display, asking on every tick, so a mistake in reaching them has every
  * chance to show.
@@ -419,10 +420,10 @@ function windowProbeSource(port: number): string {
     const asking = setInterval(async () => {
       const answer = await fetch('http://127.0.0.1:${port}/close').then(reply => reply.json(), () => null);
       if (answer !== handle.id) return;
-      clearInterval(asking);
       if (native.requestClose) native.requestClose();
       else native.close();
     }, 250);
+    window.on('close', () => clearInterval(asking));
 `;
 }
 
@@ -509,6 +510,9 @@ class Pages {
   readonly shots: { id: string; name: string; png: Buffer }[] = [];
   /** The window that is to close itself; see `windowProbeSource`. */
   closing: number | null = null;
+  /** What the application's `beforeClose` is told of that window, and how often it has asked. */
+  mayClose = false;
+  asked = 0;
   /** Where window 1 last said it is, and where it is to go. */
   frame: Said | undefined;
   /** The launch that has been stopped, whose window may still have something to say. */
@@ -572,6 +576,9 @@ function startServer(pages: Pages): Promise<Server> {
           response.end(JSON.stringify({ badge: pages.badge }));
         } else if (request.url === '/close') {
           response.end(JSON.stringify(pages.closing));
+        } else if (request.url === '/may-close') {
+          pages.asked++;
+          response.end(JSON.stringify(pages.mayClose));
         } else {
           response.statusCode = 404;
           response.end('[]');
@@ -1104,9 +1111,13 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
       processPath,
       "import { drawnTitleBar, followDisplayRate } from 'gesso-electrobun/desktop';\n" +
         insert(
-          processSource.slice(0, after),
-          'new BrowserWindow({',
-          ` ...(handle.id === ${TITLED} ? drawnTitleBar() : {}),`
+          insert(
+            processSource.slice(0, after),
+            'new BrowserWindow({',
+            ` ...(handle.id === ${TITLED} ? drawnTitleBar() : {}),`
+          ),
+          'createDesktopApp({',
+          ` beforeClose: window => window.id !== 2 || fetch('http://127.0.0.1:${port}/may-close').then(reply => reply.json(), () => true),`
         ) +
         windowProbeSource(port) +
         // With a tray to come back from, it stays.
@@ -1384,6 +1395,17 @@ export async function checkDesktopLaunch(app: string, hutch: string, options: La
       throw new Error(`Window 1 does not say there are two windows: ${pages.window(1)!.mirror?.text}`);
     }
     pages.closing = 2;
+    // Asked a second time, it has outlived the first.
+    await race(
+      waitFor('window 2 to ask twice whether it may close', async () => (pages.asked > 1 ? true : undefined), 15_000)
+    );
+    await new Promise(resolve => setTimeout(resolve, 1_000));
+    if (pages.window(1)!.mirror?.text.includes('2 windows') !== true) {
+      throw new Error(`Window 2 closed though \`beforeClose\` refused: ${pages.window(1)!.mirror?.text}`);
+    }
+    findings.push('a window whose `beforeClose` refuses stays open');
+    console.log(`  window 2 was refused ${pages.asked} times, and stayed open`);
+    pages.mayClose = true;
     await race(
       waitFor(
         'window 1 to say it is the only one, after window 2 was closed natively',
