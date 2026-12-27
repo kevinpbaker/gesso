@@ -68,6 +68,7 @@ export {
   type ElectrobunNativeOptions,
   type ElectrobunUtils
 } from './native';
+export { replaceFile } from './replaceFile';
 export { showSaveDialog, type RunDialog, type SaveDialogOptions } from './saveDialog';
 export { showInFolder, type ShowInFolderOptions } from './showInFolder';
 export { showBadge, type BadgeOptions } from './badge';

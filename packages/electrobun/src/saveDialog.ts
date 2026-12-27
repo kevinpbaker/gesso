@@ -21,7 +21,7 @@
  *
  *   import * as ffi from 'bun:ffi';
  *   const path = await showSaveDialog({ name: 'orders.csv', accept: [{ extensions: ['.csv'] }] }, ffi);
- *   if (path !== null) await Bun.write(path, csv);
+ *   if (path !== null) await replaceFile(path, csv);
  */
 import type { NativeFileFilter } from 'gesso-framework';
 

@@ -32,6 +32,7 @@ import {
   electrobunNative,
   rememberSession,
   rememberWindows,
+  replaceFile,
   standardMenu,
   systemColorScheme,
   windowsChannel,
@@ -159,7 +160,8 @@ const app = createDesktopApp({
     ContextMenu,
     events: Electrobun.events,
     readFile: path => Bun.file(path).bytes(),
-    writeFile: (path, bytes) => Bun.write(path, bytes),
+    // A save that fails leaves the old file as it was; use it for the files you save here, too.
+    writeFile: replaceFile,
     Dock,
     ffi
   }),
