@@ -98,6 +98,10 @@ const page = (route: string | null) => withWindowRoute('views://mainview/index.h
 
 const app = createDesktopApp({
   session,
+  // With these and `onClosing` below, a `beforeClose` here is asked before
+  // a window closes or the application quits, and can keep it open while
+  // there is unsaved work. Nothing here has any.
+  events: Electrobun.events,
   channels: window => [
     counter,
     // What a window opens another window through. Without it a screen
@@ -139,6 +143,8 @@ const app = createDesktopApp({
       // heard of only here: it is what keeps the window count true and
       // sends a menu click to the window in use.
       onClosed: closed => window.on('close', closed),
+      // Its close button asks `beforeClose` first.
+      onClosing: closing => window.on('will-close', closing),
       onFocused: focused => window.on('focus', focused),
       // A save dialog stays in front of the window that asked for it, and
       // with `ffi` below the title bar is drawn in the page's appearance.

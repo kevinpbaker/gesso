@@ -441,6 +441,7 @@ interface DesktopWindowTransport {
   send: (frame: GessoFrame) => void;
   close: () => void;
   onClosed?: (closed: () => void) => void;
+  onClosing?: (closing: (event: unknown) => void) => void;
   onFocused?: (focused: () => void) => void;
   show?: () => void;
   nativeWindow?: number | bigint | null;
@@ -455,6 +456,7 @@ interface DesktopWindowHandle {
   minimize(): void;
   toggleMaximize(): void;
   close(): void;
+  requestClose(): void;
 }
 interface LostPage {
   readonly recovery: 'reload' | 'replace' | 'none';
@@ -470,6 +472,9 @@ interface DesktopAppOptions {
   colorScheme?: Observable<'light' | 'dark'>;
   ffi?: BunFfi;
   onLastWindowClosed?: () => void;
+  beforeClose?: (window: DesktopWindowHandle, reason: 'close' | 'quit') => boolean | Promise<boolean>;
+  events?: RememberSessionOptions['events'];
+  quit?: () => void;
   native?: DesktopNative;
   onDeepLink?: (url: string) => boolean;
   pageTimeoutMs?: number;
