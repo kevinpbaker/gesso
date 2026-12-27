@@ -821,6 +821,12 @@ export class Canvas2DRenderer implements UiRenderer {
    */
   private fills = new WeakMap<UiNode, PlainFill>();
   /**
+   * The boxes that painted only their border when they last changed: a
+   * change to one paints the strips along its edges. A box that has only
+   * now let go of its fill has it on the tiles still, inside the strips.
+   */
+  private rings = new WeakSet<UiNode>();
+  /**
    * Such nodes moving, by where they were before they began, in content
    * units: their tiles are painted again, once, on the first frame they
    * hold still (see \`contentChanges\`).
@@ -3094,6 +3100,7 @@ export class Canvas2DRenderer implements UiRenderer {
       if (changed === 'all') {
         // Painted whole from what they are now, whatever was seen of them before.
         this.fills = new WeakMap();
+        this.rings = new WeakSet();
       }
       this.releaseTileHolds(id);
       const cuts = this.cutsDue.get(id);
@@ -3283,6 +3290,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, true);
     if (changed === 'all') {
       this.fills = new WeakMap();
+      this.rings = new WeakSet();
       this.dropTiles(set);
     }
     this.relevel(id, set, camera);
@@ -4374,7 +4382,7 @@ export class Canvas2DRenderer implements UiRenderer {
           this.pushChange(rects, node, was, from);
         }
         if (is !== undefined) {
-          this.pushChange(rects, node, is, layout.recordFor(node));
+          this.pushChange(rects, node, is, layout.recordFor(node), from.added === true);
         }
       }
     }
@@ -4565,15 +4573,25 @@ export class Canvas2DRenderer implements UiRenderer {
    * A changed node's rect in content units, as the tiles take it: a box
    * that paints only its border (a hover outline) as the strips along its
    * edges, since inside them it paints nothing, there or where it was.
+   * Whole the first time it is seen to paint no more than that, for what
+   * it painted inside before, unless it was `added` this frame.
    */
   private pushChange(
     rects: ContentRect[],
     node: UiNode,
     rect: ContentRect,
-    own: { extentMinX: number; extentMaxX: number } | undefined
+    own: { extentMinX: number; extentMaxX: number } | undefined,
+    added = false
   ): void {
     const border = own === undefined ? null : borderOnly(node);
     if (border === null) {
+      this.rings.delete(node);
+      rects.push(rect);
+      return;
+    }
+    const was = added || this.rings.has(node);
+    this.rings.add(node);
+    if (!was) {
       rects.push(rect);
       return;
     }
