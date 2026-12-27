@@ -134,6 +134,26 @@ describe('UiShortcutRegistry', () => {
     expect(fit).toHaveBeenCalledTimes(2);
   });
 
+  it('does not match a digit written with Shift on a press without it', () => {
+    // A design tool has both: 2 sets the opacity, Shift+2 zooms to the selection.
+    const registry = new UiShortcutRegistry();
+    const zoom = vi.fn();
+    const opacity = vi.fn();
+    registry.register({ keys: 'Shift+2', label: 'Zoom to selection', run: zoom });
+    expect(registry.handleKey('2', mods(), null, 'Digit2')).toBe(false);
+    registry.register({ keys: 'Mod+Shift+2', label: 'Zoom to all', run: zoom });
+    expect(registry.handleKey('2', mods({ meta: true }), null, 'Digit2')).toBe(false);
+
+    // Of a lower priority, so that Shift+2 zooms where a keyboard types the digit with Shift.
+    registry.register({ keys: '2', label: 'Opacity 20%', priority: -1, run: opacity });
+    expect(registry.handleKey('2', mods(), null, 'Digit2')).toBe(true);
+    expect([opacity.mock.calls.length, zoom.mock.calls.length]).toEqual([1, 0]);
+
+    expect(registry.handleKey('@', mods({ shift: true }), null, 'Digit2')).toBe(true);
+    expect(registry.handleKey('2', mods({ shift: true }), null, 'Digit2')).toBe(true);
+    expect([opacity.mock.calls.length, zoom.mock.calls.length]).toEqual([1, 2]);
+  });
+
   describe('a symbol written with Shift', () => {
     /** Bring forward and bring to front, as a design tool binds them, in either order. */
     const layerOrder = (front: 'first' | 'last' = 'last') => {
