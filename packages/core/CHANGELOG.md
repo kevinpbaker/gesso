@@ -13,6 +13,10 @@
   - A page with nothing on it is left out.
   - A document taller than the 1,000,000 pixels that are laid out is still cut off there, and `errors` now says so.
 
+- d52a793: A scroll container whose `transform` was taken away kept being hit tested where the transform had drawn it. A press where it stood again passed through it and everything in it, until something laid it out again. Its subtree bounds are now filled in again, as those of any other node are.
+- 3f884f1: A scroll view that the page scrolls, inside one that the render worker scrolls, turned into a hole a moment after it opened. The outer view's scroll layer was prepared between frames, and its walk sent the page the inner view's place in the layer as its place on the screen. A scroll view that holds such a view now gets no scroll layer, and a view met in a layer's walk is drawn there and opened by the next frame.
+- bd865c8: A border that reached only the last four pixels of a surface's tile was not drawn there. A tile is drawn four pixels in from its canvas's edge, and whether anything paints on it was measured from the canvas's edge, so the tile was let go as blank. An outline in an app that draws its marks over a page-panned board lost its top edge or part of its sides, by where the board stood.
+
 ## 0.14.0
 
 ### Minor Changes

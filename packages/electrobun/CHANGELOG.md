@@ -21,7 +21,10 @@
 - Updated dependencies [ab79459]
 - Updated dependencies [f47eeab]
 - Updated dependencies [3179efc]
+- Updated dependencies [d52a793]
 - Updated dependencies [3f3ed73]
+- Updated dependencies [3f884f1]
+- Updated dependencies [bd865c8]
   - gesso-framework@0.14.1
   - gesso-core@0.14.1
 
