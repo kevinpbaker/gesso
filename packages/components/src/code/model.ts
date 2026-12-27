@@ -331,10 +331,14 @@ export class CodeModel {
    * Makes changes as one step of undo, and puts the selections where
    * `place` says, or carries them through.
    */
-  edit(changes: readonly CodeChange[], kind: EditKind = 'other', place?: () => Ranges): boolean {
-    if (this.options.readOnly || changes.length === 0) {
+  edit(given: readonly CodeChange[], kind: EditKind = 'other', place?: () => Ranges): boolean {
+    if (this.options.readOnly || given.length === 0) {
       return false;
     }
+    // A break is one place in the document however a file writes it, and undo and the carets count by what was put in.
+    const changes = given.map(change =>
+      change.insert.includes('\r') ? { ...change, insert: asLines(change.insert) } : change
+    );
     this.finishComposition();
     const before = this.held;
     const inverse = applyChanges(this.document, changes);
@@ -354,17 +358,17 @@ export class CodeModel {
   }
 
   /** Puts text in place of each selection, a caret after it. `texts` has one for each. */
-  private put(texts: (index: number) => string, kind: EditKind): boolean {
+  private put(texts: readonly string[], kind: EditKind): boolean {
     const { all, main } = this.held;
     return this.edit(
-      all.map((range, i) => ({ from: startOf(range), to: endOf(range), insert: texts(i) })),
+      all.map((range, i) => ({ from: startOf(range), to: endOf(range), insert: texts[i] })),
       kind,
       () => {
         let shift = 0;
         return ranges(
           all.map((range, i) => {
-            const at = startOf(range) + shift + texts(i).length;
-            shift += texts(i).length - (endOf(range) - startOf(range));
+            const at = startOf(range) + shift + texts[i].length;
+            shift += texts[i].length - (endOf(range) - startOf(range));
             return { anchor: at, head: at };
           }),
           main
@@ -373,16 +377,24 @@ export class CodeModel {
     );
   }
 
+  /** Puts one text in place of every selection. */
+  private putAll(text: string, kind: EditKind): boolean {
+    return this.put(
+      this.held.all.map(() => text),
+      kind
+    );
+  }
+
   /** Text typed at every caret. */
   insert(text: string): boolean {
-    const plain = text.replace(/\r\n?/g, '\n');
+    const plain = asLines(text);
     if (plain.length === 0) {
       return false;
     }
     if (plain.length === 1 && CLOSERS.includes(plain) && this.closeBlock(plain)) {
       return true;
     }
-    return this.put(() => plain, plain.includes('\n') ? 'other' : 'typing');
+    return this.putAll(plain, plain.includes('\n') ? 'other' : 'typing');
   }
 
   /** A closing bracket typed on a blank line goes back to where the line with its opening one starts. */
@@ -412,7 +424,7 @@ export class CodeModel {
 
   /** Text from the clipboard: a line for each caret when there are as many of each. */
   paste(text: string): boolean {
-    const plain = text.replace(/\r\n?/g, '\n');
+    const plain = asLines(text);
     if (plain.length === 0) {
       return false;
     }
@@ -424,9 +436,9 @@ export class CodeModel {
     }
     const lines = plain.split('\n');
     if (all.length > 1 && lines.length === all.length) {
-      return this.put(i => lines[i], 'other');
+      return this.put(lines, 'other');
     }
-    return this.put(() => plain, 'other');
+    return this.putAll(plain, 'other');
   }
 
   /** What a copy takes: each selection, or with nothing selected the caret's whole line. */
@@ -458,7 +470,7 @@ export class CodeModel {
     this.noteCopy();
     const { all } = this.held;
     if (!all.every(isCaret)) {
-      return this.put(() => '', 'other');
+      return this.putAll('', 'other');
     }
     return this.deleteLines();
   }
@@ -481,7 +493,7 @@ export class CodeModel {
   delete(unit: 'character' | 'word' | 'line', direction: -1 | 1): boolean {
     const { all } = this.held;
     if (all.some(range => !isCaret(range))) {
-      return this.put(() => '', 'other');
+      return this.putAll('', 'other');
     }
     const spans = all.map(range => {
       const { line, column } = this.document.position(range.head);
@@ -590,14 +602,21 @@ export class CodeModel {
       range => this.document.position(startOf(range)).line !== this.document.position(endOf(range)).line
     );
     if (!across) {
-      return this.put(i => {
-        if (step === '\t') {
-          return step;
-        }
-        const { line, column } = this.document.position(startOf(this.held.all[i]));
-        const at = this.document.line(line).text.slice(0, column).length;
-        return ' '.repeat(step.length - (at % step.length));
-      }, 'other');
+      if (step === '\t') {
+        return this.putAll(step, 'other');
+      }
+      let last = -1;
+      /** How much further along its line a caret is for what goes in at the ones before it there. */
+      let shift = 0;
+      const texts = this.held.all.map(range => {
+        const { line, column } = this.document.position(startOf(range));
+        shift = line === last ? shift : 0;
+        last = line;
+        const text = ' '.repeat(step.length - ((column + shift) % step.length));
+        shift += text.length - (endOf(range) - startOf(range));
+        return text;
+      });
+      return this.put(texts, 'other');
     }
     const changes: CodeChange[] = [];
     this.eachBlockLine((text, offset) => {
@@ -918,7 +937,7 @@ export class CodeModel {
     );
     this.held = open.before;
     if (text.length > 0) {
-      this.put(() => text.replace(/[\r\n]+/g, ' '), 'other');
+      this.putAll(text.replace(/[\r\n]+/g, ' '), 'other');
     } else {
       this.changed({ text: true, composing: false, reveal: true });
     }
@@ -996,6 +1015,11 @@ export class CodeModel {
 
 /** How far a bracket's pair is looked for: every move of the caret looks. */
 const BRACKET_LINES = 500;
+
+/** Text with its lines broken as the document has them, by `\n` alone. */
+function asLines(text: string): string {
+  return text.replace(/\r\n?/g, '\n');
+}
 
 function indentOf(text: string): string {
   return text.slice(0, text.length - text.trimStart().length);

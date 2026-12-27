@@ -1,8 +1,9 @@
 import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
-import { Box, Column, Text, type CanvasHost } from 'gesso-core';
+import { Box, Button, Column, Text, type CanvasHost } from 'gesso-core';
 import { createComponent } from '../../createComponent';
+import { describeChannel } from '../../channel/ChannelSchema';
 import { defineChannel } from '../../channel/ChannelToken';
 import { serveChannels, serve } from '../../channel/serveChannels';
 import { resultText } from '../../agent/AgentSurface';
@@ -40,6 +41,10 @@ function fakeGlobal() {
 
 const Counter = defineChannel('counter', { view: { count: 0 }, commands: {} as { add(by: number): void } });
 const Clock = defineChannel('clock', { view: { now: 0 }, commands: {} });
+describeChannel(Counter, {
+  view: { type: 'object', properties: { count: { type: 'number' } } },
+  commands: { add: { parameters: ['by'], input: { type: 'object', properties: { by: { type: 'number' } } } } }
+});
 
 describe('the render worker, asked by an agent', () => {
   it('answers with the channels it feeds and the ones its application worker serves', async () => {
@@ -84,7 +89,7 @@ describe('the render worker, asked by an agent', () => {
       'ui_screenshot',
       'render_frame'
     ]);
-    expect((await agent.call('counter_add', { arguments: [3] })).structuredContent).toEqual({ count: 3 });
+    expect((await agent.call('counter_add', { by: 3 })).structuredContent).toEqual({ count: 3 });
     expect(count.value).toBe(3);
     expect((await agent.call('clock_view', {})).structuredContent).toEqual({ now: 1234 });
 
@@ -136,6 +141,39 @@ describe("render_frame's modules", () => {
 
     expect(result.isError).toBe(true);
     expect(asked[0]).toBe('/mocks/Settings.tsx');
+  });
+});
+
+describe('a question an agent has the person asked', () => {
+  it('keeps the screen from every agent connected until it is answered, wherever it is shown', async () => {
+    const { host, send, open } = fakeGlobal();
+    const cleared = new BehaviorSubject(0);
+    const pressed = new BehaviorSubject(0);
+    const Notes = defineChannel('notes', { view: { cleared: 0 }, commands: {} as { clear(): void } });
+    describeChannel(Notes, {
+      view: { type: 'object', properties: { cleared: { type: 'number' } } },
+      commands: { clear: { parameters: [], confirm: true, input: { type: 'object', properties: {} } } }
+    });
+    new RenderWorkerApp(
+      createComponent(() => Column(Button({ text: 'Save', onClick: () => pressed.next(pressed.value + 1) }))),
+      host as never
+    ).useChannel(Notes, {
+      source: { view: { cleared }, commands: { clear: () => cleared.next(cleared.value + 1) } }
+    });
+    send({ type: 'init', canvas: mockCanvas() as unknown as OffscreenCanvas, width: 400, height: 300, dpr: 1 });
+
+    let answer: ((approved: boolean) => void) | undefined;
+    const first = remoteSurface(open(AGENT_PORT), { confirm: () => new Promise(resolve => (answer = resolve)) });
+    const second = remoteSurface(open(AGENT_PORT));
+    const pending = first.call('notes_clear', {});
+    await expect.poll(() => answer).toBeDefined();
+    const press = () => second.call('ui_press', { role: 'button', name: 'Save' });
+    expect(resultText(await press())).toContain('only the person can answer');
+    expect(pressed.value).toBe(0);
+    answer!(true);
+    await pending;
+    await press();
+    expect([cleared.value, pressed.value]).toEqual([1, 1]);
   });
 });
 
@@ -301,7 +339,7 @@ describe("the agent's code, loaded when one connects", () => {
         if (pick < 0.35) return { id, op: 'resources' };
         if (pick < 0.5) return { id, op: 'read', uri: 'gesso://counter/view' };
         if (pick < 0.6) return { id, op: 'call', name: 'counter_fly', args: {} };
-        return { id, op: 'call', name: 'counter_add', args: { arguments: [1 + Math.floor(next() * 9)] } };
+        return { id, op: 'call', name: 'counter_add', args: { by: 1 + Math.floor(next() * 9) } };
       });
       // Some before the load ends, some after: the load lands between two of them, or before or after them all.
       const loadsAt = Math.floor(next() * (requests.length + 1));
@@ -332,7 +370,7 @@ describe("the agent's code, loaded when one connects", () => {
       const [got, expected] = await Promise.all([lateAnswers, eagerAnswers]);
       expect(got, `run ${run}`).toEqual(expected);
       const sent = requests.flatMap(request =>
-        'args' in request ? ((request.args?.arguments as number[]) ?? []) : []
+        'args' in request ? (request.args?.by === undefined ? [] : [request.args.by as number]) : []
       );
       expect(late.ran).toEqual(sent);
       expect(eager.ran).toEqual(sent);
@@ -367,14 +405,14 @@ describe("the agent's code, loaded when one connects", () => {
     app.loadAgentTools = () => Promise.reject(new TypeError('Failed to fetch dynamically imported module: /a.js'));
     const why = 'The tools for AI agents could not load: Failed to fetch dynamically imported module: /a.js';
     const agent = remoteSurface(open(AGENT_PORT), { timeoutMs: 20 });
-    const asked = [agent.tools(), agent.call('counter_add', { arguments: [1] })];
+    const asked = [agent.tools(), agent.call('counter_add', { by: 1 })];
     await Promise.all(asked.map(answer => expect(answer).rejects.toThrow(why)));
     await expect(agent.read('gesso://counter/view')).rejects.toThrow(why);
     expect(posted.filter(message => message.type === 'error').map(message => message.message)).toEqual([why]);
 
     app.loadAgentTools = load;
     const again = remoteSurface(open(AGENT_PORT));
-    expect((await again.call('counter_add', { arguments: [2] })).structuredContent).toEqual({ count: 2 });
+    expect((await again.call('counter_add', { by: 2 })).structuredContent).toEqual({ count: 2 });
   });
 
   it('tells a session of each error once, whichever port it asks on', async () => {

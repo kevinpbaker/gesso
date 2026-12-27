@@ -162,6 +162,20 @@ describe('RenderWorkerApp editing', () => {
     expect(values).toEqual(['xyb']);
   });
 
+  it('moves the caret where a phone’s keyboard put it, and deletes the words it took', async () => {
+    const { send, press, editing } = start();
+    press(100, 5);
+    send({ type: 'moveSelection', start: 1, end: 1 });
+    await settle();
+    const moved = editing().at(-1)!;
+    expect(moved.type === 'editing' && moved.state).toMatchObject({ text: 'ab', selectionStart: 1, selectionEnd: 1 });
+    send({ type: 'beforeInput', inputType: 'insertText', data: ' one two ' });
+    const replaces = { start: 6, end: 10, text: 'two ' };
+    send({ type: 'beforeInput', inputType: 'deleteContentBackward', data: null, replaces });
+    await settle();
+    expect(values).toEqual(['a one two b', 'a one b']);
+  });
+
   it('runs a composition and a paste through the protocol', async () => {
     const { send, press, editing } = start();
     press(100, 5);

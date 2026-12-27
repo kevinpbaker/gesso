@@ -58,6 +58,13 @@ What does not fit on a page goes on to the next, by these rules:
   is no taller than half a page. So does a painted node that fits on one.
 - A box is cut after all where moving it would leave more than 60% of the
   page empty.
+- A picture or a chart taller than a page is cut at the page's end and
+  goes on from there on the next.
+- Where lines side by side are at different heights, as in two columns,
+  each goes on whichever page it fits on.
+
+The body has the same room on every page: what the tallest header and
+footer leave.
 
 To start a page yourself, pass a list. Each item in it starts on a new
 page:
@@ -86,6 +93,11 @@ whether anything was printed.
 
 ## Limits
 
+- **A document is laid out to 1,000,000 pixels down**, about 980 pages of
+  A4. A taller one is cut off there, and `errors` says so. Give it in
+  parts, as a list.
+- **What is wider than the page is cut off at its edge.** Draw it at a
+  smaller `scale`, or with `landscape`.
 - **A PDF is not tagged.** A screen reader reads its words in the order
   they are drawn, with no headings or tables. Keep the screen's version
   for people who need those.

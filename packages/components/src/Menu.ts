@@ -238,6 +238,12 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
   /** The last one, walking backwards from the end. */
   const last = (): number => seek(listedItems().length - 1, -1);
 
+  const trap = (): void => {
+    if (frame !== null && trapped === null) {
+      trapped = frame;
+      focus.trap(frame);
+    }
+  };
   const release = (): void => {
     if (trapped !== null) {
       const scope = trapped;
@@ -254,9 +260,14 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
    * backdrop, a write of `false` and the unmount all end in
    * `OverlayService.close`, and calling the prop here as well would
    * report each of them twice.
+   *
+   * The trap ends here and not when the menu has faded out, as a
+   * popover's does: what is chosen acts on what had the focus, and a
+   * trap still held refused it, so a right-click's Copy copied nothing.
    */
   const close = (): void => {
     if (overlay.isOpen() && !moves.leaving) {
+      release();
       moves.leave(() => overlay.hide());
     }
   };
@@ -485,10 +496,7 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
       {
         ref: (node: UiNode | null) => {
           frame = node;
-          if (node !== null && trapped === null) {
-            trapped = node;
-            focus.trap(node);
-          }
+          trap();
         },
         modifiers: moves.modifiers(),
         focusable: true,
@@ -607,6 +615,7 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
     if (isOpen === true && overlay.isOpen() && moves.leaving) {
       // Opened again while it was leaving: it turns round where it is.
       moves.turnBack();
+      trap();
     } else if (isOpen === true && !overlay.isOpen()) {
       // Each opening starts with every item listed.
       query.next('');

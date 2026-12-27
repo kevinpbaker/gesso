@@ -194,11 +194,35 @@ function frameScheme(theme: 'light' | 'dark' | 'app', services: ServiceRegistry 
   return services?.has(ShellService) === true ? services.get(ShellService).colorScheme.value : undefined;
 }
 
+/** Any origin at all: what a path is resolved against, to see that it stays on it. */
+const ORIGIN = 'http://project.invalid';
+
+/**
+ * A module's path from the project root, with one leading slash, or null
+ * for a name that is not one. Written the way `import()` reads it, as a
+ * URL, before its start is looked at.
+ */
+function projectPath(module: string): string | null {
+  const plain = Array.from(module, character => (character < ' ' ? '' : character))
+    .join('')
+    .trim()
+    .replace(/\\/g, '/');
+  const path = `/${plain.replace(/^(?:\.?\/+)+/, '')}`;
+  try {
+    return new URL(path, ORIGIN).origin === ORIGIN ? path : null;
+  } catch {
+    return null;
+  }
+}
+
 async function loadModule(
   module: string,
   load: RenderDependencies['load']
 ): Promise<{ path: string; exports: Record<string, unknown> } | string> {
-  const path = `/${module.replace(/^\.?\/+/, '')}`;
+  const path = projectPath(module);
+  if (path === null) {
+    return `${module} is not a module of this project. Name it by its path from the project root, as library_overview does.`;
+  }
   const candidates = /\.[cm]?[jt]sx?$/.test(path) ? [path] : EXTENSIONS.map(extension => `${path}${extension}`);
   let last: unknown;
   for (const candidate of candidates) {

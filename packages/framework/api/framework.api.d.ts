@@ -3475,6 +3475,9 @@ interface ApplicationAgentParts {
   readonly ui: () => UiHost | undefined;
   readonly tools?: () => readonly AgentToolDefinition[];
   readonly confirm?: () => AgentConfirmAsk | undefined;
+  readonly questions?: {
+    open: number;
+  };
   readonly activity?: () => AgentActivitySink | undefined;
   readonly problem?: () => string | undefined;
   readonly note?: () => AgentNote | undefined;
@@ -3820,6 +3823,7 @@ declare class GessoAppBuilder {
   private readonly serviceRegistrations;
   private readonly agentTools;
   private agentConfirm;
+  private readonly agentQuestions;
   private frameListener;
   private inspectListener;
   private devtoolsListener;
@@ -4792,6 +4796,7 @@ declare class FocusService {
 }
 interface EditingProxySink {
   beforeInput(inputType: string, data: string | null, replaces?: UiReplacedRange): void;
+  select?(start: number, end: number): void;
   compositionStart(): void;
   compositionUpdate(text: string, caret: number): void;
   compositionEnd(text: string): void;
@@ -4810,6 +4815,12 @@ declare class EditingProxy {
   private readonly doc;
   private readonly view;
   private state;
+  private unnamedKey;
+  private caretKeyAt;
+  private unsettled;
+  private settling;
+  private reported;
+  private reportedAt;
   private composing;
   private known;
   private replacing;
@@ -4836,6 +4847,11 @@ declare class EditingProxy {
   private position;
   private mirror;
   private chosenRange;
+  private readonly followSelection;
+  private overtaken;
+  private goAhead;
+  private settle;
+  private deletedByKeyboard;
   private noteSelection;
   private restore;
   private listen;
@@ -4946,6 +4962,7 @@ declare class RenderWorkerApp {
   private loadModule;
   private readonly agentTools;
   private agentConfirm;
+  private readonly agentQuestions;
   private errorsNote;
   private loadAgentTools;
   private agentNote;
@@ -5459,6 +5476,12 @@ type ShellToRuntimeMessage = {
   inputType: string;
   data: string | null;
   replaces?: UiReplacedRange;
+  at?: number;
+} |
+{
+  type: 'moveSelection';
+  start: number;
+  end: number;
   at?: number;
 } | {
   type: 'compositionStart';
@@ -6447,6 +6470,7 @@ interface UiSurfaceOptions {
   quietMs?: number;
   settleMs?: number;
   confirm?: (request: AgentConfirmation) => AgentConfirmResult;
+  asking?: () => boolean;
   problem?: () => string | undefined;
 }
 declare const SCREEN_TOOL_NAMES: readonly string[];

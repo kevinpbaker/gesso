@@ -77,7 +77,7 @@ An agent that edits code reads its work through these tools, so they say when th
 
 ## Where the tools are offered
 
-The screen tools come after the channel tools in the dev server's endpoint and through WebMCP ([serving agents](/structure/agents-serving)). A desktop app relays them from each window ([agents in a desktop app](/structure/agents-on-the-desktop)), and offers them only in development, because pressing anything the person can press includes clicking through confirmations.
+The screen tools come after the channel tools in the dev server's endpoint and through WebMCP ([serving agents](/structure/agents-serving)). A desktop app relays them from each window ([agents in a desktop app](/structure/agents-on-the-desktop)), and offers them only in development, because pressing anything the person can press includes the buttons of a dialog your app draws for itself. The question put to the person for a `@confirm` command or an `agentConfirm` control is the exception: [only they can answer it](/structure/agents-and-mcp#asking-the-person).
 
 ## Next
 

@@ -31,7 +31,7 @@ import {
   type UiEditingGroup,
   type UiTextPosition
 } from '../editing/UiEditingGroup';
-import { clearSelectionRange, setSelectionRange } from '../selection/UiSelectable';
+import { clearSelectionRange, selectionRangeOf, setSelectionRange } from '../selection/UiSelectable';
 import type { CaretRect } from '../editing/TextGeometry';
 import type { UiInputDispatcher } from './UiInputDispatcher';
 import type { UiFocusManager } from './UiFocusManager';
@@ -605,18 +605,20 @@ export class UiEditingController {
   }
 
   /**
-   * An autocorrection or a spelling suggestion: one word replaced where
+   * An autocorrection or a spelling suggestion, or a phone's delete of
+   * more than one character (with no `text`): one word replaced where
    * it stands, with the caret left where the person has it. Dropped when
    * the text there is no longer what was corrected, or is part of an
    * atomic run, since a correction lost costs less than one put in the
    * wrong place.
    */
   private replaceInPlace(inputType: string, text: string, replaces: UiReplacedRange): boolean {
-    const { start, end } = replaces;
+    let { start, end } = replaces;
+    const deletes = inputType.startsWith('delete');
     const surface = this.surface;
     if (surface !== null) {
       if (textInputOf(surface)?.().text.slice(start, end) === replaces.text) {
-        this.toSurface(new UiBeforeInputEvent(inputType, text, null, replaces));
+        this.toSurface(new UiBeforeInputEvent(inputType, deletes ? null : text, null, replaces));
       }
       return true;
     }
@@ -626,12 +628,13 @@ export class UiEditingController {
     }
     const model = editorFor(node);
     const shown = isSecret(node) ? maskText(model.text) : model.text;
-    if (
-      isReadOnly(node) ||
-      this.span !== null ||
-      shown.slice(start, end) !== replaces.text ||
-      model.atomic.some(atom => atom.start < end && atom.end > start)
-    ) {
+    if (isReadOnly(node) || this.span !== null || shown.slice(start, end) !== replaces.text) {
+      return true;
+    }
+    if (deletes) {
+      // A phone's held Backspace takes words: an atomic run goes whole, as with any other delete.
+      [start, end] = widenToAtoms(model.atomic, start, end);
+    } else if (model.atomic.some(atom => atom.start < end && atom.end > start)) {
       return true;
     }
     const data = isMultiline(node) ? text : text.replace(/\r\n|\r|\n/g, ' ');
@@ -643,7 +646,7 @@ export class UiEditingController {
       node,
       model,
       inputType,
-      data,
+      deletes ? null : data,
       () => {
         model.replaceRange(start, end, data);
         model.select(anchor, focus);
@@ -651,6 +654,33 @@ export class UiEditingController {
       null,
       replaces
     );
+  }
+
+  /**
+   * The platform moved the caret or the selection in the shell's element
+   * by itself, with no key: a phone's space bar slid along, its text
+   * tools. Offsets are into the text the shell mirrors. Nothing moves
+   * during a composition, whose caret is the IME's, or while a selection
+   * spans fields, whose mirrored text is none of theirs.
+   */
+  moveSelection(start: number, end: number): void {
+    const { surface } = this;
+    if (surface !== null) {
+      if (this.surfaceComposition === null) {
+        textInputOf(surface)?.().select?.(start, end);
+      }
+      return;
+    }
+    const node = this.focusedEditable;
+    if (node === null || this.span !== null) {
+      return;
+    }
+    const model = editorFor(node);
+    if (model.composing) {
+      return;
+    }
+    model.select(model.caretOffsetNear(start), model.caretOffsetNear(end));
+    this.afterSelectionChange(node, model);
   }
 
   /** Inserts text at the selection of the focused editable, as typing would. */
@@ -867,6 +897,18 @@ export class UiEditingController {
   offsetAt(node: UiNode, x: number, y: number): number {
     const local = this.host.toLocal(node, x, y);
     return this.layoutOf(node).offsetAt(local.x, local.y);
+  }
+
+  /**
+   * Whether `offset` in a field is inside what is selected there now. A
+   * finger pressed on a selection may be about to hold, for the menu
+   * that copies it, so the pointer controller leaves the selection until
+   * the finger is seen to do something else.
+   */
+  isSelected(node: UiNode, offset: number): boolean {
+    const range =
+      this.span !== null ? selectionRangeOf(node) : node === this.focusedEditable ? editorFor(node) : undefined;
+    return range !== undefined && range.start < range.end && offset >= range.start && offset <= range.end;
   }
 
   /**

@@ -78,7 +78,8 @@ A code editor holds a window of a large file, has many carets and draws every li
     selectionStart: column,
     selectionEnd: column,
     caret: { x: caretX, y: caretY, width: 1, height: lineHeight }, // in the node's coordinates
-    clipboard: selectedText || lineText + '\n' // what copy and cut take
+    clipboard: selectedText || lineText + '\n', // what copy and cut take
+    select: (start, end) => moveCaret(start, end) // a phone's keyboard moved it, with no key
   })}
   onKeyDown={event => {
     if (isCommand(event)) {
@@ -96,13 +97,15 @@ A code editor holds a window of a large file, has many carets and draws every li
 />
 ```
 
-| Event                                                           | What it carries                                                      |
-| --------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `onBeforeInput`                                                 | Typed text (`insertText`), dictation, a correction, or `deleteByCut` |
-| `onCompositionStart`, `onCompositionUpdate`, `onCompositionEnd` | The IME's text and its caret, then what it committed                 |
-| `onPaste`                                                       | The clipboard's text and HTML                                        |
+| Event                                                           | What it carries                                                                                                  |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `onBeforeInput`                                                 | Typed text (`insertText`), dictation, a correction, `deleteByCut`, or a phone's delete (`deleteContentBackward`) |
+| `onCompositionStart`, `onCompositionUpdate`, `onCompositionEnd` | The IME's text and its caret, then what it committed                                                             |
+| `onPaste`                                                       | The clipboard's text and HTML                                                                                    |
 
 Nothing is applied for you. The function is called on every frame the surface has focus, so it should return what you already know, not compute it. `clipboard` is what copy and cut take when that is not the selected part of `text`: a whole line with nothing selected, or several selections joined. A surface that loses focus with a composition open hears it committed, as a browser commits one.
+
+A phone's keyboard may press no key you can name. On Android, Backspace reaches the surface as `deleteContentBackward`, with `replaces` when it took more than the character before the caret, and not as a key. `select` is told where the caret or the selection went when a finger slides along the space bar, in offsets into `text`; without it the surface's caret stays where it was.
 
 What the surface draws is not in the semantics tree. The shell's hidden field is what a screen reader reads, and its value is the `text` you mirror, so mirror what matters, such as the caret's line, and give the node a `role` and a `label`.
 

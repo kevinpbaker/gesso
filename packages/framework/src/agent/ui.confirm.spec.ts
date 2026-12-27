@@ -11,16 +11,18 @@ import { uiSurface, type UiHost } from './ui';
  * approval, a field that asks with no words of its own, a Save that
  * asks nothing, and a Keep that opts out inside the marked box.
  */
-function screen(answer?: (request: AgentConfirmation) => AgentConfirmResult) {
+function screen(answer?: (request: AgentConfirmation) => AgentConfirmResult, asking?: () => boolean) {
   const deleted = new BehaviorSubject(0);
   const saved = new BehaviorSubject(0);
   const kept = new BehaviorSubject(0);
   const note = new BehaviorSubject('');
+  const limit = new BehaviorSubject(0);
+  const label = new BehaviorSubject('Delete');
   const mounted = mountRuntime(
     Column(
       Box(
         { agentConfirm: 'Delete the expense "Bus fare"?' },
-        Button({ text: 'Delete', onClick: () => deleted.next(deleted.value + 1) }),
+        Button({ text: label, onClick: () => deleted.next(deleted.value + 1) }),
         Button({ text: 'Keep', agentConfirm: false, onClick: () => kept.next(kept.value + 1) })
       ),
       EditableText({
@@ -29,7 +31,16 @@ function screen(answer?: (request: AgentConfirmation) => AgentConfirmResult) {
         agentConfirm: true,
         onInput: (event: UiTextChangeEvent) => note.next(event.value)
       }),
-      Button({ text: 'Save', onClick: () => saved.next(saved.value + 1) })
+      Button({ text: 'Save', onClick: () => saved.next(saved.value + 1) }),
+      Box({
+        width: 40,
+        height: 20,
+        role: 'slider',
+        label: 'Limit',
+        focusable: true,
+        agentConfirm: 'Change the limit?',
+        onKeyDown: () => limit.next(limit.value + 1)
+      })
     ),
     {}
   );
@@ -50,6 +61,7 @@ function screen(answer?: (request: AgentConfirmation) => AgentConfirmResult) {
   const surface = uiSurface(() => host, {
     quietMs: 1,
     settleMs: 50,
+    ...(asking === undefined ? {} : { asking }),
     ...(answer === undefined
       ? {}
       : {
@@ -61,7 +73,7 @@ function screen(answer?: (request: AgentConfirmation) => AgentConfirmResult) {
   });
   const call = async (name: string, args: Record<string, unknown>) =>
     resultText(await surface.call(name, args, { agent: 'Claude Code' }));
-  return { call, asked, deleted, saved, kept, note };
+  return { call, asked, deleted, saved, kept, note, limit, label, runtime };
 }
 
 describe('a control that asks the person before an agent acts on it', () => {
@@ -125,6 +137,66 @@ describe('a control that asks the person before an agent acts on it', () => {
     expect(await call('ui_press', { role: 'button', name: 'Delete' })).toContain(
       'has given agents no way to ask. Ask the person to do it themselves.'
     );
+    expect(deleted.value).toBe(0);
+  });
+
+  it('asks before a moving key on a control whose value it changes, but not before Tab', async () => {
+    const { call, asked, limit } = screen(() => 'declined');
+    await call('ui_focus', { role: 'slider', name: 'Limit' });
+    expect(await call('ui_key', { key: 'ArrowRight' })).toContain('declined pressing ArrowRight on slider "Limit"');
+    expect(limit.value).toBe(0);
+    await call('ui_key', { key: 'Tab' });
+    expect(asked).toHaveLength(1);
+  });
+
+  it('does what was approved only to the control the person was asked about', async () => {
+    let meanwhile = () => {};
+    const { call, deleted, saved, label, runtime } = screen(() => (meanwhile(), 'approved'));
+    meanwhile = () => label.next('Delete all');
+    expect(await call('ui_press', { role: 'button', name: 'Delete' })).toContain('changed or went away');
+    expect(deleted.value).toBe(0);
+
+    // The question takes focus; the key still goes where it was approved for.
+    await call('ui_focus', { role: 'button', name: 'Delete all' });
+    const save = [...runtime.semanticsTree().values()].find(record => record.label === 'Save')!;
+    meanwhile = () => runtime.applySemanticsAction({ id: save.id, action: 'focus' });
+    await call('ui_key', { key: 'Enter' });
+    expect([deleted.value, saved.value]).toEqual([1, 0]);
+  });
+
+  it('takes no action while a question is open, and still reads the screen', async () => {
+    let open = true;
+    const { call, saved, note } = screen(
+      () => 'approved',
+      () => open
+    );
+    for (const [name, args] of [
+      ['ui_press', { role: 'button', name: 'Save' }],
+      ['ui_focus', { role: 'button', name: 'Save' }],
+      ['ui_type', { role: 'textbox', name: 'Note', text: 'hi' }],
+      ['ui_key', { key: 'Enter' }],
+      ['ui_key', { key: 'Tab' }],
+      ['ui_key', { key: 'Escape' }]
+    ] as const) {
+      expect(await call(name, args)).toContain('only the person can answer');
+    }
+    expect([saved.value, note.value]).toEqual([0, '']);
+    expect(await call('ui_snapshot', {})).toContain('button "Save"');
+    open = false;
+    await call('ui_press', { role: 'button', name: 'Save' });
+    expect(saved.value).toBe(1);
+  });
+
+  it('does not act on an approval while another question is open', async () => {
+    let open = false;
+    const { call, deleted } = screen(
+      () => ((open = true), 'approved'),
+      () => open
+    );
+    expect(await call('ui_press', { role: 'button', name: 'Delete' })).toContain('only the person can answer');
+    open = false;
+    await call('ui_focus', { role: 'button', name: 'Delete' });
+    expect(await call('ui_key', { key: 'Enter' })).toContain('only the person can answer');
     expect(deleted.value).toBe(0);
   });
 });

@@ -595,6 +595,7 @@ export class GessoApp {
     const canvas = this.canvas;
     this.proxy = new EditingProxy(canvas, {
       beforeInput: (inputType, data, replaces) => editing.beforeInput(inputType, data, replaces),
+      select: (start, end) => editing.moveSelection(start, end),
       compositionStart: () => editing.compositionStart(),
       compositionUpdate: (text, caret) => editing.compositionUpdate(text, caret),
       compositionEnd: text => editing.compositionEnd(text),

@@ -134,6 +134,8 @@ export class RenderWorkerApp {
   private readonly agentTools: AgentToolDefinition[] = [];
   /** How the application asks the person itself (`useAgentConfirm`). */
   private agentConfirm: AgentConfirmAsk | undefined;
+  /** The questions agents have put to the person that are still open, across every agent port. */
+  private readonly agentQuestions = { open: 0 };
   /**
    * The default note: the errors since each session's last call. Made
    * with the first agent port, and one for every port after it, since it
@@ -688,6 +690,7 @@ export class RenderWorkerApp {
       },
       tools: () => this.agentTools,
       confirm: () => this.agentConfirm,
+      questions: this.agentQuestions,
       activity: () => this.runtime?.services.get(AgentActivityService),
       problem: () => this.loadProblem,
       note: () => this.agentNote ?? errorsNote,
@@ -879,6 +882,9 @@ export class RenderWorkerApp {
         break;
       case 'beforeInput':
         runtime.input.editing.beforeInput(message.inputType, message.data, message.replaces);
+        break;
+      case 'moveSelection':
+        runtime.input.editing.moveSelection(message.start, message.end);
         break;
       case 'compositionStart':
         runtime.input.editing.compositionStart();

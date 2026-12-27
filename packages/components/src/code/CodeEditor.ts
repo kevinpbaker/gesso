@@ -875,7 +875,9 @@ export function CodeEditor(inputs: Inputs<CodeEditorProps>, ctx: ComponentContex
       selectionDirection: model.main.head < model.main.anchor ? 'backward' : 'forward',
       caret: { x: x - scroll.x, y: y - scroll.y, width: 1, height: rowHeight },
       multiline: true,
-      clipboard: held.clipboard
+      clipboard: held.clipboard,
+      // A phone's space bar slid along moves the caret in the field, and presses no key.
+      select: (start, end) => model.select([{ anchor: held.from + start, head: held.from + end }], 0)
     };
   };
 

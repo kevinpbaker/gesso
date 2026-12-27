@@ -191,6 +191,8 @@ export type ShellToRuntimeMessage =
    * vocabulary. `replaces` is the word an autocorrection corrects.
    */
   | { type: 'beforeInput'; inputType: string; data: string | null; replaces?: UiReplacedRange; at?: number }
+  /** The platform moved the editing proxy's caret or selection with no key; offsets into the text it mirrors. */
+  | { type: 'moveSelection'; start: number; end: number; at?: number }
   | { type: 'compositionStart'; at?: number }
   /** The composition text so far and the caret offset within it. */
   | { type: 'compositionUpdate'; text: string; caret: number; at?: number }
@@ -679,6 +681,7 @@ const INPUT_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   'keyDown',
   'keyUp',
   'beforeInput',
+  'moveSelection',
   'compositionStart',
   'compositionUpdate',
   'compositionEnd',
@@ -699,6 +702,7 @@ const DISCRETE_INPUT_TYPES: ReadonlySet<string> = new Set([
   'pointerUp',
   'keyDown',
   'beforeInput',
+  'moveSelection',
   'compositionUpdate',
   'compositionEnd',
   'paste'

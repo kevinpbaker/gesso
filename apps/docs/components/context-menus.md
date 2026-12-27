@@ -25,7 +25,7 @@ Right-click the reply field, a few selected words of the message, the order link
 | A field inside a link         | The link's items, then the field's, below a rule                       |
 | Anything else                 | Nothing opens                                                          |
 
-A field asked for its menu takes the focus first, as a browser's does, so the command acts on that field and its selection. The commands go through `EditingService`, the same calls a shortcut makes, so Paste asks the shell for the clipboard.
+A field asked for its menu takes the focus first, as a browser's does, so the command acts on that field and its selection. The commands go through `EditingService`, the same calls a shortcut makes, so Paste asks the shell for the clipboard. Over selected text that is not in a field, Copy takes what was selected when the menu was asked for.
 
 ## A node with a menu of its own
 
@@ -69,6 +69,7 @@ Every way of asking dispatches the same `ContextMenu` event, so neither `Context
 | Shift+F10                  | The focused node     | The same                                               |
 | A screen reader's command  | The element it is on | The same                                               |
 
+- **Touch:** a finger that lands on selected text keeps it selected while it holds, so double tap a word, hold it, and choose Copy.
 - **Keyboard:** with nothing focused, a key asks the text the selection ends in, so selected words can be copied from the keyboard. A `KeyDown` listener that calls `preventDefault()` on the key takes it, and no menu opens. Shift+F10 with Ctrl, Alt or Meta held is not a request.
 - **Screen reader:** a reader's own command, such as VoiceOver's VO+Shift+M, reaches the [semantics mirror](/access/the-mirror), which asks the runtime for the same menu without moving focus. The menu is a `Menu` named "Context menu", which takes the focus and traps it while open. Escape, a choice or a press outside closes it and hands focus back.
 - **Browser menus:** the render worker cannot answer in time to stop the browser's own menu, so the shell cancels the Menu key and Shift+F10 on the main thread.

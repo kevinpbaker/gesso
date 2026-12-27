@@ -145,6 +145,17 @@ export class UiSelectionController {
     return selectableTextOf(node) !== undefined;
   }
 
+  /** Whether a canvas point is on selected text of `node`; see `UiEditingController.isSelected`. */
+  isSelectedAt(node: UiNode, x: number, y: number): boolean {
+    const range = selectionRangeOf(node);
+    if (range === undefined || !this.painted.includes(node)) {
+      return false;
+    }
+    const local = this.hitTester.toLocal(node, x, y);
+    const offset = offsetAtPointIn(this.geometryOf(node), local.x, local.y);
+    return offset >= range.start && offset <= range.end;
+  }
+
   // ---------------------------------------------------------------------------
   // Pointer
   // ---------------------------------------------------------------------------

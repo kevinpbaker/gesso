@@ -43,6 +43,8 @@ A selection has two ends: an anchor where the press landed, and a focus that fol
 | A drag                       | Moves the focus end, across nodes       |
 | A press on anything else     | Clears the selection                    |
 
+A finger or a pen that lands on selected text leaves it selected until it lifts or moves on, because a hold there [asks for the menu](/components/context-menus) that copies it. Lifting it without a hold is a press like any other.
+
 When a drag is over a gap or a margin, the nearest selectable node wins, with vertical distance counting more than horizontal, so a point beside a line belongs to that line. A drag that comes within 24 px of a scroll pane's edge, or goes past it, scrolls the pane, faster the deeper the pointer goes.
 
 A press inside a field, or focus moving into one, clears the canvas selection, so two selections are never lit at once.

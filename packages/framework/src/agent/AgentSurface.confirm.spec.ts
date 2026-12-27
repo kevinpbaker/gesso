@@ -152,6 +152,64 @@ describe('the question a @confirm command puts to the person', () => {
   });
 });
 
+describe('which commands are put to the person', () => {
+  const Drafts = defineChannel('drafts', {
+    view: { count: 0 },
+    commands: {} as { discard(id: string): void; keep(id: string): void }
+  });
+  const served = (count: BehaviorSubject<number>, wording = false) =>
+    serve(Drafts, {
+      view: { count },
+      commands: { discard: () => count.next(count.value - 1), keep: () => count.next(count.value + 1) },
+      ...(wording ? { confirm: { discard: (id: string) => ({ title: `Discard draft ${id}?` }) } } : {})
+    });
+  const described = (commands: Parameters<typeof describeChannel>[1]['commands']) =>
+    describeChannel(Drafts, { view: { type: 'object', properties: { count: { type: 'number' } } }, commands });
+  const plain = { parameters: ['id'], input: input({ id: { type: 'string' } }, ['id']) };
+
+  it('are the ones nothing describes, in the application’s words or ones that give the arguments', async () => {
+    const count = new BehaviorSubject(3);
+    const { asked, confirm } = asking(() => 'declined');
+    const surface = agentSurface([served(count, true)], { ...fast, confirm });
+    expect(surface.tools().find(tool => tool.name === 'drafts_keep')?.description).toContain('asked to approve');
+    await surface.call('drafts_discard', { arguments: ['d1'] });
+    await surface.call('drafts_keep', { arguments: ['d1'] });
+    expect(asked.map(request => request.question)).toEqual([
+      { title: 'Discard draft d1?' },
+      { title: 'Allow keep in drafts?', detail: 'arguments: ["d1"]' }
+    ]);
+    expect(count.value).toBe(3);
+  });
+
+  it('are refused with nobody to ask, and the agent hears how a command is described', async () => {
+    const count = new BehaviorSubject(3);
+    const said = resultText(await agentSurface([served(count)], fast).call('drafts_keep', { arguments: ['d1'] }));
+    expect(said).toContain('drafts.keep has no description');
+    expect(said).toContain('gesso-channels');
+    expect(count.value).toBe(3);
+  });
+
+  it('are a command newer than its description, and one the application words a question for', async () => {
+    const count = new BehaviorSubject(3);
+    const { asked, confirm } = asking(() => 'declined');
+    described({ keep: plain });
+    await agentSurface([served(count)], { ...fast, confirm }).call('drafts_discard', { arguments: ['d1'] });
+    described({ keep: plain, discard: plain });
+    await agentSurface([served(count, true)], { ...fast, confirm }).call('drafts_discard', { id: 'd1' });
+    expect(asked).toHaveLength(2);
+    expect(count.value).toBe(3);
+  });
+
+  it('are not the ones described with no tag', async () => {
+    const count = new BehaviorSubject(3);
+    const { asked, confirm } = asking(() => 'declined');
+    described({ keep: plain, discard: plain });
+    await agentSurface([served(count)], { ...fast, confirm }).call('drafts_keep', { id: 'd1' });
+    expect(asked).toHaveLength(0);
+    expect(count.value).toBe(4);
+  });
+});
+
 describe('the answer', () => {
   it('sends the command only when approved, and tells a no from nobody asked', async () => {
     const app = expensesApp();

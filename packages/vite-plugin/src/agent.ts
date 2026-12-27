@@ -15,8 +15,8 @@
  * nothing from the framework and parses nothing but enough JSON to
  * know a request from a notification.
  *
- * Several tabs may be open. The newest to announce itself answers,
- * which is the one a person most likely means, and a tab that closes
+ * Several tabs may be open. The newest to announce itself on this
+ * machine answers, which is the one a person most likely means, and a tab that closes
  * hands back to the one before it. An agent that means another lists
  * them with `windows_list` and chooses one with `windows_use`, for its
  * own session's calls only.
@@ -34,6 +34,12 @@
  * And a page takes each request as it arrives (`received`), so one that
  * has gone quiet, a window hidden and paused by its browser, is said to
  * be in moments, not when the call would have timed out.
+ *
+ * It answers the machine it runs on. A dev server listening on the
+ * network (`--host`) is there for a phone to open the page, not for
+ * anyone near to operate the app, so a request from another machine is
+ * refused unless it carries the token the application set
+ * (`agentToken`). See `cameFrom`.
  */
 
 /** The path an agent is pointed at, unless the application names its own. */
@@ -53,6 +59,21 @@ export function connectLines(name: string, url: string): string {
   ].join('\n');
 }
 
+/** What a request from another machine is told when the application has set no token. */
+const ELSEWHERE =
+  'The agent endpoint answers agents on the machine the dev server runs on. To let one on another machine in, set ' +
+  'agentToken in the options of gesso() in the Vite config, and have the agent send it: Authorization: Bearer <token>.';
+
+/**
+ * What the dev server adds under `connectLines` when it listens on the
+ * network: who the endpoint answers there.
+ */
+export function networkLine(token: string | undefined): string {
+  return token === undefined || token === ''
+    ? '             On this machine only. For an agent on another one, set agentToken (see gesso-vite-plugin).'
+    : '             From another machine, with the header Authorization: Bearer <agentToken>.';
+}
+
 /** The HMR events, as `connectDevAgent` names them. */
 export const EVENTS = {
   ready: 'gesso:agent:ready',
@@ -64,6 +85,8 @@ export const EVENTS = {
 
 /** The part of a Vite HMR client this uses. */
 export interface BridgeClient {
+  /** The WebSocket under it, whose connection says which machine the page is on. */
+  readonly socket?: unknown;
   send(event: string, payload?: unknown): void;
 }
 
@@ -77,6 +100,8 @@ export interface BridgeRequest {
   readonly method?: string;
   readonly url?: string;
   readonly headers: Readonly<Record<string, string | readonly string[] | undefined>>;
+  /** The connection it came over: which machine sent it. */
+  readonly socket?: { readonly remoteAddress?: string; readonly localAddress?: string } | null;
   on(event: 'data', listener: (chunk: { toString(): string }) => void): unknown;
   on(event: 'end' | 'error' | 'close', listener: () => void): unknown;
 }
@@ -124,6 +149,12 @@ export interface AgentBridgeOptions {
   memory?: PageMemory;
   /** The paths MCP is answered at (default `AGENT_PATH` alone). */
   paths?: readonly string[];
+  /**
+   * What a request from another machine must carry, as `Authorization:
+   * Bearer <token>`. Without it, only this machine is answered. A request
+   * from this machine needs none either way.
+   */
+  token?: string;
   /**
    * The name an agent is told this server has, page or no page: the one
    * the dev server prints to connect with. Without it, `gesso` until a
@@ -254,7 +285,7 @@ export const WINDOW_TOOLS = [
     title: "List the app's windows",
     description:
       'Every browser window or tab that has the app open from this dev server, numbered, with its title and address, ' +
-      'and which one answers your calls. The newest answers unless you choose another with windows_use.',
+      'and which one answers your calls. The newest on this machine answers unless you choose another with windows_use.',
     inputSchema: {
       type: 'object',
       properties: {},
@@ -349,6 +380,54 @@ interface Gone {
 }
 const isGone = (answer: unknown): answer is Gone => typeof answer === 'object' && answer !== null && GONE in answer;
 
+/** Whether an address is this machine's own loopback one, as a socket or a proxy writes it: `::1`, `127.0.0.1:52100`. */
+function isLoopback(address: string): boolean {
+  const plain = address
+    .trim()
+    .replace(/^"|"$/g, '')
+    .replace(/^\[([^\]]*)\](?::\d+)?$/, '$1')
+    .replace(/^::ffff:/i, '');
+  return plain === '::1' || /^127(?:\.\d{1,3}){3}(?::\d+)?$/.test(plain);
+}
+
+/**
+ * Whether a connection is from this machine: over its loopback address,
+ * or from the very address it was made to. One that does not say where it
+ * is from is not.
+ */
+function isOwnMachine(socket: BridgeRequest['socket']): boolean {
+  const from = socket?.remoteAddress;
+  return from !== undefined && from !== '' && (isLoopback(from) || from === socket?.localAddress);
+}
+
+/**
+ * Which machine a request came from: `'here'`, or `'elsewhere'`. A tunnel
+ * or a proxy on this machine makes the connection itself, and says in a
+ * header whom it speaks for, so those have to be this machine too.
+ */
+export function cameFrom(request: Pick<BridgeRequest, 'headers' | 'socket'>): 'here' | 'elsewhere' {
+  const header = (name: string): string => [request.headers[name] ?? []].flat().join(',');
+  const speaksFor = [
+    ...`${header('x-forwarded-for')},${header('x-real-ip')}`.split(','),
+    ...Array.from(header('forwarded').matchAll(/for=("[^"]*"|[^;,\s]*)/gi), match => match[1]!)
+  ].filter(address => address.trim() !== '');
+  return isOwnMachine(request.socket) && speaksFor.every(isLoopback) ? 'here' : 'elsewhere';
+}
+
+/** Whether a page is open in a browser on this machine, as far as its socket says. */
+function isLocalPage(page: BridgeClient): boolean {
+  // Vite gives the WebSocket and not the request it began as; `ws` keeps the connection on it.
+  const connection = (page.socket as { _socket?: BridgeRequest['socket'] } | null | undefined)?._socket;
+  return isOwnMachine(connection);
+}
+
+/** Whether two strings are the same, taking as long however early they differ. */
+function sameText(a: string, b: string): boolean {
+  let differs = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) differs |= (a.charCodeAt(i % Math.max(a.length, 1)) || 0) ^ b.charCodeAt(i);
+  return differs === 0;
+}
+
 export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOptions = {}): AgentBridge {
   const timeoutMs = options.timeoutMs ?? 130_000;
   const receiveTimeoutMs = options.receiveTimeoutMs ?? 10_000;
@@ -399,10 +478,15 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
   let opened = 0;
   /** The window each session chose (`windows_use`), while it is open. */
   const chosen = new Map<string, BridgeClient>();
-  /** The window a session's calls go to: the one it chose while that is open, else the newest. */
+  /**
+   * The window that answers unless a session chose another: the newest open on this machine, else the newest. One
+   * opened on a phone, or by anyone else on the network, answers only a session that chose it while there is one here.
+   */
+  const newest = (): BridgeClient | undefined => pages.findLast(isLocalPage) ?? pages.at(-1);
+  /** The window a session's calls go to: the one it chose while that is open, else `newest`. */
   const pageFor = (session: string | undefined): BridgeClient | undefined => {
     const choice = session === undefined ? undefined : chosen.get(session);
-    return choice !== undefined && pages.includes(choice) ? choice : pages[pages.length - 1];
+    return choice !== undefined && pages.includes(choice) ? choice : newest();
   };
   /** Pages that say when they take a request: one that goes quiet is waited on only `receiveTimeoutMs`. */
   const receiving = new WeakSet<BridgeClient>();
@@ -502,11 +586,13 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
   socket.on('vite:ws:disconnect', dropPage);
   socket.on(EVENTS.received, (data: { id: number }, client) => {
     receiving.add(client);
-    pending.get(data.id)?.received?.();
-  });
-  socket.on(EVENTS.response, (data: { id: number; response: unknown }) => {
     const waiting = pending.get(data.id);
-    if (waiting !== undefined) {
+    if (waiting?.page === client) waiting.received?.();
+  });
+  socket.on(EVENTS.response, (data: { id: number; response: unknown }, client) => {
+    const waiting = pending.get(data.id);
+    // From the page that was asked, and no other.
+    if (waiting?.page === client) {
       pending.delete(data.id);
       waiting.resolve(data.response);
     }
@@ -653,7 +739,7 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
           .map(
             ({ page, number, title, url }) =>
               `${number}. ${JSON.stringify(title || '(untitled)')} ${url}` +
-              `${page === pages[pages.length - 1] ? ' (newest)' : ''}${page === yours ? ' (answers your calls)' : ''}`
+              `${page === pages[pages.length - 1] ? ' (newest)' : ''}${page.socket !== undefined && !isLocalPage(page) ? ' (on another machine)' : ''}${page === yours ? ' (answers your calls)' : ''}`
           )
           .join('\n')
       );
@@ -833,6 +919,18 @@ export function createAgentBridge(socket: BridgeSocket, options: AgentBridgeOpti
       if (request.headers.origin !== undefined) {
         send(response, 403, 'text/plain', 'The agent endpoint does not take requests from browser pages.');
         return;
+      }
+      if (cameFrom(request) === 'elsewhere') {
+        if (options.token === undefined || options.token === '') {
+          send(response, 403, 'text/plain', ELSEWHERE);
+          return;
+        }
+        const given = request.headers.authorization;
+        if (!sameText(typeof given === 'string' ? given : '', `Bearer ${options.token}`)) {
+          response.setHeader('www-authenticate', 'Bearer');
+          send(response, 401, 'text/plain', 'An agent on another machine sends the agentToken as a bearer token.');
+          return;
+        }
       }
       const sessionHeader = request.headers['mcp-session-id'];
       const sessionId = typeof sessionHeader === 'string' ? sessionHeader : undefined;

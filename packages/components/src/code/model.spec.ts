@@ -244,6 +244,27 @@ describe('CodeModel', () => {
       expect(after('⟦   a\n\tb⟧', it => it.outdent())).toBe('⟦ a\nb⟧');
     });
 
+    it('goes in at every caret by what is before that one, and back', () => {
+      const cases: [string, string][] = [
+        ['a| = 1\nbb| = 2\nccc| = 3', 'a | = 1\nbb  | = 2\nccc | = 3'],
+        ['a|\nb|', 'a |\nb |'],
+        ['a|b|c|', 'a |b |c |'],
+        ['⟦abc⟧d|\n|', '  |d |\n  |']
+      ];
+      for (const [from, to] of cases) {
+        const made = model(from);
+        made.indent();
+        expect(shown(made)).toBe(to);
+        made.insert('X');
+        made.undo();
+        made.undo();
+        expect(shown(made)).toBe(from);
+        expect(made.canUndo).toBe(false);
+        made.redo();
+        expect(shown(made)).toBe(to);
+      }
+    });
+
     it('comments at one column, past blank lines, and back', () => {
       const made = model('⟦  a\n\n    b⟧');
       made.toggleComment();
@@ -326,6 +347,147 @@ describe('CodeModel', () => {
         expect(made.document.text).toBe(texts[i]);
       }
     });
+  });
+
+  describe('text whose lines are broken another way', () => {
+    it('is put in as lines, and taken out again whole', () => {
+      const made = model('|keep1\nkeep2');
+      made.edit([{ from: 0, to: 0, insert: 'a\r\nb\r\nc\r\n' }]);
+      expect(shown(made)).toBe('a\nb\nc\n|keep1\nkeep2');
+      made.undo();
+      expect(shown(made)).toBe('|keep1\nkeep2');
+      made.redo();
+      expect(shown(made)).toBe('a\nb\nc\n|keep1\nkeep2');
+    });
+
+    it('is so in several changes at once, and in a file that has them itself', () => {
+      const made = model('one\r\ntwo\r\nthree');
+      made.select([{ anchor: 4, head: 7 }]);
+      made.edit([
+        { from: 0, to: 3, insert: '1\r\n1' },
+        { from: 8, to: 13, insert: '\r3\r\n' }
+      ]);
+      expect(made.document.text).toBe('1\r\n1\r\ntwo\r\n\r\n3\r\n');
+      expect(made.document.slice(made.main.anchor, made.main.head)).toBe('two');
+      made.undo();
+      expect(made.document.text).toBe('one\r\ntwo\r\nthree');
+    });
+  });
+
+  it('takes any run of edits back to the start, and makes it again, whatever is put in', () => {
+    const PIECES = [
+      'a',
+      ' ',
+      '  ',
+      '\n',
+      '\n  ',
+      '\t',
+      '\r\n',
+      '\r',
+      '\u{1F44D}\u{1F3FD}',
+      'e\u0301',
+      '(',
+      ')',
+      '{\r\n',
+      '\u4e2d'
+    ];
+    PIECES.push('\r\n\r\n', '    ', 'foo\r\nbar\r\n', '');
+    // A small generator with a fixed seed, so a failure is the same failure again.
+    let seed = 5;
+    const next = (below: number): number => (seed = (seed * 48271) % 2147483647) % below;
+    const some = (most: number): string =>
+      Array.from({ length: next(most) }, () => PIECES[next(PIECES.length)]).join('');
+    const asLines = (text: string): string => text.replace(/\r\n?/g, '\n');
+    for (let round = 0; round < 400; round++) {
+      const made = new CodeModel(
+        some(30),
+        {
+          indent: next(4) === 0 ? '\t' : '  ',
+          language: typescriptLanguage,
+          readOnly: false,
+          page: 3,
+          xOf: (_, column) => column,
+          columnAt: (line, _, x) => Math.min(x, made.document.line(line).text.length)
+        },
+        undefined,
+        () => clock.now
+      );
+      const text = (): string => made.document.slice(0, made.document.length);
+      const start = text();
+      const { eol } = made.document;
+      const place = (): { anchor: number; head: number } => {
+        const from = next(made.document.length + 1);
+        return { anchor: from, head: next(2) === 0 ? from : Math.min(made.document.length, from + next(9)) };
+      };
+      const steps: (() => unknown)[] = [
+        () => made.select(Array.from({ length: 1 + next(4) }, place)),
+        () => made.select(Array.from({ length: 1 + next(4) }, place)),
+        () => made.insert(some(3)),
+        () => made.paste(some(5)),
+        () => made.newline(),
+        () => made.delete((['character', 'word', 'line'] as const)[next(3)], next(2) === 0 ? 1 : -1),
+        () => made.indent(),
+        () => made.indent(),
+        () => made.outdent(),
+        () => made.toggleComment(),
+        () => made.moveLines(next(2) === 0 ? 1 : -1),
+        () => made.copyLines(next(2) === 0 ? 1 : -1),
+        () => made.deleteLines(),
+        () => made.cut(),
+        () => made.fold(),
+        () => made.addCaret(next(2) === 0 ? 1 : -1),
+        () => made.selectNext(),
+        () => made.undo(),
+        () => made.redo(),
+        () => {
+          made.compose('n');
+          made.compose('ni');
+          if (next(3) === 0) {
+            made.insert(some(3));
+          }
+          made.commit(next(3) === 0 ? '' : '\u306b');
+        },
+        () => {
+          // Two changes apart from each other, checked against the same made to a string.
+          const from = text();
+          const [a, b, c, d] = Array.from({ length: 4 }, () => next(from.length + 1)).sort((x, y) => x - y);
+          const [first, second] = [some(4), some(4)];
+          made.edit([
+            { from: a, to: b, insert: first },
+            { from: c, to: d, insert: second }
+          ]);
+          expect(text()).toBe(from.slice(0, a) + asLines(first) + from.slice(b, c) + asLines(second) + from.slice(d));
+        }
+      ];
+      for (let count = 0; count < 25; count++) {
+        clock.now += next(2000);
+        const before = text();
+        const step = next(steps.length);
+        steps[step]();
+        const after = text();
+        const told = `round ${round}, step ${count} (${step}) from ${JSON.stringify(before)}`;
+        for (const { anchor, head } of made.selections.all) {
+          expect(Math.min(anchor, head), told).toBeGreaterThanOrEqual(0);
+          expect(Math.max(anchor, head), told).toBeLessThanOrEqual(after.length);
+        }
+        if (made.canUndo) {
+          made.undo();
+          made.redo();
+          expect(text(), told).toBe(after);
+        }
+      }
+      while (made.redo());
+      const seen = [text()];
+      while (made.undo()) {
+        seen.unshift(text());
+      }
+      expect(seen[0], `round ${round}`).toBe(start);
+      for (const expected of seen.slice(1)) {
+        made.redo();
+        expect(text(), `round ${round}`).toBe(expected);
+      }
+      expect(made.document.text).toBe(text().replaceAll('\n', eol));
+    }
   });
 
   describe('composing', () => {
