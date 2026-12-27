@@ -1,5 +1,15 @@
 # gesso-react
 
+## 0.14.1
+
+### Patch Changes
+
+- Updated dependencies [ab79459]
+- Updated dependencies [f47eeab]
+- Updated dependencies [3179efc]
+- Updated dependencies [3f3ed73]
+  - gesso-framework@0.14.1
+
 ## 0.14.0
 
 ### Patch Changes

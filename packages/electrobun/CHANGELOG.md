@@ -1,5 +1,30 @@
 # gesso-electrobun
 
+## 0.14.1
+
+### Patch Changes
+
+- ab79459: Only the person answers a question about an agent's command. While one is open, for a `@confirm` command or a control marked `agentConfirm`, the screen tools that act (`ui_press`, `ui_type`, `ui_focus`, `ui_key`) are refused for every agent connected, whichever dialog the question is in, and the ones that read still answer. What the person approved is done to the control they were asked about, or not at all. An arrow key on a marked slider, or another control whose value it changes, asks as any other key does.
+
+  The person is now also asked before a command that has no description, and before one `serve` is given `confirm` wording for. An application whose channels are described, by the Vite plugin, `gesso-channels` or `describeChannel`, asks where its contract says to, as before. One whose channels are not described asks before every command, and refuses them where it gave agents no `confirm`: describe the channels.
+
+  The dev server's agent endpoint answers agents on the machine it runs on, also when it listens on the network with `--host`. To let one on another machine in, set the plugin's new `agentToken` and have the agent send it as `Authorization: Bearer <token>`. A page open on this machine answers an agent before one open on another; `windows_use` still picks any.
+
+  `render_frame` draws modules from where the project is served.
+
+- 05757b6: A desktop save that fails leaves the file it would have replaced as it was. `NativeService.saveFile` now has the new file written beside the old one, puts it on the disk and moves it into place, so a full disk or a crash part way no longer costs the old file. It keeps the file's permissions and owner, and a link still leads to it. For that moment the disk needs room for both files.
+
+  Applications that pass their own `writeFile` to `electrobunNative` get this with nothing to change. It is given the path of a new file in the same folder, with the same extension, rather than the path the person chose, so one that does more with `path` than write to it takes the chosen path from what `saveFile` resolves with. It should return its promise.
+
+  `replaceFile(path, contents)`, from `gesso-electrobun/desktop`, is the same for files the main process saves itself. Use it in place of `Bun.write` for a person's files.
+
+- Updated dependencies [ab79459]
+- Updated dependencies [f47eeab]
+- Updated dependencies [3179efc]
+- Updated dependencies [3f3ed73]
+  - gesso-framework@0.14.1
+  - gesso-core@0.14.1
+
 ## 0.14.0
 
 ### Minor Changes
