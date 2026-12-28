@@ -137,6 +137,7 @@ import { layerRegion, opacityNeedsLayer } from '../GroupOpacity';
 import {
   flatTurn,
   parseTransform,
+  turnBox,
   turnsInDepth,
   turnStrips,
   turnsWithPerspective,
@@ -7307,7 +7308,10 @@ export class Canvas2DRenderer implements UiRenderer {
    * Whether where a node's subtree may paint meets the visible region,
    * after its sticky shift and its own transform, which its extent does
    * not include: a node a transform moves on screen from off it is
-   * drawn. One that turns is always drawn.
+   * drawn. One that rotates is always drawn. One turned in depth is not:
+   * drawn on every tile of a surface, a spinning mark's stretched picture
+   * had each of them painted again (\`noteSoft\`), a whole screen every
+   * \`PICTURE_SETTLE_MS\`.
    */
   private extentVisible(node: UiNode, rec: LayoutRecord): boolean {
     let left = rec.extentMinX;
@@ -7319,12 +7323,18 @@ export class Canvas2DRenderer implements UiRenderer {
     const raw = node === this.restingNode ? undefined : node.properties.get('transform');
     const transform = raw === undefined ? undefined : parseTransform(raw);
     if (transform !== undefined) {
-      if (transform.rotation !== 0 || turnsInDepth(transform)) {
+      if (transform.rotation !== 0) {
         return true;
       }
       // Drawn at translate + origin + scale·(p − origin), as \`applyTransform\` places it.
       const originX = rec.x + pivotX(transform, rec.width);
       const originY = rec.y + pivotY(transform, rec.height);
+      if (turnsInDepth(transform)) {
+        // Turned about the pivot first, as it is drawn: its near side reaches past where it lies flat.
+        const turned = { left, top, right, bottom };
+        turnBox(transform, originX, originY, turned);
+        ({ left, top, right, bottom } = turned);
+      }
       const x0 = transform.translateX + originX + transform.scaleX * (left - originX);
       const x1 = transform.translateX + originX + transform.scaleX * (right - originX);
       const y0 = transform.translateY + originY + transform.scaleY * (top - originY);
