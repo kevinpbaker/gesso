@@ -4806,6 +4806,11 @@ export class LayoutEngine {
           this.absoluteBlocks.delete(child);
           continue;
         }
+        if (child.properties.get('position') !== 'absolute') {
+          // Back in the flow, where its parent placed it.
+          this.absoluteBlocks.delete(child);
+          continue;
+        }
         if (!resized.has(of)) {
           continue;
         }
@@ -5161,6 +5166,12 @@ export class LayoutEngine {
     const anchor = this.anchorOf.get(child);
     const anchorRec = anchor === undefined ? undefined : this.records.get(anchor);
     if (cRec === undefined || anchor === undefined || anchorRec === undefined) {
+      return;
+    }
+    if (child.properties.get('position') !== 'absolute') {
+      // Back in the flow, where its parent placed it.
+      this.anchoredNodes.delete(child);
+      this.trackAnchor(child, null);
       return;
     }
     const savedBase = this.percentBase;
