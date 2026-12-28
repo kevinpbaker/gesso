@@ -1809,7 +1809,8 @@ export class Canvas2DRenderer implements UiRenderer {
     const y = Math.max(0, Math.floor(top));
     const width = Math.min(this.surface.physicalWidth, Math.ceil(right)) - x;
     const height = Math.min(this.surface.physicalHeight, Math.ceil(bottom)) - y;
-    this.damage.noteVolatile({ x, y, width, height });
+    // In a surface's content, walked under a clip that lets nothing through: the page shows it.
+    this.damage.noteVolatile({ x, y, width, height }, this.surfaceCamera !== null && this.unseenDepth > 0);
   }
 
   /**
@@ -3144,7 +3145,7 @@ export class Canvas2DRenderer implements UiRenderer {
       this.surfaceTiles.set(id, set);
     }
     this.relevel(id, set, camera);
-    this.resharpen(set, context);
+    this.resharpen(set, camera.a, context);
     const level = set.level;
     for (const tile of set.tiles.values()) {
       if (tile.stale) {
@@ -3295,7 +3296,7 @@ export class Canvas2DRenderer implements UiRenderer {
       this.dropTiles(set);
     }
     this.relevel(id, set, camera);
-    this.resharpen(set, context);
+    this.resharpen(set, camera.a, context);
     const level = set.level;
     if (changed !== 'all') {
       const painted = inkedChanges(changed, ink, shown, camera);
@@ -4105,13 +4106,26 @@ export class Canvas2DRenderer implements UiRenderer {
     this.softDue = Math.min(this.softDue ?? Infinity, tile.softUntil);
   }
 
-  /** Marks a set's tiles painted with a stretched picture to be painted again, once that picture has settled. */
-  private resharpen(set: SurfaceTileSet, context: RenderContext): void {
+  /**
+   * Marks a set's tiles painted with a stretched picture to be painted
+   * again, once that picture has settled: not before the zoom has held as
+   * long, as until then it is stretched whenever it is drawn. Painted
+   * again while the zoom moved, they came out as soft, and were due once
+   * more 120 ms on: a third to half of the tiles a zoom over a board of
+   * drawings painted, all of a view's in one frame (Mockz, 2026-12-27).
+   */
+  private resharpen(set: SurfaceTileSet, scale: number, context: RenderContext): void {
     const now = context.now ?? performance.now();
+    if (set.scale !== scale) {
+      set.scale = scale;
+      set.scaleSince = now;
+    }
+    const held = (set.scaleSince ?? now) + PICTURE_SETTLE_MS;
     for (const tile of set.tiles.values()) {
       if (tile.softUntil === undefined) {
         continue;
       }
+      tile.softUntil = Math.max(tile.softUntil, held);
       if (now >= tile.softUntil) {
         tile.softUntil = undefined;
         tile.stale = true;
@@ -7622,6 +7636,9 @@ interface SurfaceTileSet {
    * \`relevel\`); empty when none wait.
    */
   outgoing: OutgoingTiles[];
+  /** The camera's scale at the last frame, and when it came to be that, on the frame's clock; see `resharpen`. */
+  scale?: number;
+  scaleSince?: number;
 }
 
 /** Tiles of an old level still on the page. */
