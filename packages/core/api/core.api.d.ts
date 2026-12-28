@@ -2339,6 +2339,7 @@ declare class UiGraphBuilder {
   private elementKey;
   private collectChildren;
   private createNodeId;
+  private freePositionId;
   private createFragmentId;
   private createComponentAnchorId;
 }
