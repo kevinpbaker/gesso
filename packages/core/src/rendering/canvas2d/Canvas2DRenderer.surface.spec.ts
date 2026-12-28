@@ -1013,6 +1013,69 @@ describe('surfaceLive', () => {
     }
   });
 
+  it('paints again only the tiles a picture turned in depth reaches, once it has settled', () => {
+    const pictures = new FakePaintCanvases();
+    paintPictures.setCanvasFactory(pictures.create);
+    try {
+      const mark = graph.createNode('mark', UiNodeType.Paint);
+      mark.setProperty('position', 'absolute');
+      mark.setProperty('left', 140);
+      mark.setProperty('top', 80);
+      mark.setProperty('width', 40);
+      mark.setProperty('height', 30);
+      mark.setProperty('transform', { x: 20, y: 15, rotateY: (-65 * Math.PI) / 180, perspective: 224 });
+      mark.setProperty('paint', {
+        inputs: [],
+        draw(paint: PaintSurface) {
+          paint.rect(0, 0, 40, 30);
+          paint.fillColor('#00ff00');
+          paint.fill();
+        }
+      });
+      const content = graph.getNode('content')!;
+      graph.appendChild(content, mark);
+      graph.markDirty(content, DirtyFlags.Children);
+      let clock = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => clock);
+      frame(clock);
+      const first = sent().filter(tile => !tile.live);
+      const beside = first.filter(tile => filled(tile.calls, '#f00'));
+      const marked = first.filter(tile => tile.calls.some(call => call.name === 'drawImage'));
+      expect(beside.length).toBeGreaterThan(0);
+      expect(marked.length).toBeGreaterThan(0);
+      // A strip at a time, each strip at its own depth, its picture is stretched on every tile it is drawn on. Drawn
+      // on every tile there is, wherever it stood, a spinning mark had a whole screen painted again each
+      // \`PICTURE_SETTLE_MS\` (Mockz's Play, 2026-12-28).
+      expect(beside.filter(tile => marked.includes(tile))).toEqual([]);
+      clock += PICTURE_SETTLE_MS;
+      frame(clock);
+      const again = sent().filter(tile => !tile.live);
+      expect(again.length).toBeGreaterThan(0);
+      expect(again.filter(tile => !marked.some(each => each.id === tile.id))).toEqual([]);
+    } finally {
+      paintPictures.setCanvasFactory(() => null);
+    }
+  });
+
+  it('paints a node turned in depth on a tile only its near edge reaches', () => {
+    const card = box('card', '#00ff00');
+    card.setProperty('left', 8);
+    card.setProperty('top', 2);
+    card.setProperty('width', 112);
+    card.setProperty('height', 112);
+    const content = graph.getNode('content')!;
+    graph.appendChild(content, card);
+    graph.markDirty(content, DirtyFlags.Children);
+    frame();
+    // Flat, it ends at 114, short of the tile that starts at 128.
+    expect(paintedAt(0, 128)).toBe(false);
+    // Turned, its near edge is 1.29 times as tall about its middle, and ends past 130.
+    const turn = { x: 56, y: 56, rotateY: (-65 * Math.PI) / 180, perspective: 224 };
+    graph.updateProperty('card', 'transform', turn, DirtyFlags.Transform);
+    frame();
+    expect(paintedAt(0, 128)).toBe(true);
+  });
+
   it('keeps the live tiles while the page moves the camera', () => {
     frame();
     sent();
