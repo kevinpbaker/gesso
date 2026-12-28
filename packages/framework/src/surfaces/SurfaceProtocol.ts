@@ -5,7 +5,7 @@ import type {
   SurfaceLayerUpdate,
   SurfaceLiftUpdate,
   SurfaceListUpdate
-} from 'gesso-core';
+} from 'gesso-core/internal';
 
 /**
  * What crosses between the render worker and the page for surfaces (see

@@ -18,9 +18,9 @@
  */
 import type { ColorSchemePreference } from '../app/colorScheme';
 import type { AppLogicEndpoint } from '../app/worker/WorkerApp';
-import { isHubMessage, isPortHandshake } from '../worker/WorkerPorts';
+import { isHubMessage, isPortHandshake, portClosed } from '../worker/WorkerPorts';
 
-import { nativeResult, type NativeEvent, type NativeHost, type NativeResult } from '../app/native';
+import { nativeResult, type NativeEvent, type NativeHost, type NativeRequest, type NativeResult } from '../app/native';
 
 import {
   DEFAULT_CHUNK_BYTES,
@@ -104,6 +104,9 @@ export interface RemoteBridge {
   dispose(): void;
 }
 
+/** How long the transport is given to send what it holds, before a print dialog may stop the page. */
+const SENT_MS = 100;
+
 export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
   const chunkBytes = options.chunkBytes ?? DEFAULT_CHUNK_BYTES;
   const assembler = new FrameAssembler();
@@ -140,6 +143,10 @@ export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
     perform(request) {
       if (disposed) {
         return Promise.resolve(nativeResult('failed', { error: 'The bridge to the other process is closed.' }));
+      }
+      if (request.op === 'print') {
+        // By this window's webview: the other process has no pages and no dialog.
+        return printHere(request).catch((error: unknown) => nativeResult('failed', { error: String(error) }));
       }
       const stream = openNative();
       const id = nextNativeId++;
@@ -221,7 +228,61 @@ export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
       if (!disposed) {
         options.send(frameControl('colorSchemePreference', { preference }));
       }
+    },
+    // Where the page is, so the other process can open it there again
+    // after a crash.
+    routeChanged(url: string): void {
+      if (!disposed) {
+        options.send(frameControl('route', { url }));
+      }
     }
+  };
+
+  /** Prints under way. Their dialog can hold the page's thread, and the page cannot answer until it is closed. */
+  let prints = 0;
+  /** Tells the other process that the page is running, and what may keep it from saying so again. */
+  const sayAlive = (printing = prints > 0): void => {
+    if (!disposed) {
+      const hidden = (globalThis as { document?: Document }).document?.hidden === true;
+      options.send(frameControl('pong', { hidden, printing }));
+    }
+  };
+  const printHere = async (request: Extract<NativeRequest, { op: 'print' }>): Promise<NativeResult> => {
+    prints++;
+    sayAlive();
+    try {
+      const { printPages } = await import('../app/printPages');
+      // The transport may not have sent that yet, and sends nothing while the dialog holds the thread.
+      await new Promise(resolve => setTimeout(resolve, SENT_MS));
+      return await printPages(window, request, native);
+    } finally {
+      prints--;
+      sayAlive();
+    }
+  };
+
+  /** Stops telling the other process that the page is hidden or shown; set once it has asked. */
+  let stopSaying: (() => void) | null = null;
+  const answerPing = (): void => {
+    sayAlive();
+    const page = (globalThis as { document?: Document }).document;
+    const view = page?.defaultView;
+    if (stopSaying !== null || !page || !view) {
+      return;
+    }
+    // Said as it happens too, because the page may be stopped before it
+    // is asked again: WebKit stops a hidden one, and a print dialog holds
+    // the page's thread for as long as it is up.
+    const changed = (): void => sayAlive();
+    const printing = (): void => sayAlive(true);
+    page.addEventListener('visibilitychange', changed);
+    view.addEventListener('beforeprint', printing);
+    view.addEventListener('afterprint', changed);
+    stopSaying = () => {
+      page.removeEventListener('visibilitychange', changed);
+      view.removeEventListener('beforeprint', printing);
+      view.removeEventListener('afterprint', changed);
+    };
   };
 
   return {
@@ -247,6 +308,8 @@ export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
           if (payload.scheme !== undefined) {
             options.onColorScheme?.(payload.scheme);
           }
+        } else if (frame.name === 'ping') {
+          answerPing();
         }
         // An unknown control name is ignored rather than thrown on: the
         // other process may be newer than the page, which is ordinary
@@ -255,7 +318,9 @@ export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
       }
       if (frame.kind === 'close') {
         assembler.forget(frame.stream);
-        ports.get(frame.stream)?.close();
+        const closing = ports.get(frame.stream);
+        closing?.postMessage(portClosed());
+        closing?.close();
         ports.delete(frame.stream);
         return;
       }
@@ -283,8 +348,11 @@ export function createRemoteBridge(options: RemoteBridgeOptions): RemoteBridge {
     },
     dispose(): void {
       disposed = true;
+      stopSaying?.();
       for (const [stream, port] of ports) {
         options.send({ kind: 'close', stream });
+        // A save in the air has to hear that its connection went.
+        port.postMessage(portClosed());
         port.close();
       }
       ports.clear();

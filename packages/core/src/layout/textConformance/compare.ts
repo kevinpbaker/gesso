@@ -51,16 +51,23 @@ export function layoutWithGesso(textCase: TextCase, recording: GessoRecording): 
     height: paragraph.height,
     baseline: paragraph.firstBaseline,
     lines: placed.map(line => {
-      const leading = leadingBlankWidth(textCase.text.slice(line.start, line.end), recording.widths);
+      const leading = leadingBlankWidth(
+        textCase.text.slice(line.start, line.end),
+        recording.widths,
+        textCase.tabSize ?? 8
+      );
       return { start: line.start, end: line.end, x: line.x + leading, width: line.width - leading };
     })
   };
 }
 
-function leadingBlankWidth(text: string, widths: Record<string, number>): number {
+function leadingBlankWidth(text: string, widths: Record<string, number>, tabSize: number): number {
   let width = 0;
+  const stop = tabSize * (widths[' '] ?? 0);
   for (const character of text) {
-    if (character === ' ' || character === '\t') {
+    if (character === '\t') {
+      width += stop > 0 ? stop - (width % stop) : 0;
+    } else if (character === ' ') {
       width += widths[' '] ?? 0;
     } else if (character === '\u3000') {
       width += widths['\u3000'] ?? 0;

@@ -1,5 +1,214 @@
 # gesso-components
 
+## 0.14.0
+
+### Minor Changes
+
+- 2c0dcfe: `CodeEditor` folds and completes. An arrow beside a line folds the lines that start further in than it does, with Ctrl+Shift+`[` and `]` (Cmd+Option on a Mac) for the block the caret is in, and `fold`, `unfold` and `foldedLines` on its handle. `folding={false}` leaves the arrows out.
+
+  `completions` lists what can be written as a word is typed, after a `.` and at Ctrl+Space. Give it `wordCompletions`, the words of the file and the language, or a function of your own that answers with a list or a promise of one:
+
+  ```tsx
+  <CodeEditor
+    value={source}
+    language={typescriptLanguage}
+    completions={({ word, before }) => server.complete(word, before)}
+  />
+  ```
+
+  A third press on the last line of a file now selects it. It selected nothing.
+
+- 501597a: `CodeEditor` edits source code: line numbers, colours for TypeScript, JavaScript and JSON (or a language of your own), several carets, undo, soft wrap, and the keys that comment, move, copy and delete lines. It draws only the lines in view, so a key takes as long in a file of 100,000 lines as in one of ten. Its handle selects, edits and scrolls, and gives `FindService` the text, so the find bar finds and replaces in the whole file. `codeTokens` holds its font and colours.
+
+  ```tsx
+  <CodeEditor label="main.ts" value={source} language={typescriptLanguage} onChange={save} height={400} />
+  ```
+
+  A focused `textInput` surface that scrolls now has Space typed into it. The key scrolled the surface by a page instead, and was never typed.
+
+- 446615c: `DockLayout` holds panels that the reader arranges. A tab is dragged onto other tabs to join them, to a side of a group to split it, or to an edge to take the whole side, and dividers resize what is between them. A tab's menu and the arrow keys do the same without a pointer. Where the panels are is plain data to save and give back (`dockRow`, `dockColumn`, `dockTabs`, `reviveDock`), and a panel keeps its text, scroll and state wherever it is moved.
+- a631ffa: `DataGrid` and `DataTable` can show rows that are not in memory. Give either one a `source`, made with `rowSource`, and it loads the rows as they are scrolled to, sorts and filters them where they are kept, and needs no request ids:
+
+  ```tsx
+  const orders = rowSource({
+    load: (query: RowQuery<string>) => shop.request.orders(query),
+    by: order => order.id,
+    filter: ''
+  });
+
+  <TextInput label="Find" onChange={text => orders.filterBy(text)} />
+  <DataGrid columns={COLUMNS} source={orders} />
+  ```
+
+  `load` is asked for `{ start, limit, sort, filter }` and answers `{ rows, total }`, from a channel request, a `fetch` or an array. `pagesOf(rows, { matches, compare })` is that answer for an array, on either thread. `orders.edit(index, change, save)` draws a change at once and puts it back when the save is refused, `orders.error` says why a load or a save failed, and `orders.loading`, `reload` and `retry` do what they say. The rows on screen stay until their replacement has loaded, a late answer is dropped, and what a fast scroll passes over is never asked for.
+
+  Also:
+
+  - A `DataGrid` column with `sortable` sorts from its header, and from the keyboard with Alt+Shift+Up and Alt+Shift+Down. A grid without a source is told what to draw with `sort`, and asks through `onSortChange`.
+  - `onRowsInView` on `DataGrid` and `DataTable` says which rows are mounted as the person scrolls.
+  - `rowCount` and `getValue` on `DataGrid`, and `rows` on `DataTable`, are now optional, because a `source` takes their place.
+
+- 4de73c8: `DataGrid` and `DataTable` can put their rows in groups, under headings that open and close. Name the column on the `rowSource` they draw:
+
+  ```tsx
+  const orders = rowSource({
+    load: query => shop.request.orders(query),
+    by: order => order.id,
+    group: 'status',
+    groupsOpen: false
+  });
+
+  <DataGrid columns={COLUMNS} source={orders} />;
+  ```
+
+  `orders.groupBy(column)` groups by another column or, with `null`, by none, and `orders.setOpen(value, open)` and `orders.setAllOpen(open)` open and close from your own controls. A heading opens from a click, Enter, Space or the arrows, and is announced as expanded or collapsed. `groupLabel` on either grid says what it reads.
+
+  Sorting orders the rows within each group, a filter and a reload keep closed what was closed, and only rows in view are loaded, so a closed group of a million rows costs nothing. The query that `load` is given has a `group`, and its answer then has `groups: [{ value, count }]` beside `rows` and `total`. `pagesOf` answers that for an array, and `groupValue` groups by something no column holds, such as a month.
+
+  With groups, an index is a place in the grid with the headings counted, in `onCellChange`, in `selectedRow` and on the source alike. `orders.groupAt(index)` is the heading at one, and `orders.total` counts the rows without them.
+
+### Patch Changes
+
+- Updated dependencies [501597a]
+- Updated dependencies [ff8336d]
+- Updated dependencies [31da0c3]
+- Updated dependencies [ff17ebe]
+- Updated dependencies [678b0a7]
+- Updated dependencies [e6d29c9]
+- Updated dependencies [feeeec3]
+- Updated dependencies [1aea53e]
+- Updated dependencies [c7d36b6]
+- Updated dependencies [39d42f8]
+- Updated dependencies [f539fbe]
+- Updated dependencies [feeeec3]
+- Updated dependencies [0a5a39e]
+- Updated dependencies [c7d36b6]
+- Updated dependencies [446615c]
+- Updated dependencies [63009c4]
+- Updated dependencies [a631ffa]
+- Updated dependencies [4de73c8]
+- Updated dependencies [f539fbe]
+- Updated dependencies [6f40c18]
+- Updated dependencies [a631ffa]
+- Updated dependencies [1e2725a]
+- Updated dependencies [fe890dd]
+- Updated dependencies [cab0008]
+  - gesso-framework@0.14.0
+  - gesso-core@0.14.0
+
+## 0.13.0
+
+### Minor Changes
+
+- 602860a: The canvas editing kit snaps a move to equal spacing as well as to edges and centres, draws its guides from end to end of what lines up with the size of each equal gap, and shows the distances to another shape while Alt is held. A shape can be turned (`CanvasShape.rotation`): its outline and handles turn with it, and a resize keeps the far side still. `CanvasSnapOptions.whole` moves, resizes and draws in whole steps. A box under 28 pixels across shows its corner handles only.
+- 5280625: `Image`, `Video` and `Picture` take `objectPosition`, as CSS's `object-position`: where the picture sits when `objectFit` leaves room or cuts some off. Each of `x` and `y` is a share of that room, 0 at the start, 0.5 in the middle and 1 at the end, so CSS's `right` is `{ x: 1, y: 0.5 }` and `center bottom` is `{ x: 0.5, y: 1 }`. Any box with a picture takes it as a property, and an SVG picture is placed by it too. Unset, a picture is placed as before: centered for `contain` and `cover`, at the top left for `none`.
+- 065c39a: `Menu` takes `maxHeight`, so a long list scrolls in it rather than covering what it was opened over, and an item takes `foot`, which keeps it at the menu's foot, in sight under the list as it scrolls and as it is searched.
+- e141e72: Named pictures can be drawn on a picture worker. `definePictures` names the picture components, `pictureRoot` is the picture worker's entry, and `createApp({ pictureWorker })` starts it beside the render worker with a channel between them. `Picture` asks for one by name when it is in view, at its size in device pixels, in the theme, scheme and fonts where it is shown. It keeps drawn pictures within `PICTURE_MEMORY_BUDGET`. With no picture worker, `renderRoot(App).usePictures` lets the render worker draw them itself, one picture per task.
+- 0d18aef: An anchored node can move along its anchor's edge from where its placement lines it up: `anchorAlignOffset` on a node, `alignOffset` on an overlay entry and on `Popover`. A positive value moves it in from a `-start` or `-end` edge, toward the anchor's middle; a negative one moves it out past that edge. A menu that opens from a button inside a bar can now line up with the bar's edge rather than the button's, as Mockz's menu does from the mark inside its Find pill. It has no effect when centred, and the node is still kept inside its containing block. In right-to-left text it moves the same way from the edge it lines up with.
+- 68b9977: `Toast` takes `maxWidth`: a longer message wraps onto more lines instead of stretching the toast across the page. Without it a toast is as wide as its message, as before.
+
+### Patch Changes
+
+- 602860a: A dialog that is fading out lets the next press through; the click right after Escape was lost. It also grows from its centre as it opens, not from its top edge. A `Tour` gives the keyboard to its Next button, not to its close button. A `Select` takes its corner radius from the theme's `radius.field`, as the other fields do.
+- 6a94859: An `Image` or `Picture` with an empty `alt=""` is decorative, as in HTML: no role and no name, so a screen reader skips it. Before, it was an `image` with an empty name.
+- 069bf15: `CommandPalette` and a searchable `Menu` find a word in an item's keywords, detail or group only as a run of its letters or as the initials of its words (`sm` for "Steps method"), no longer as letters scattered anywhere in them. The label still takes a loose subsequence. Calcwright's command search listed every command under "Format → Steps method · off" for `pdf`, for the p, d and f in it.
+- 2c3496e: A Select, a DatePicker or a ColorPalette opened and closed in a dialog gives the keyboard back to the dialog. Its focus trap ended as the list left the tree, and the release that came after ended the dialog's trap under it, so Escape then closed nothing.
+- 12d6110: `Image`, `Video`, `Picture` and `VideoPlayer` take a theme radius name for `borderRadius`, and `Skeleton` for `radius`, as a box does: `<Image borderRadius="small" />` type-checks. They took only a number in their types, while what they draw always took the name.
+- c4f64a9: A `Popover` with `framed={false}` no longer cuts the shadow of the frame its content brings. The scroll that holds the content reached only to the panel's edge, so a card's `boxShadows` was clipped away. It now reaches 24 pixels past the panel on every side. A press there is still outside the panel and closes it.
+- bcabdfc: `TextInput` and `TextArea` take `onBlur`, called when the field loses focus: Tab, a click elsewhere, or the window left. A field whose value is taken as it is left, as a design tool's number fields are, writes it there as well as on `onSubmit`, so what was typed is not lost when the person moves on without Enter.
+- 0b90ecd: `TextInput` and `TextArea` take `onCancel`, called on Escape after the field puts back the value it held when it got focus (`onChange` hears it). A field whose value is taken as it is left uses it to write nothing, as a design tool's number fields drop what was typed on Escape. Without `onCancel`, Escape is left to what holds the field.
+- Updated dependencies [2669018]
+- Updated dependencies [9ee8a21]
+- Updated dependencies [3ab0f3e]
+- Updated dependencies [c1cbe32]
+- Updated dependencies [6485627]
+- Updated dependencies [a43bf7a]
+- Updated dependencies [bd32958]
+- Updated dependencies [3e2fa25]
+- Updated dependencies [b6ef2a4]
+- Updated dependencies [e4511fa]
+- Updated dependencies [329d4ef]
+- Updated dependencies [7768b82]
+- Updated dependencies [98f29a4]
+- Updated dependencies [5280625]
+- Updated dependencies [b7cdaf1]
+- Updated dependencies [010b041]
+- Updated dependencies [f8aa521]
+- Updated dependencies [b12d60b]
+- Updated dependencies [602860a]
+- Updated dependencies [9401cb9]
+- Updated dependencies [11970a3]
+- Updated dependencies [30a797b]
+- Updated dependencies [c23cbde]
+- Updated dependencies [b4d68f0]
+- Updated dependencies [a8f6bf4]
+- Updated dependencies [87b1567]
+- Updated dependencies [eca62da]
+- Updated dependencies [46c3f0a]
+- Updated dependencies [88f667f]
+- Updated dependencies [b337001]
+- Updated dependencies [ed5591e]
+- Updated dependencies [4147807]
+- Updated dependencies [9ab40a8]
+- Updated dependencies [78c51c4]
+- Updated dependencies [0be62d9]
+- Updated dependencies [27a73db]
+- Updated dependencies [f7c9f4b]
+- Updated dependencies [4cd804a]
+- Updated dependencies [4805dfd]
+- Updated dependencies [2684bd1]
+- Updated dependencies [66a8132]
+- Updated dependencies [bf3a242]
+- Updated dependencies [d9813fc]
+- Updated dependencies [7ede2e1]
+- Updated dependencies [eda3041]
+- Updated dependencies [869a307]
+- Updated dependencies [20549c4]
+- Updated dependencies [52c1ade]
+- Updated dependencies [f70007e]
+- Updated dependencies [976a126]
+- Updated dependencies [7b044f5]
+- Updated dependencies [74c668c]
+- Updated dependencies [602860a]
+- Updated dependencies [bdb0614]
+- Updated dependencies [757c4c5]
+- Updated dependencies [97fa1fd]
+- Updated dependencies [05afb5b]
+- Updated dependencies [e141e72]
+- Updated dependencies [0d18aef]
+- Updated dependencies [602860a]
+- Updated dependencies [b32154f]
+- Updated dependencies [ac063a5]
+- Updated dependencies [602860a]
+- Updated dependencies [625a4fe]
+- Updated dependencies [0a842f4]
+- Updated dependencies [07a8ad0]
+- Updated dependencies [cf30adb]
+- Updated dependencies [82198a2]
+- Updated dependencies [7c06fdf]
+- Updated dependencies [1b4adf0]
+- Updated dependencies [4bfe766]
+- Updated dependencies [88f4b01]
+- Updated dependencies [1dc4493]
+- Updated dependencies [7b044f5]
+- Updated dependencies [fd3c6e9]
+- Updated dependencies [f71be4b]
+- Updated dependencies [df58fa9]
+- Updated dependencies [b2675fb]
+- Updated dependencies [7e38897]
+- Updated dependencies [a069ca4]
+- Updated dependencies [32da08c]
+- Updated dependencies [602860a]
+- Updated dependencies [f892dc5]
+- Updated dependencies [3ab0f3e]
+- Updated dependencies [946df94]
+- Updated dependencies [003e598]
+- Updated dependencies [df48d9f]
+- Updated dependencies [7b5e082]
+- Updated dependencies [72d4ab5]
+  - gesso-framework@0.13.0
+  - gesso-core@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes

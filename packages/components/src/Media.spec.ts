@@ -26,10 +26,9 @@ import {
   type VideoPlayback,
   type VideoResolver,
   type VideoTransport,
-  Canvas2DRenderer,
-  PaintRecorder,
   type UiPaint
 } from 'gesso-core';
+import { Canvas2DRenderer, PaintRecorder } from 'gesso-core/internal';
 import { Icon, Image, ProgressBar, Spinner, Video } from './Media';
 
 /**
@@ -358,6 +357,18 @@ describe('Image', () => {
     expect(node!.properties.get('paint')).toMatchObject({ intrinsicWidth: 209, intrinsicHeight: 149 });
     expect(node!.properties.get('src')).toBe('logo.svg');
     expect(mounted.getLayout(node!)).toMatchObject({ width: 209, height: 149 });
+  });
+
+  it('draws an SVG file the resolver has already read on the frame that builds the node', async () => {
+    const vectors = new DefaultSvgResolver({ fetch: async () => '<svg width="20" height="10"/>' });
+    await vectors.resolve('logo.svg');
+
+    let node: UiNode | null = null;
+    renderTest(Column({}, createComponent(Image, { src: 'logo.svg', ref: (n: UiNode | null) => (node = n) })), {
+      media: { vectors }
+    });
+
+    expect(node!.properties.get('paint')).toMatchObject({ intrinsicWidth: 20, intrinsicHeight: 10 });
   });
 
   it('draws a picture the resolver already holds on the frame that builds the node', async () => {

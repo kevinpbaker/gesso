@@ -1,3 +1,4 @@
+import { UiNodeType, type UiNode } from 'gesso-core';
 import {
   describeNodeMotion,
   motionLiftReach,
@@ -6,14 +7,12 @@ import {
   paintStateOf,
   setMotionLift,
   transitionNodes,
-  UiNodeType,
   type LiftRect,
   type MotionDriver,
   type MotionLift,
   type PaintOrderSource,
-  type ScreenWays,
-  type UiNode
-} from 'gesso-core';
+  type ScreenWays
+} from 'gesso-core/internal';
 
 /** What `MotionLifts` reads of the layout: boxes and paint extents, the way to the screen, and paint order. */
 export interface MotionLiftLayout extends PaintOrderSource {

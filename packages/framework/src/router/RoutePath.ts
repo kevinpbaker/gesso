@@ -104,7 +104,7 @@ export function matchPattern(
       }
       continue;
     }
-    params[segment.name] = decodeURIComponent(value);
+    params[segment.name] = decodePart(value);
   }
   return path.length === segments.length ? params : null;
 }
@@ -125,7 +125,7 @@ export function buildPath(pattern: string, params: Readonly<Record<string, strin
     if (value === undefined) {
       throw new Error(`Route '${pattern}' needs a '${segment.name}' param.`);
     }
-    return encodeURIComponent(value);
+    return encodePart(value);
   });
   const path = parts.filter(part => part.length > 0).join('/');
   return `/${path}`;
@@ -153,7 +153,7 @@ export function parseUrl(url: string): ParsedUrl {
       continue;
     }
     const [key = '', value = ''] = splitOnce(pair, '=');
-    query[decodeURIComponent(key)] = decodeURIComponent(value.replace(/\+/g, ' '));
+    query[decodePart(key)] = decodePart(value.replace(/\+/g, ' '));
   }
   return { path: `/${pathSegments(rawPath).join('/')}`, query };
 }
@@ -172,11 +172,41 @@ export function formatUrl(path: string, query: Readonly<Record<string, string>> 
  * the query parses (`&`, `=`, `+`, `#`) is still encoded.
  */
 function encodeQueryPart(text: string): string {
-  return encodeURIComponent(text)
-    .replace(/%2C/gi, ',')
-    .replace(/%3A/gi, ':')
-    .replace(/%40/gi, '@')
-    .replace(/%2F/gi, '/');
+  return encodePart(text).replace(/%2C/gi, ',').replace(/%3A/gi, ':').replace(/%40/gi, '@').replace(/%2F/gi, '/');
+}
+
+/**
+ * Decodes one piece of a url: a param, or a query's key or value.
+ *
+ * An address is input. Anybody can type one, and mailers and trackers
+ * add to them, so a `%` that starts no escape (`utm=50%off`) and bytes
+ * that are not UTF-8 (`caf%E9`) both arrive. `decodeURIComponent` throws
+ * at either, which used to stop the app before its first frame. Those
+ * stay as they were written, and the escapes around them are decoded.
+ */
+function decodePart(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    // One character's escapes at a time: an ASCII byte, or a first byte
+    // and the bytes that continue it.
+    return text.replace(/%[0-7][\da-f]|%[c-f][\da-f](?:%[89ab][\da-f])+/gi, escape => {
+      try {
+        return decodeURIComponent(escape);
+      } catch {
+        return escape;
+      }
+    });
+  }
+}
+
+/**
+ * Encodes one piece of a url. Half an emoji, which cutting a text to a
+ * length leaves, has no encoding and makes `encodeURIComponent` throw, so
+ * it is written as the replacement character, as a browser writes it.
+ */
+function encodePart(text: string): string {
+  return encodeURIComponent(text.replace(/\p{Cs}/gu, '\uFFFD'));
 }
 
 function splitOnce(text: string, separator: string): [string, string] {

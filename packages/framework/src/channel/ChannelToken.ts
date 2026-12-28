@@ -35,11 +35,40 @@
  * used to carry one payload and the second argument was dropped on the
  * floor with a warning.
  *
- * Commands return nothing: the effect comes back as a patch, never as
- * a return value, since there is no synchronous answer to be had
- * across a thread.
+ * Most commands return nothing: the effect comes back as a patch. One
+ * whose outcome a caller has to know, a save or a load, may return a
+ * promise, of data or of nothing, and a component that asks with
+ * `request` rather than `send` is told how it ended.
+ *
+ *   save(note: Note): Promise<void>;
+ *   rows(from: number, to: number): Promise<readonly Row[]>;
  */
 export type Command = (...args: never[]) => void;
+
+/**
+ * A channel's commands as `send` offers them: every one returns nothing,
+ * whatever it declares, because nothing comes back. Left as declared,
+ * `await channel.send.save(note)` would compile and go on at once, as if
+ * the save had finished.
+ */
+export type ChannelSend<Commands extends object> = {
+  [K in keyof Commands]: Commands[K] extends (...args: infer A) => infer R
+    ? // Kept whole where it returns nothing already, so a generic command stays generic.
+      [R] extends [void]
+      ? Commands[K]
+      : (...args: A) => void
+    : Commands[K];
+};
+
+/**
+ * A channel's commands as `request` offers them: each returns a promise
+ * of what its handler returned, or of when it finished.
+ */
+export type ChannelRequest<Commands extends object> = {
+  readonly [K in keyof Commands]-?: NonNullable<Commands[K]> extends (...args: infer A) => infer R
+    ? (...args: A) => Promise<Awaited<R>>
+    : never;
+};
 
 /**
  * The internal view of a command set: a bag of callables by name.
@@ -59,8 +88,8 @@ export type CommandMap = Record<string, Command>;
  * A query an AI agent can ask a channel: a function that returns data,
  * plain data or a promise of it, and changes nothing.
  *
- * A command returns nothing, because its effect comes back as a patch
- * to the view, and the view is what the person sees. So an agent that
+ * A command's effect comes back as a patch to the view, and the view is
+ * what the person sees. So an agent that
  * could only send commands had to change the person's screen to read
  * anything the view did not already hold: set the list's query to find
  * the issues it wanted, and leave the person looking at a filter they

@@ -133,6 +133,36 @@ describe('the devtools hook', () => {
     log.dispose();
   });
 
+  it('is one application to a panel however many connections it has, from the first that gave each part', () => {
+    const hook = getDevtoolsHook(null);
+    const { heard, panel } = attachPanel(hook);
+    const app = fakeApp();
+    const picker = () => ({ enabled: false, setEnabled: vi.fn(), onPick: vi.fn(), dispose: vi.fn() });
+    const [paneled, own] = [picker(), picker()];
+    const log = createActionLog();
+
+    const closePane = hook.register(app.app, { picker: paneled });
+    panel.post({ type: 'pick', app: 'app-1', enabled: true });
+    tickerReplica(log);
+    const disconnect = hook.register(app.app, { name: 'Counter', actions: log, picker: own });
+    expect(hook.apps).toEqual([{ id: 'app-1', name: 'Counter' }]);
+    expect(own.setEnabled).not.toHaveBeenCalled();
+    const recorded = heard.filter(message => message.type === 'action').length;
+    expect(recorded).toBe(log.entries.length);
+
+    // The one that goes takes its own away, and the pick goes on with the other's.
+    closePane();
+    expect(own.setEnabled).toHaveBeenLastCalledWith(true);
+    expect(paneled.setEnabled).toHaveBeenLastCalledWith(false);
+    expect(heard.filter(message => message.type === 'action').length).toBe(recorded);
+    expect(app.listening).toBe(true);
+
+    disconnect();
+    expect(hook.apps).toEqual([]);
+    expect(app.listening).toBe(false);
+    expect(own.setEnabled).toHaveBeenLastCalledWith(false);
+  });
+
   it('lives on the window once, and connectDevtools installs the window transport there', () => {
     const posted: unknown[] = [];
     const listeners = new Set<(event: { data: unknown }) => void>();

@@ -12,13 +12,12 @@ import {
   interactive,
   type UiChild,
   type UiElement,
-  UiGraphBuilder,
-  UiGraph,
   type UiNode,
   UiNodeType,
   type UiKeyboardEvent,
   type UiPaint
 } from 'gesso-core';
+import { UiGraphBuilder, UiGraph } from 'gesso-core/internal';
 import { Component } from '../Component';
 import { ComponentHostResolver } from '../ComponentHostResolver';
 import { Define, Input } from '../decorators';

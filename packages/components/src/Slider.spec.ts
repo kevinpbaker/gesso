@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
-import { Box, PaintRecorder, type UiNode, type UiPaint } from 'gesso-core';
+import { Box, type UiNode, type UiPaint } from 'gesso-core';
+import { PaintRecorder } from 'gesso-core/internal';
 
 import { Slider, type SliderProps } from './Slider';
 

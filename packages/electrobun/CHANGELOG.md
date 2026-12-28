@@ -1,5 +1,263 @@
 # gesso-electrobun
 
+## 0.14.0
+
+### Minor Changes
+
+- ff8336d: A desktop app can come back from a crash, of a window or of the whole application.
+
+  A window's page runs in a process of its own, and when that process died the window froze for good. Give the transport your `open` returns a `reload`, and `createDesktopApp` notices within about 10 seconds (`pageTimeoutMs`) and loads the page again at the route it was at. It shows what it showed, because the application layer is in the main process; a scroll offset, or text no channel has heard of, is lost. `onPageLost` says when it happens.
+
+  `rememberSession({ file, fs, events })` keeps what was going on for the next run, should this one be killed or throw: the open windows and their routes, and any value you `keep` by name. The Electrobun template does both. In an app you already have:
+
+  ```ts
+  const session = rememberSession({
+    file: join(Utils.paths.userData, 'session.json'),
+    fs,
+    events: Electrobun.events
+  });
+  const draft = new BehaviorSubject(session.kept<string>('draft') ?? '');
+  session.keep('draft', draft);
+
+  const app = createDesktopApp({
+    session,
+    open: (receive, handle) => {
+      // …the RPC and the window
+      return {
+        // …what it returns now
+        reload: route => window.webview.loadURL(withWindowRoute('views://mainview/index.html', route))
+      };
+    }
+  });
+  if (!app.restoreWindows()) app.openWindow();
+  ```
+
+  `serveRemoteChannels` now serves a page that is loaded again over the same transport as a new page. The connection of the page before it used to stay open and patch the new one's channels as well. If you drive it yourself, it has `ping`, `onAlive`, `onRoute` and `onReload` to do the same with.
+
+- 272c1de: Desktop windows draw at their display's own rate on macOS and Linux. WebKit holds a page near 60 frames a second whatever the display, and `createDesktopApp` now turns that off for every window as its page loads. There is nothing to turn on: an application that passes `ffi`, as the Electrobun template does, has it already, and can drop its own call to `drawAtDisplayRate`. Linux with NVIDIA's own driver still draws at 60, because WebKitGTK gets no refreshes from that driver to follow.
+
+  `measureFrameRate()` in `gesso-electrobun/view` counts the frames a second a window reaches. `followDisplayRate(ffi)` in `gesso-electrobun/desktop` is for an application that does not use `createDesktopApp`.
+
+  `drawAtDisplayRate` lets go of the web view once it is done, where it held on to it for as long as the application ran.
+
+- 31da0c3: `NativeService.saveFile({ name, contents, accept })` asks where to save a file and writes it there. A desktop window shows the system's own save dialog, which Electrobun does not have: `NSSavePanel` on macOS, `GetSaveFileNameW` on Windows, and on Linux the desktop portal's, or `zenity` or `kdialog` without one. A browser tab uses its save picker, or a download. The answer tells a save that failed from one the person cancelled. The main process can ask for itself with `showSaveDialog` from `gesso-electrobun/desktop`.
+
+  In an app you already have, give `electrobunNative` two more things:
+
+  ```ts
+  import * as ffi from 'bun:ffi';
+
+  electrobunNative({
+    Utils,
+    // …what it has now
+    writeFile: (path, bytes) => Bun.write(path, bytes),
+    ffi
+  });
+  ```
+
+  If you wrote a `NativeHost` of your own, it has a `save` request to answer (`nativeUnsupported(why)` will do), and `NativeCapabilities` has a `saveDialog` to fill in.
+
+- ff17ebe: A desktop app can draw its own title bar, put a count on its icon, and show a file in its folder.
+
+  `WindowTitleBar`, from the new `gesso-electrobun/title-bar`, is a title bar your page draws, with room for your own controls in it. It moves the window when dragged, maximizes it when pressed twice, and has the window's buttons on Windows and Linux; a Mac keeps its own. The page registers `windowDragIsland`, and the main process makes the window with `drawnTitleBar()` and returns it as `window`:
+
+  ```tsx
+  // the render worker
+  <WindowTitleBar title="Juniper Stock">
+    <Button label="Share" size="small" variant="plain" onClick={share} />
+  </WindowTitleBar>;
+
+  // the window
+  createApp({ islands: [windowDragIsland] /* … */ });
+
+  // the main process, in `open`
+  const window = new BrowserWindow({ ...drawnTitleBar(), title: 'Juniper Stock' /* … */ });
+  return { window /* … */ };
+  ```
+
+  `app.setBadge(3)`, or `NativeService.setBadge(3)` in a screen, puts a count on the application's icon: in the Dock, over the taskbar button on Windows, on a Linux panel that shows one, and on an installed web app. Pass Electrobun's `Dock` to `electrobunNative` for macOS.
+
+  `NativeService.showInFolder(path)` shows a file in Finder, File Explorer or a Linux desktop's own file manager, and says when it could not. In the main process it is `showInFolder(path, { Utils })`.
+
+  If you wrote a `NativeHost` of your own, it has two more requests to answer, `showInFolder` and `badge`, and two more capabilities by the same names.
+
+- ff8336d: A desktop app can have a tray icon, and shortcuts that work whatever application is in front.
+
+  `desktopTray({ Tray, ffi, title, image, icon, menu, onAction })` puts an icon in the macOS menu bar, the Windows notification area or a Linux panel, with a menu that can be an observable. `tray.shown` says whether the person can see it, which a Linux desktop may not allow, so an app does not close its last window into a tray that is not there. On Windows it also puts right a fault of Electrobun 2.0.8, whose tray menu opens there and does nothing (blackboardsh/electrobun#649).
+
+  `globalShortcuts({ GlobalShortcut })` sets a shortcut by name, so the person can choose its keys, and answers why when one is refused. It reads the keys before Electrobun does: there, `Cntrl+L` would take a bare L from every application, and on Linux a key it does not know can end the app.
+
+  `app.show()` brings the window the person last used to the front, or opens one when there is none. Give the transport your `open` returns a `show` for it. An app that goes on with no window also needs `runtime: { exitOnLastWindowClosed: false }` in `electrobun.config.ts`:
+
+  ```ts
+  import * as ffi from 'bun:ffi';
+  import { GlobalShortcut, Tray } from 'electrobun/main';
+  import { desktopTray, globalShortcuts } from 'gesso-electrobun/desktop';
+
+  const tray = desktopTray({
+    Tray,
+    ffi,
+    title: 'Juniper Stock',
+    image: 'views://assets/tray.png',
+    icon: 'views://assets/tray.ico', // Windows
+    menu: [
+      { label: 'Open Juniper Stock', action: 'open' },
+      { label: 'Quit', action: 'quit' }
+    ],
+    onAction: action => (action === 'open' ? app.show() : process.exit(0))
+  });
+
+  const why = globalShortcuts({ GlobalShortcut }).set('open', 'CommandOrControl+Shift+Space', () => app.show());
+  if (why !== null) console.warn(`No shortcut opens the window: ${why}`);
+  ```
+
+- 31da0c3: Desktop windows can open where the person left them. `rememberWindows({ file, fs, displays })` in `gesso-electrobun/desktop` keeps each window's position, size and whether it was maximized, by a name you give each kind of window. A window whose display has gone opens on one that is there. The Electrobun template uses it; in an app you already have, it goes around the window that `open` makes:
+
+  ```ts
+  const place = memory.place('main', { width: 980, height: 660 });
+  const window = new BrowserWindow({ frame: place.frame /* … */ });
+  place.follow(window);
+  ```
+
+- e6d29c9: Things can be dragged out of an application, into another one or a folder.
+
+  `dragOut` goes on the element, with what is carried: text, HTML, a link, files, or a function that answers with them.
+
+  ```tsx
+  <text text={order.id} modifiers={[dragOut({ data: { text: order.id, url: orderUrl(order) } })]} />
+
+  <box modifiers={[dragOut({ data: async () => ({ files: [{ name: 'Sales.csv', bytes: await exportSales() }] }) })]} />
+  ```
+
+  Text and links leave every browser and desktop window. Files leave a desktop window on macOS and Windows, as many as you like, and one at a time on Linux; Chrome and Edge take one file on macOS and Windows, and a picture leaves every browser. `onEnd` hears what became of it, and `payload` lets your own `dropTarget`s take the same drag.
+
+  In a desktop app, pass Electrobun's `ffi` to `electrobunNative` for files on macOS and Windows, as the template does.
+
+  If you wrote a `NativeHost` of your own, it has two more requests to answer, `stageFiles` and `dragFiles`, and one more capability, `dragFiles`.
+
+### Patch Changes
+
+- 2fe0676: The desktop README and the Electrobun template's README say what has run on macOS and Windows. Both said nothing had. Gesso's CI opens the template in a real window on macOS (Apple silicon and Intel), Windows and Linux for every change; what is still missing is a person using it on macOS or Windows.
+- 8f20457: A desktop project made with the Electrobun template runs its main process on Bun, which is Electrobun's default. It ran on Cottontail, which Electrobun calls experimental. To move a project you already have, change `electrobun.config.ts`:
+
+  ```ts
+  build: {
+    mainProcess: 'bun', // was 'cottontail'
+    bun: { entrypoint: 'src/main/index.ts' } // was `cottontail: { … }`
+  }
+  ```
+
+- 1aea53e: Print a component, or save it as a PDF file. `exportPdf(<Invoice order={order} />)`, from `gesso-framework/export`, lays a component out on paper and cuts it into pages between lines and boxes. The file has sharp shapes and words that can be selected, searched and copied, in any font and script the screen can draw. `page`, `margin`, `landscape`, `scale`, `header` and `footer` say how the paper is used, and a list starts each of its parts on a new page.
+
+  `native.print(await exportPages(<Invoice order={order} />))` shows the print dialog with the same pages. A macOS desktop window has no print dialog, and answers `unsupported`.
+
+- ff8336d: Letting a window follow its display's rate no longer risks freezing a Linux application. The GTK thread was asked to wait, and other code could run before it was let go: a call to Electrobun from there, setting a tray's menu among them, waited for that thread for good.
+- Updated dependencies [501597a]
+- Updated dependencies [ff8336d]
+- Updated dependencies [31da0c3]
+- Updated dependencies [ff17ebe]
+- Updated dependencies [678b0a7]
+- Updated dependencies [e6d29c9]
+- Updated dependencies [feeeec3]
+- Updated dependencies [1aea53e]
+- Updated dependencies [c7d36b6]
+- Updated dependencies [39d42f8]
+- Updated dependencies [f539fbe]
+- Updated dependencies [feeeec3]
+- Updated dependencies [0a5a39e]
+- Updated dependencies [c7d36b6]
+- Updated dependencies [446615c]
+- Updated dependencies [63009c4]
+- Updated dependencies [a631ffa]
+- Updated dependencies [4de73c8]
+- Updated dependencies [f539fbe]
+- Updated dependencies [6f40c18]
+- Updated dependencies [a631ffa]
+- Updated dependencies [1e2725a]
+- Updated dependencies [fe890dd]
+- Updated dependencies [cab0008]
+  - gesso-framework@0.14.0
+  - gesso-core@0.14.0
+
+## 0.13.0
+
+### Minor Changes
+
+- 8a5e645: `systemColorScheme()` in `gesso-electrobun/desktop` reads the desktop's own light or dark setting in the main process and follows it, for `createDesktopApp({ colorScheme })`. On Linux it asks the freedesktop portal, then GNOME's settings, then the GTK theme's name, and hears changes from the portal; on macOS and Windows it reads the system setting every five seconds. A WebKitGTK window reported light on a desktop made dark through the portal, because WebKitGTK follows the GTK theme only. The Electrobun scaffold now starts in the desktop's appearance and follows it.
+- a280b81: `keepWebView2Running(ffi)` keeps a Windows window's page running while it is hidden or covered, as `keepRunningWhenCovered` does on macOS. WebView2 slows a hidden page's timers to one a second, stops its frames, and counts a covered window as hidden, so an agent's calls crawled while the person's AI app was in front. Called before the first window is made, it sets `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` to Electrobun's own arguments (the same in 2.0.1 and 2.0.8) with Chromium's switches for a hidden page added, in the process's own environment through kernel32. It does nothing on macOS and Linux, and leaves a value the person set. Not yet run on a Windows computer.
+
+  `standardMenu` keeps the Mac's own items to the Mac. On Windows and Linux the first menu is File, ending with Quit, Window has Minimize alone, and Edit has no Paste and Match Style; before, Windows got an application menu with About, Hide, Hide Others and Show All, and Window's Zoom and Bring All to Front, which Electrobun does not do there. It takes the platform as a third argument, for a check on another system.
+
+### Patch Changes
+
+- fdb4c22: Ship an Electrobun application, signed and self-updating. `keepUpToDate` in `gesso-electrobun/desktop` looks for a newer release shortly after launch and every six hours, downloads it in the background and asks with a native dialog (`messageBoxRestart`, Later by default) before restarting into it. An optional `verify` can refuse a download first, and `signingTeam` with `macSignedBySameTeam` hold a signed Mac application to updates signed by its own Apple team. It does nothing in a dev build or one with no release url. The Electrobun template now calls it, signs and notarizes on macOS and signs on Windows when the build's environment carries the credentials, and comes with a release workflow that builds five desktop targets (no Intel Mac until Electrobun 2.0.5) from a `v<version>` tag onto a draft GitHub Release, plus a `RELEASING.md` that lists every credential and where it comes from.
+- 66a8132: Add `NativeService`: file pickers, the clipboard, notifications, menus and deep links, asked for the same way in a browser tab and in a desktop window. A tab answers with the web's own APIs; an Electrobun window answers with the operating system's when the shell is given `native: bridge.native` and `createDesktopApp` is given `native: electrobunNative({ Utils, ApplicationMenu, ContextMenu, events, readFile })`. `capabilities` says what the host cannot do (a browser and Linux have no menu bar, a browser gives no paths), and `menu` with `activate` let an app draw its own menu bar from the same source. `createDesktopApp` sends menu clicks and deep links to the front window (`setFrontWindow`), and keeps a deep link that arrives before any window is listening.
+- 6ea703f: A desktop window closed from its title bar is noticed. Only `handle.close()` was, so a window the person closed stayed in `windows` and `windowCount`, its channels went on being served, menu clicks and deep links could go to it, and `onLastWindowClosed` never fired. What `open` returns takes two more functions, `onClosed` and `onFocused`, and the Electrobun template passes both. In an app you already have, add them beside `close`:
+
+  ```ts
+  onClosed: closed => window.on('close', closed),
+  onFocused: focused => window.on('focus', focused)
+  ```
+
+- Updated dependencies [2669018]
+- Updated dependencies [9ee8a21]
+- Updated dependencies [3ab0f3e]
+- Updated dependencies [a43bf7a]
+- Updated dependencies [b6ef2a4]
+- Updated dependencies [329d4ef]
+- Updated dependencies [b7cdaf1]
+- Updated dependencies [010b041]
+- Updated dependencies [f8aa521]
+- Updated dependencies [602860a]
+- Updated dependencies [11970a3]
+- Updated dependencies [30a797b]
+- Updated dependencies [c23cbde]
+- Updated dependencies [b4d68f0]
+- Updated dependencies [87b1567]
+- Updated dependencies [4147807]
+- Updated dependencies [78c51c4]
+- Updated dependencies [27a73db]
+- Updated dependencies [f7c9f4b]
+- Updated dependencies [4805dfd]
+- Updated dependencies [2684bd1]
+- Updated dependencies [66a8132]
+- Updated dependencies [bf3a242]
+- Updated dependencies [eda3041]
+- Updated dependencies [869a307]
+- Updated dependencies [20549c4]
+- Updated dependencies [52c1ade]
+- Updated dependencies [976a126]
+- Updated dependencies [7b044f5]
+- Updated dependencies [bdb0614]
+- Updated dependencies [757c4c5]
+- Updated dependencies [97fa1fd]
+- Updated dependencies [05afb5b]
+- Updated dependencies [e141e72]
+- Updated dependencies [0d18aef]
+- Updated dependencies [602860a]
+- Updated dependencies [b32154f]
+- Updated dependencies [ac063a5]
+- Updated dependencies [602860a]
+- Updated dependencies [625a4fe]
+- Updated dependencies [07a8ad0]
+- Updated dependencies [82198a2]
+- Updated dependencies [7c06fdf]
+- Updated dependencies [4bfe766]
+- Updated dependencies [88f4b01]
+- Updated dependencies [7b044f5]
+- Updated dependencies [fd3c6e9]
+- Updated dependencies [f71be4b]
+- Updated dependencies [df58fa9]
+- Updated dependencies [b2675fb]
+- Updated dependencies [a069ca4]
+- Updated dependencies [f892dc5]
+- Updated dependencies [3ab0f3e]
+- Updated dependencies [003e598]
+- Updated dependencies [df48d9f]
+- Updated dependencies [7b5e082]
+- Updated dependencies [72d4ab5]
+  - gesso-framework@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes

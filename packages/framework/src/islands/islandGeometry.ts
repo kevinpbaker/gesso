@@ -1,4 +1,5 @@
-import { compareKeys, paintKey, pointerEventsOf, UiNodeType, type UiNode } from 'gesso-core';
+import { UiNodeType, type UiNode } from 'gesso-core';
+import { compareKeys, paintKey, pointerEventsOf } from 'gesso-core/internal';
 import type { IslandRect } from './IslandProtocol';
 
 /**

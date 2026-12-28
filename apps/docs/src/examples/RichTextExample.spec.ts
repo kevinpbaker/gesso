@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { UiNodeType, selectableTextOf, textContentOf } from 'gesso-core';
+import { UiNodeType, textContentOf } from 'gesso-core';
+import { selectableTextOf } from 'gesso-core/internal';
 import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';

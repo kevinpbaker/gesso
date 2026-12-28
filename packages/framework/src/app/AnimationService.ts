@@ -1,9 +1,6 @@
 import { EMPTY, type Observable } from 'rxjs';
 
 import {
-  AnimationDriver,
-  UiSpring,
-  createTween,
   durationIn,
   easingIn,
   springIn,
@@ -19,6 +16,7 @@ import {
   type UiSpringToken,
   type UiClock
 } from 'gesso-core';
+import { AnimationDriver, UiSpring, createTween } from 'gesso-core/internal';
 import { internalState } from '../InternalState';
 
 /** A duration named from the motion vocabulary, or milliseconds outright. */

@@ -1,5 +1,396 @@
 # gesso-framework
 
+## 0.14.0
+
+### Minor Changes
+
+- ff8336d: A desktop app can come back from a crash, of a window or of the whole application.
+
+  A window's page runs in a process of its own, and when that process died the window froze for good. Give the transport your `open` returns a `reload`, and `createDesktopApp` notices within about 10 seconds (`pageTimeoutMs`) and loads the page again at the route it was at. It shows what it showed, because the application layer is in the main process; a scroll offset, or text no channel has heard of, is lost. `onPageLost` says when it happens.
+
+  `rememberSession({ file, fs, events })` keeps what was going on for the next run, should this one be killed or throw: the open windows and their routes, and any value you `keep` by name. The Electrobun template does both. In an app you already have:
+
+  ```ts
+  const session = rememberSession({
+    file: join(Utils.paths.userData, 'session.json'),
+    fs,
+    events: Electrobun.events
+  });
+  const draft = new BehaviorSubject(session.kept<string>('draft') ?? '');
+  session.keep('draft', draft);
+
+  const app = createDesktopApp({
+    session,
+    open: (receive, handle) => {
+      // …the RPC and the window
+      return {
+        // …what it returns now
+        reload: route => window.webview.loadURL(withWindowRoute('views://mainview/index.html', route))
+      };
+    }
+  });
+  if (!app.restoreWindows()) app.openWindow();
+  ```
+
+  `serveRemoteChannels` now serves a page that is loaded again over the same transport as a new page. The connection of the page before it used to stay open and patch the new one's channels as well. If you drive it yourself, it has `ping`, `onAlive`, `onRoute` and `onReload` to do the same with.
+
+- 31da0c3: `NativeService.saveFile({ name, contents, accept })` asks where to save a file and writes it there. A desktop window shows the system's own save dialog, which Electrobun does not have: `NSSavePanel` on macOS, `GetSaveFileNameW` on Windows, and on Linux the desktop portal's, or `zenity` or `kdialog` without one. A browser tab uses its save picker, or a download. The answer tells a save that failed from one the person cancelled. The main process can ask for itself with `showSaveDialog` from `gesso-electrobun/desktop`.
+
+  In an app you already have, give `electrobunNative` two more things:
+
+  ```ts
+  import * as ffi from 'bun:ffi';
+
+  electrobunNative({
+    Utils,
+    // …what it has now
+    writeFile: (path, bytes) => Bun.write(path, bytes),
+    ffi
+  });
+  ```
+
+  If you wrote a `NativeHost` of your own, it has a `save` request to answer (`nativeUnsupported(why)` will do), and `NativeCapabilities` has a `saveDialog` to fill in.
+
+- ff17ebe: A desktop app can draw its own title bar, put a count on its icon, and show a file in its folder.
+
+  `WindowTitleBar`, from the new `gesso-electrobun/title-bar`, is a title bar your page draws, with room for your own controls in it. It moves the window when dragged, maximizes it when pressed twice, and has the window's buttons on Windows and Linux; a Mac keeps its own. The page registers `windowDragIsland`, and the main process makes the window with `drawnTitleBar()` and returns it as `window`:
+
+  ```tsx
+  // the render worker
+  <WindowTitleBar title="Juniper Stock">
+    <Button label="Share" size="small" variant="plain" onClick={share} />
+  </WindowTitleBar>;
+
+  // the window
+  createApp({ islands: [windowDragIsland] /* … */ });
+
+  // the main process, in `open`
+  const window = new BrowserWindow({ ...drawnTitleBar(), title: 'Juniper Stock' /* … */ });
+  return { window /* … */ };
+  ```
+
+  `app.setBadge(3)`, or `NativeService.setBadge(3)` in a screen, puts a count on the application's icon: in the Dock, over the taskbar button on Windows, on a Linux panel that shows one, and on an installed web app. Pass Electrobun's `Dock` to `electrobunNative` for macOS.
+
+  `NativeService.showInFolder(path)` shows a file in Finder, File Explorer or a Linux desktop's own file manager, and says when it could not. In the main process it is `showInFolder(path, { Utils })`.
+
+  If you wrote a `NativeHost` of your own, it has two more requests to answer, `showInFolder` and `badge`, and two more capabilities by the same names.
+
+- 678b0a7: The devtools panel opens inside your app while you develop it. Press `Alt+Shift+D`, or the button in the corner, and the node tree, a node's report, the streams, the workers' consoles and the frame profiler open beside the app, which gets smaller to make room. Before, the panel had to be put on the page by hand, or loaded as an extension built from the repository, and a desktop window could not have the extension at all.
+
+  - **With `gesso-vite-plugin`** there is nothing to add: a dev server puts the panel in the page of a project that has `gesso-devtools` installed. `gesso({ devtools: { button: 'top-right', shortcut: 'Mod+J' } })` changes the corner and the key, and `devtools: false` leaves it out. A browser that a test drives has no button.
+  - **In a desktop window** made from the Electrobun template, `hutch run dev` and `hutch run start` have it. An app you already have needs `gesso-devtools`, a few lines in its view and `--mode development` on two scripts; [the devtools panel](https://gesso-docs.vercel.app/tooling/the-devtools-panel#in-a-desktop-window) has them.
+  - **Anywhere else**, `mountDevtools(app)` from `gesso-devtools` is the one call.
+
+  A production build has no trace of it. The panel in the page listens to nothing from outside the page; only `connectDevtools`, which the Chrome extension needs, still does.
+
+  The frame profiler also says how often the display refreshes, beside the frames the app drew. `createApp` and `createSyncApp` apps say which `element` they are mounted in.
+
+- e6d29c9: Things can be dragged out of an application, into another one or a folder.
+
+  `dragOut` goes on the element, with what is carried: text, HTML, a link, files, or a function that answers with them.
+
+  ```tsx
+  <text text={order.id} modifiers={[dragOut({ data: { text: order.id, url: orderUrl(order) } })]} />
+
+  <box modifiers={[dragOut({ data: async () => ({ files: [{ name: 'Sales.csv', bytes: await exportSales() }] }) })]} />
+  ```
+
+  Text and links leave every browser and desktop window. Files leave a desktop window on macOS and Windows, as many as you like, and one at a time on Linux; Chrome and Edge take one file on macOS and Windows, and a picture leaves every browser. `onEnd` hears what became of it, and `payload` lets your own `dropTarget`s take the same drag.
+
+  In a desktop app, pass Electrobun's `ffi` to `electrobunNative` for files on macOS and Windows, as the template does.
+
+  If you wrote a `NativeHost` of your own, it has two more requests to answer, `stageFiles` and `dragFiles`, and one more capability, `dragFiles`.
+
+- feeeec3: `ErrorBoundary` draws a fallback in place of its children when something in them fails to build, and the rest of the screen goes on: a component whose body throws, a stream of children that throws or fails, and a stream bound to a property, or handed to a component, that fails. The fallback receives the error and a `retry` that builds the children again from nothing. `onError` still hears each failure, the nearest boundary takes it, and a boundary adds no box to the layout.
+
+  ```tsx
+  <ErrorBoundary fallback={({ retry }) => <Button label="Try again" onClick={retry} />}>
+    <Orders />
+  </ErrorBoundary>
+  ```
+
+- 1aea53e: Print a component, or save it as a PDF file. `exportPdf(<Invoice order={order} />)`, from `gesso-framework/export`, lays a component out on paper and cuts it into pages between lines and boxes. The file has sharp shapes and words that can be selected, searched and copied, in any font and script the screen can draw. `page`, `margin`, `landscape`, `scale`, `header` and `footer` say how the paper is used, and a list starts each of its parts on a new page.
+
+  `native.print(await exportPages(<Invoice order={order} />))` shows the print dialog with the same pages. A macOS desktop window has no print dialog, and answers `unsupported`.
+
+- c7d36b6: Save a component as an SVG file. `exportSvg(<Plan rooms={rooms} />, { width: 800 })`, from the new `gesso-framework/export`, lays the component out off screen and writes what the canvas draws as shapes and text: sharp at any size, with words that can be selected, your loaded fonts and the pictures inside. `text: 'shapes'` turns letters into outlines for a program without the fonts. An application that does not import it carries none of it.
+
+  `renderFrame` takes `transparent`, which leaves out the background behind the component.
+
+- 39d42f8: Text can be hyphenated. `hyphens="auto"` on a `<text>` breaks a word that does not fit its line by the rules of the text's language (`lang`), and draws the hyphen. Say which languages your app hyphenates, and each is loaded when a text first needs it:
+
+  ```tsx
+  renderRoot(App).useHyphenation({
+    en: () => import('gesso-core/hyphenation/en-us'),
+    de: () => import('gesso-core/hyphenation/de')
+  });
+
+  <text text={description} lang="de" hyphens="auto" />;
+  ```
+
+  There are rules for American and British English, Dutch, French, German, Italian, Portuguese and Spanish, and `hyphenator` from `gesso-core/hyphenation` makes one from any TeX patterns. An app that hyphenates nothing loads none of it.
+
+  A soft hyphen (`U+00AD`) in a text is now a place its word may break, with a hyphen drawn there, as in a browser. It was never broken before. `hyphens="none"` keeps it that way.
+
+  A tab in a text now reaches the next tab stop, every 8 spaces of its font or every `tabSize`, as in a browser. It was drawn one space wide. A `<text>` or a field that holds tabs is laid out differently from this version on.
+
+- 63009c4: A component can learn whether a command worked. `ctx.channel(Notes).request.save(note)` sends the command that `send.save(note)` sends and returns a promise: it resolves with what the handler returned once the handler has finished, and rejects with the message, name and stack of what it failed with. A save button no longer needs a status key of its own, and a load can return its data: `resource(id, key => shop.request.product(key))`.
+
+  ```ts
+  commands: {} as { save(note: Note): Promise<void>; load(id: string): Promise<Note | null> }
+
+  try {
+    await notes.request.save(draft);
+  } catch (error) {
+    problem.value = (error as Error).message;
+  }
+  ```
+
+  The view already holds what the command published when the promise settles. Any command can be requested, also one that declares `void`. A request is rejected when its provider stops, when a remote bridge or host is disposed, or when nothing serves the channel. It has no time limit.
+
+  Also:
+
+  - An `async` command that rejects after it was only sent now reaches `onError` as a `channel` error. It was an unhandled rejection in the application worker, which nothing outside that worker heard. An AI agent that sent one is told it failed.
+  - `send` is typed as returning nothing for every command. One declared to return a promise used to say so on `send` too, where awaiting it waited for nothing: use `request`.
+  - `ChannelHostMessage` has a new member, `channel:answer`. Code that sits on a channel's port and reads its messages needs a case for it.
+
+- a631ffa: `DataGrid` and `DataTable` can show rows that are not in memory. Give either one a `source`, made with `rowSource`, and it loads the rows as they are scrolled to, sorts and filters them where they are kept, and needs no request ids:
+
+  ```tsx
+  const orders = rowSource({
+    load: (query: RowQuery<string>) => shop.request.orders(query),
+    by: order => order.id,
+    filter: ''
+  });
+
+  <TextInput label="Find" onChange={text => orders.filterBy(text)} />
+  <DataGrid columns={COLUMNS} source={orders} />
+  ```
+
+  `load` is asked for `{ start, limit, sort, filter }` and answers `{ rows, total }`, from a channel request, a `fetch` or an array. `pagesOf(rows, { matches, compare })` is that answer for an array, on either thread. `orders.edit(index, change, save)` draws a change at once and puts it back when the save is refused, `orders.error` says why a load or a save failed, and `orders.loading`, `reload` and `retry` do what they say. The rows on screen stay until their replacement has loaded, a late answer is dropped, and what a fast scroll passes over is never asked for.
+
+  Also:
+
+  - A `DataGrid` column with `sortable` sorts from its header, and from the keyboard with Alt+Shift+Up and Alt+Shift+Down. A grid without a source is told what to draw with `sort`, and asks through `onSortChange`.
+  - `onRowsInView` on `DataGrid` and `DataTable` says which rows are mounted as the person scrolls.
+  - `rowCount` and `getValue` on `DataGrid`, and `rows` on `DataTable`, are now optional, because a `source` takes their place.
+
+- 4de73c8: `DataGrid` and `DataTable` can put their rows in groups, under headings that open and close. Name the column on the `rowSource` they draw:
+
+  ```tsx
+  const orders = rowSource({
+    load: query => shop.request.orders(query),
+    by: order => order.id,
+    group: 'status',
+    groupsOpen: false
+  });
+
+  <DataGrid columns={COLUMNS} source={orders} />;
+  ```
+
+  `orders.groupBy(column)` groups by another column or, with `null`, by none, and `orders.setOpen(value, open)` and `orders.setAllOpen(open)` open and close from your own controls. A heading opens from a click, Enter, Space or the arrows, and is announced as expanded or collapsed. `groupLabel` on either grid says what it reads.
+
+  Sorting orders the rows within each group, a filter and a reload keep closed what was closed, and only rows in view are loaded, so a closed group of a million rows costs nothing. The query that `load` is given has a `group`, and its answer then has `groups: [{ value, count }]` beside `rows` and `total`. `pagesOf` answers that for an array, and `groupValue` groups by something no column holds, such as a month.
+
+  With groups, an index is a place in the grid with the headings counted, in `onCellChange`, in `selectedRow` and on the source alike. `orders.groupAt(index)` is the heading at one, and `orders.total` counts the rows without them.
+
+- f539fbe: A screen reader can scroll a Gesso app and step its values.
+
+  - **Scrolling.** The hidden element for anything that scrolls now scrolls itself, and the app follows it. A reader's cursor moving on to something out of sight brings it into view, its page commands work, and a lazy list makes the next rows as it is read. Before, only moving focus scrolled anything. A scroll container with no role and no label has a record of its own, without either.
+  - **Values.** "Increment" and "decrement" on a slider, and in Safari on a number field, now step that control, wherever focus is. The key Chrome and Safari make for it used to go to whatever had focus. A component of your own that answers the arrow keys needs only a role and a `valueNow`.
+
+  A scrolled frame also sends less: how far the container is scrolled, and no longer every row's box.
+
+  If you read `onSemantics` updates yourself, `boxes` no longer has what only scrolled. Take each container's place from `scrolls`, and add `scrolled` to a box to get one that a scroll does not change. `UiSemanticsAction` has the new actions `increment`, `decrement`, `scroll` and `key`.
+
+- 6f40c18: A route can load its screen when it is first opened: `route({ path, load: () => import('./Reports'), pending, failed })`. `pending` is drawn until the screen is here, and `failed` receives the `error` and a `retry` when it does not load or its body throws. The screens in a nested route load side by side, a loaded screen is kept, and `RouterService.preload(route)` fetches one ahead. An app starts without the screens nobody has opened. `RouteOptions` is now a type rather than an interface.
+- 1e2725a: Misspelled words are marked in a field with `spellCheck`, which a `TextArea` has on. The marks are the browser's own, in Chromium, Firefox and WebKit, in the language of `lang`. The browser always checked the field's text, but in a hidden element, so nobody saw the marks.
+
+  Browsers tell no page which words are misspelled, so the shell lays its own text field over the one being edited, see-through but for the marks. Only the field being edited shows them, and Chrome and Edge start once something is typed in it. A field with runs of different fonts, sizes or weights shows none. The code loads with the first such field.
+
+  `EditingState` has a new `look`, which says how the text of a spellchecked field is laid out. A shell of your own can ignore it.
+
+### Patch Changes
+
+- f539fbe: A `LazyList` whose rows are components opens at its first row on a slow machine. When building the page had already taken half a frame, the rows were laid out before they were built, their height was taken as nothing, and the list opened some twenty rows down with no way back up.
+- feeeec3: Three failures to build are now reported to `onError` as `build`. A stream handed to a component as an input that failed was thrown on its thread as an uncaught error, naming no component. A component that threw in a later slice of a `staged` build did the same, and left the rest of the staged screen unbuilt and hidden. And a failure under a component given a subject that had itself failed was lost, because describing the component read the subject. `UiBuildFailure` has `building`, the nodes being built as it failed.
+- 0a5a39e: Test a real Gesso app in a browser with ordinary Playwright code.
+  Playwright could always find a control by its role and name, but a click
+  on it failed: the canvas is on top of the element Playwright found, so it
+  waited for that to change until the test timed out.
+
+  `withGesso(page)`, from the new entry `gesso-testing/playwright`, changes
+  that for one page. `getByRole('button', { name: 'Save' }).click()` then
+  scrolls the control into view, waits for it to be enabled and still,
+  checks that nothing the app draws covers it, and presses the canvas with
+  a real pointer. `fill`, `check`, `press`, `hover`, `dragTo` and `tap` work
+  too, and an element of the page's own behaves as it did. Put it in a
+  fixture once and the tests need nothing else. The new page
+  [Testing in a browser](https://gesso-docs.vercel.app/guide/browser-tests)
+  shows how.
+
+  For it, the accessibility mirror takes one more action, `reveal`: the
+  node scrolls into view, and `UiSemanticsUpdate.reached` says what a press
+  at its centre would reach. The hidden field an editable is typed through
+  carries `data-gesso-editing`.
+
+- 446615c: Going quickly from one `NativeInput` to the next no longer takes focus back to the first, which put what was typed next in the wrong field.
+- a631ffa: A `LazySheet` whose row count fell to 0 went on drawing its last rows. It now lets them go and keeps its header, so a `DataGrid` with no rows still shows its columns. One with fewer rows than it freezes drew nothing, and now draws the rows it has. An application with no `LazySheet` no longer loads its code, which takes 2.4 kB off the render worker.
+- cab0008: Typing, and anything else that draws a frame, is quicker in WebKit where there is no graphics card behind it, as in a Linux desktop window without one. Taking each frame off the GPU there took 45 ms for a window of 880 by 840, and takes 2 now that such a browser draws on the processor. The render worker finds out which is quicker before its first frame. Safari on a Mac is as it was.
+- Updated dependencies [501597a]
+- Updated dependencies [e6d29c9]
+- Updated dependencies [1aea53e]
+- Updated dependencies [c7d36b6]
+- Updated dependencies [39d42f8]
+- Updated dependencies [feeeec3]
+- Updated dependencies [0a5a39e]
+- Updated dependencies [c7d36b6]
+- Updated dependencies [f539fbe]
+- Updated dependencies [a631ffa]
+- Updated dependencies [1e2725a]
+- Updated dependencies [fe890dd]
+- Updated dependencies [cab0008]
+  - gesso-core@0.14.0
+
+## 0.13.0
+
+### Minor Changes
+
+- 3ab0f3e: An agent's call over MCP is answered in words alone by a tool that lists no `outputSchema`: the application's own tools, `tokens_view`, `render_frame` and the component catalog. A tool of the application's can list one (`AgentToolDefinition.outputSchema`), and its data is sent. A program that reads a tool's data without one asks for it with `_meta: { 'gesso/structured': true }` (`STRUCTURED_META`).
+- a43bf7a: `onError` hears what fails to build. A stream bound to a property or to a node's children that threw, a screen whose component threw as the router showed it, and a modifier that threw reached only the console of the thread they happened on, so a route that never opened looked like a button that did nothing. Each now arrives with the new source `build`, naming the part and the node, in the error overlay as well.
+
+  A single-thread app's `onError` also hears a frame that threw, which only a render worker's did. Its listener's `source` is now `'renderer' | 'listener' | 'build' | 'frame'`, exported as `SyncErrorListener`. A `switch` over every `RuntimeErrorSource` needs a case for `build`.
+
+- 010b041: `InspectionService.textLines(node)` says where a text node's lines are drawn, each in the node's own box, as the renderer lays them out. A text stretched across its row, or given a width, is wider than its words; a tool that compares it with a web page, where a text is where its words are, can read where they are.
+- 4805dfd: An application that designs in several themes can name them for an agent. `DesignThemes` (what `renderThemesWith` returns) takes `named`, each theme by its name with a light side and maybe a dark one, and `drawn`, the name of the one `light` and `dark` belong to. `render_frame` and `tokens_view` then take `theme: "Ink"` for that theme's light side, or `"Ink dark"`, in any case, and say the name in their answer ("in the Paper light theme"). A name the design does not have is refused with the names it has. `designedThemeProblem` says why a `theme` names nothing, and `designedTheme` gives the colour scheme it draws in as `scheme`.
+- bf3a242: Play motion inside motion on the page. A node that moves inside another moving node was left to the worker with it, so a card fading in on a screen being pushed froze whenever the worker was busy. Now MotionLifts lifts both when the outer node only moves and scales (no turn, no fade). The outer node's picture leaves the inner one out, and the inner one is sent from that picture's walk with `within`, its place and the clips between them as they are with the outer node at rest. The page moves it with the outer node's motion, then plays its own, on the page and in a page-scrolled surface. `setMotionLift` takes the outer node as a third argument; `motionLiftWithin` and `holdsNestedLifts` read it back. Where the page cannot move it with the outer node, both are drawn by the worker and counted as the `nested` refusal.
+- 869a307: `pageMotion={false}` keeps the motion of a node, and of everything in it, on the render worker. Motion the page can play is played there by default; this is the way out for a subtree whose motion the worker has to draw each frame.
+- 20549c4: The page shows the render worker's frames (`presentFrames`, on by default with Canvas2D). The worker draws into a canvas of its own and sends each frame, copied whole, with what it changed for the surfaces; the page applies both in one task, so a frame and the lifts it sent show on the same refresh. A canvas handed to the worker shows its frames when the browser takes them, which a busy worker can hold back: on CI's runner a frame came more than a second after its lifts, and the page played a node over the frame before, where an older copy of it still stood. One frame is with the page at a time; frames drawn meanwhile leave as the newest one with all their changes. WebGPU, or `presentFrames: false`, keeps the transferred canvas.
+- 52c1ade: Every `ScrollView` is page scrolled by default. The page scrolls it on its own frame, so a busy render worker no longer holds the scroll back. The builder now decides this as it builds each view: the view's own `pageScroll`, else the nearest ancestor's new `pageScrollDefault` property, else `pageScrollByDefault`, which is now on. `pageScrollDefault={false}` on a box keeps every view under it in the worker. `LazyColumn`, `LazyRow`, `LazyGrid` and `VirtualSheet` are unchanged.
+
+  The box that holds a page-scrolled view's children is the builder's, and the tree is shown without it. The devtools tree, `InspectionService.nodesAt` and the nodes under the pointer list the view's children directly under the view. Code that walks nodes with `firstChild`, `nextSibling` and `parent` finds the box. `shownChildren`, `shownParent` and `isImplicitNode` walk past it.
+
+- e141e72: Named pictures can be drawn on a picture worker. `definePictures` names the picture components, `pictureRoot` is the picture worker's entry, and `createApp({ pictureWorker })` starts it beside the render worker with a channel between them. `Picture` asks for one by name when it is in view, at its size in device pixels, in the theme, scheme and fonts where it is shown. It keeps drawn pictures within `PICTURE_MEMORY_BUDGET`. With no picture worker, `renderRoot(App).usePictures` lets the render worker draw them itself, one picture per task.
+- 0d18aef: An anchored node can move along its anchor's edge from where its placement lines it up: `anchorAlignOffset` on a node, `alignOffset` on an overlay entry and on `Popover`. A positive value moves it in from a `-start` or `-end` edge, toward the anchor's middle; a negative one moves it out past that edge. A menu that opens from a button inside a bar can now line up with the bar's edge rather than the button's, as Mockz's menu does from the mark inside its Find pill. It has no effect when centred, and the node is still kept inside its containing block. In right-to-left text it moves the same way from the edge it lines up with.
+- 602860a: `Presence` takes `holdUntilEntered`: a child that is leaving stays still until every child that arrived with it or after it has finished its enter, then goes. A crossfade no longer lets what is behind the two show through halfway.
+- 602860a: `render_frame` given no width draws a module at the frame the application names for it (`renderFramesWith`), and says so first. A module that names none still needs a width. `ui_screenshot` now shows what a board draws; before, every board in it was empty.
+- 07a8ad0: `renderRoot(App).capture(scale?)` answers with the window as last drawn, as a PNG, with what the page draws under the app's canvas in it. For an application that keeps a picture of itself, such as an editor that shows its last board while the next one loads. Before, only an agent's `ui_screenshot` could take one.
+- 7c06fdf: In development, a render-worker task that takes longer than 50 ms is now reported, with what took the time: each component that built or reconciled in it (and the line that used it), each frame phase, each font face parsed and each picture drawn, the most first, with the time spent in each alone. The render worker's console says it at most once in two seconds, the devtools panel shows it in its console, and `InspectionService.slowTasks` emits each one. Gesso watches tasks once the JSX development runtime is used, which a production build never does: a production build does not carry the code that times tasks, and each frame and component reads one empty field. `watchSlowTasks(true)` or `watchSlowTasks({ thresholdMs })` turns the reports on in any build, and `globalThis.__GESSO_SLOW_TASKS__ = false`, set before the first element is made, keeps them off in development.
+- 88f4b01: A `staged` node builds a large subtree over several tasks. A component that mounts in it after the task has built for 8 ms (`STAGED_BUILD_MS`) waits for a later task, and the node is not drawn, hit, focused or read out until all of it is built. Once shown whole, later updates in it are built at once. Every lazy list item and every `EmbeddedScreen` is staged. `renderFrame` waits for staged builds (`stagedBuildsPending`).
+- 7b044f5: A `position: sticky` box no longer keeps the scroll view it sticks in on the render worker. The worker sends it to the page as a layer of its own, with how it sticks (`SurfaceLayerUpdate.stick`), and the page holds it where it sticks as it scrolls, over the tiles. A scroll view with a sticky header, such as a product grid, now scrolls on the page at once. New in gesso-core: `LayoutEngine.stickyTerms`, `stickyShift`, the `StickyTerm`, `StickyTerms` and `SurfaceStick` types, and `overflowsForScrollbar` exported.
+
+  Also:
+
+  - A scroll view in the content of another the page scrolls is drawn in that one's tiles. The page placed its box where the worker last put it, so the outer camera left it behind.
+  - A scroll view in a box drawn as a picture (`rasterize`) stays on the worker. Its picture outlives it, and a surface was a hole in it.
+  - A runtime that no page shows (`renderFrame`, with no `onSurfaces`) makes no scroll view a surface. A picture drawn off screen had an empty hole where each one was.
+  - A scroll view whose content passes its box by less than half a pixel no longer counts as one with room to scroll. A rounding error kept a whole page on the worker.
+  - The page draws a surface whole on every pixel a clip of it touches, and the worker clears its box on whole device pixels. Where the two smoothed edges met, what lay under the surface showed through as a dashed line.
+
+- df58fa9: A surface's `dots` take `pattern: 'lines'` to draw a grid of hairlines, across and down, in place of dots. `size` is then a line's width. A crossing is no darker than a line. Dots stay the default.
+- f892dc5: Play motion under a turned ancestor on the page. A moving node under a rotation or a skew was drawn by the worker (the `turned` refusal) and froze while the worker was busy. Its lift now carries the turn in `base.b` and `base.c`. Its picture is drawn in its parent's layout pixels at the map's scale, and the page turns it. At rest it lands on a landing picture drawn on the screen's grid as the frame draws it (`landingAt`), so the handover matches to the pixel. Still refused: a mirrored node, and one under a clip that a turn put askew.
+
+  Also: work on a scroll layer between frames no longer draws a lifted node into the layer and lets go of it on the page. Play's first push, as its stage first scrolled, lost its screen to the worker about half the time.
+
+- 003e598: A `<channel>_view` tool's output schema now gives each view key its type and the first sentence of its description, and what is inside a key (a list's items, an object's fields) its types alone. One application's view schema was 17 KB in the tool list that every agent session reads; it is 8 KB now. `viewFieldsText(token)`, new in `gesso-framework/agent`, gives each key and each field inside it with its whole description (keys marked `@hidden` left out), so the application can serve it where its agents read guides. `briefSchema` and `firstSentence` are exported too.
+
+### Patch Changes
+
+- 2669018: A page says it is open to an agent once its app is mounted and lists its tools, also when the page loaded before its dev server could hear it. A dev server started again holds an agent's calls while its page comes back, rather than refusing them.
+- 9ee8a21: An agent is told the application's own version as it connects, with the plugin's new `agentVersion` option; it was always told 0.0.0. The screen tools (`ui_*`, `tokens_view`, `render_frame`) say what they do in about half the words, as every session reads them before its first call.
+- b6ef2a4: An autocorrection or a spelling suggestion replaces the word it corrects. It was inserted at the caret, beside the word, so "teh" corrected to "the" became "tehthe". The caret stays where it was, and the correction is one undo step. `onBeforeInput` hears which word in the new `event.replaces`, and `fireEvent.beforeInput` takes the same as its third argument.
+- 329d4ef: The page no longer draws a page-scrolled surface hidden with `visible: false` on it or above it, nor takes the wheel over it. The worker sends the hidden surfaces (`hidden`) when they change, and the page keeps their box, camera and tiles for when they show again. Before, a hidden surface stayed in the layout, so it was not gone, and the page drew its last tiles on: Mockz's side card hides the lists of the tabs not chosen, and each tab's list stayed drawn under the next.
+- b7cdaf1: `InspectionService.suppliedInputs(anchorId)` gives what a component's parent supplied for each input as it is: its data, its elements with the lines that wrote them, and its handlers. An owner report still says only plain words, since it may go to another thread.
+- f8aa521: Keep a lift's landing picture when the lift is sent again without a new picture (`keepsLanding`). The page held it only for a lift that clips cut, so a turned lift that no clip cut lost it on any such update and landed through its map, up to 45 levels off along its edges.
+- 602860a: On a Mac, a shortcut written with Alt and a letter or digit runs; Option types a character of its own there, so it never matched. Keys typed before an `autoFocus` field is first laid out go to the field and are no longer lost. A slow trackpad scroll glides, where it moved a whole pixel at a time.
+- 11970a3: A moving box that draws nothing of its own is weighed for a lift by what is drawn in it. A drawer the size of the screen that draws only its panel at the edge reached all of the screen, so anything drawn after it, a bar at the screen's foot, left its slide to the worker, which sent the whole window to the page on each frame.
+- 30a797b: The page's canvas for motion lifts is hidden while it draws none. In WebKitGTK without compositing, as the Linux app draws, a lift let go of stayed on screen after its canvas was cleared: Mockz's tour card stayed where its glide left off, over the card at rest, after Next or Back.
+- c23cbde: A lift moving inside a rounded clip, such as a tray sliding into a device frame on a stage, no longer stalls the page in WebKit. The page drew the whole box of the clips on a canvas on the processor every frame, then copied it back, which took WebKit 17 to 37 ms a lift a frame. Now only the squares of the rounded corners are cut, by masks of their coverage filled on the processor once, and the rest is drawn as a lift under square clips is.
+- b4d68f0: A motion lift lands on the frame it played. The page cuts a lift's rounded clips as the worker's tiles and kept pixels do: by their boxes on whole pixels, and in each corner through the rounded box's coverage where it falls, off the pixel grid. It no longer rounds that box to whole pixels and cuts it hard. A `rasterize` subtree in a surface's content draws its rounded clips and opacity groups into its kept pixels as seen ones; before, it cut them hard and dropped the groups, because the content is walked under a clip that lets nothing through. On the lift probe's device at a scale of 0.61, the pixels more than 16 levels from the played frame went from 41 to 6 on the page's stage, from 22 to 14 on the worker's, and from 35–41 to 0 on both kept stages.
+- 87b1567: Land a motion lift on the page with the pixels the worker's frame draws. When clips cut a lifted node at rest and its motion ends there, the worker also sends a landing picture, drawn through those clips as the frame applies them, and the page shows it once the motion ends. Cut once on the page instead, the edges of Play's device at Fit were up to 65 levels from the frame's.
+- 4147807: A lift the worker puts back is let go of when the picture that draws its node shows, not when the frame's changes arrive. A picture waits for the tiles of a surface its frame opens, and the lift let go of first left the node drawn nowhere for a refresh or two: Mockz's product tray flickered as it landed.
+- 78c51c4: The page now draws motion lifts on the GPU, on a WebGL canvas of their own: each picture is a texture, uploaded once, and a frame draws a few quads. WebKit draws a 2D canvas on the processor, in its GPU process, where the surfaces' WebGL work waited behind it: a tray sliding in over Play dropped a frame in four. Rounded corners are still cut by the same masks, faded groups are drawn together before they fade, and a lift's landing picture is uploaded while it moves rather than on the frame it lands. Lifts drawn from display lists stay on the 2D canvas, over the GPU's, and the 2D canvas draws every lift when a picture lies over a list.
+- 27a73db: A surface's `surfaceLive` display lists no longer draw over the surfaces painted after it. The page draws the lists on a canvas over the one the surfaces are on, so a menu or a side panel with a scroll box over a board had the board's selection outline drawn through it. Where a later surface fills its box, the page now clears what earlier lists drew there.
+- f7c9f4b: A surface painted over another now covers what the other's `surfaceLive` content draws. Every surface's display list is drawn on one canvas over every surface's tiles, so a card on a board showed through the list of a dialog opened over it.
+- 2684bd1: Answer the browser's own `copy` with the text selected on the canvas. The Edit menu's Copy, and Cmd+C when the canvas has focus, did nothing for static text, and the keyboard copy depended on a clipboard write that came a message after the key. The render worker now sends the selected text to the page when it changes, and the page puts it on the `copy` event's clipboard in the same task. `UiSelectionController.revision` and `GessoRuntime.onSelectionText` are new.
+- 66a8132: Add `NativeService`: file pickers, the clipboard, notifications, menus and deep links, asked for the same way in a browser tab and in a desktop window. A tab answers with the web's own APIs; an Electrobun window answers with the operating system's when the shell is given `native: bridge.native` and `createDesktopApp` is given `native: electrobunNative({ Utils, ApplicationMenu, ContextMenu, events, readFile })`. `capabilities` says what the host cannot do (a browser and Linux have no menu bar, a browser gives no paths), and `menu` with `activate` let an app draw its own menu bar from the same source. `createDesktopApp` sends menu clicks and deep links to the front window (`setFrontWindow`), and keeps a deep link that arrives before any window is listening.
+- eda3041: The page's own canvases (the surface compositor's and the lifted motion's) now go after the app's canvas in its host, not before it. They are stacked by z-index, so nothing draws otherwise; but the app's canvas is again the host's first, so an embed's `focus()` and anything that focuses the first canvas in the host focus the app, not a canvas that takes no focus. Since every scroll view became page scrolled, that was every app with one.
+- 976a126: A scroll view on a board, or under a box with a `transform`, draws right again now that every scroll view is page scrolled by default. A change inside such a view's content (a picture that loads, a popover that opens) was drawn on the canvas, under the board's tiles, which kept what they held before; it now reaches the tiles as any change in the board's content does. A scroll view under a `transform`, as a frame scaled to fit a stage, is scrolled by the render worker: the page shows a surface upright and moved only by its camera, and drew one there out of place.
+- 7b044f5: A scroll view inside a box scaled the same both ways (a frame scaled to fit a stage) is scrolled by the page again, its camera at that scale, so a wheel moves it at once instead of waiting for the render worker. Only a view under a turn, a scale that differs between the two axes, or a transform still moving stays on the worker.
+- bdb0614: A surface's text draws the same while it pans as once it stops. The page now draws a surface's content on whole device pixels on every frame (`SurfaceHost`), not only once the camera has held still, so a layer is no longer resampled between pixels and blurred while a drag moves it, then sharpened 150 ms after the release. A `cursor` change no longer marks a kept subtree out of date: nothing draws it, and a cover that set `grabbing` for a pan drew every frame on screen again on the press and on the release, the release's at the zoom step's scale, stretched, then sharp once more half a second later.
+- 757c4c5: `renderFrame` draws a picture that lands after the quiet limit. Once the pictures that held a frame past its quiet limit have landed, the frame they ask for is run before it is drawn, with a quiet limit of its own from the last landing. Before, a frame of a set height stopped the moment they landed and drew them as placeholders, with none named in `unloaded`.
+- 97fa1fd: `renderFrame` waits for a frame's pictures for as long as the thread's pictures still land: `pictureWaitMs` (15 s by default) now counts from the last picture that landed or failed, up to 8 times it in all, not from the start. Eight mocks drawn at once on a cold server each fetched hundreds of pictures that were still landing, and each was cut off at 15 s with every picture named. `mediaLoadsSettled()` gives how many pictures the thread's media modifiers have finished loading.
+- 05afb5b: The page shows the picture of a frame that opens a surface only once the worker has no more of that surface's tiles to send (`tilesComing`), for at most 250 ms, not only once the first frame's tiles are up. Shown before, the surface filled in by steps, and the lifts its frame let go of left it blank meanwhile: Mockz's product tray, whose scroll view opens as it lands, flickered.
+- b32154f: Send each of the render worker's frames to the page as soon as it is drawn, up to three unanswered. One frame at a time held the next, and the lift changes it carried, for the page's answer, which a worker that went busy just after it could not hear: Play's screen froze half pushed for as long as the worker was busy. Past three, the changes wait and the page's next answer takes the canvas as it stands then, with all of them.
+- ac063a5: `ui_press` waits up to `settleMs` (1 s) for the press to change the screen before it answers, so a press that starts a write or a request is answered with its effect. When nothing has changed by then, the answer says so first. `render_frame` given no width says a module that is missing or cannot be drawn first, not only that it needs a width.
+- 625a4fe: A tool call that leaves out a required key and sends keys the tool does not take now names them, with the tool's fields and where a key belongs: `input.files is required, and path, content are not expected; the fields are files, summary, request. path belongs inside files[…]: {files: [{path: …}]}.` It said only `input.files is required.`, which left an agent guessing.
+- 82198a2: Draw none of the canvas again on a frame of a page-owned scroll, and send the page no copy of a frame that drew nothing on the canvas. A scroll view whose content the page draws drew its whole box again on every frame of a scroll, and since the page shows the worker's frames each one was copied whole to the page: Mockz's flows view dropped up to 136 frames a scroll on a 120 Hz Mac. Its content is now walked through one pixel for the camera, and such a frame sends its surface changes alone (`UiRenderer.canvasDrawn`).
+- 4bfe766: A sound that played to its end and was left for five minutes plays again in a Linux desktop app. WebKitGTK gives up the player of such a sound without saying so, after which it claimed to play and stayed at 0. `AudioSink` now loads the source again first.
+- fd3c6e9: With `stillFrames`, a `paint` picture whose scale moves is drawn at the scale it lands at on every frame. It was stretched until the scale had held for 120 ms of real time, so a video drawn frame by frame had soft pictures on some frames and not on others, and two exports of it could differ.
+- f71be4b: A wheel the worker scrolls a page-scrolled list with now scrolls its whole delta. The page reports each camera the worker sets back to it a frame or more late, and the worker took a report of an older set as the page's own move: it pulled the list back, and the scroll in flight stopped there, 9 to 120 px into a 120 px notch over a form field. Each `set` now carries a `seq`, each `surfaceCamera` report the `seq` of the last set the page applied, and the worker drops a report from before its last set.
+- b2675fb: A page with no WebGL2 context (a browser with no GPU or a blocklisted one, which Chrome no longer backs with software WebGL) now shows the views it would have scrolled itself. The surface host tells the render worker it cannot show surfaces (`SurfacesUnavailableMessage`), the worker draws every `pageScroll` view and motion on its own canvas as it does with no page, and the page takes no wheel for a surface sent before the worker heard. Before, each such view was a hole in the worker's canvas that nothing filled: Calcwright's command search showed its list as a blank box in headless Chrome.
+- a069ca4: Land a lift in a surface's content among its tiles. The worker draws its landing picture cut by the content's clips, on the tiles' grid at their level, its corner a multiple of eight of their pixels from the content's origin (`SurfaceLiftUpdate.landingTile`), and the page shows it at rest over the tiles that leave it out, through the same WebGL sampling as a tile, mipmaps included. Drawn by the page's 2D canvas, a screen's corners landed up to 42 levels from the tiles at a MacBook's size. While a lift in a surface plays, the page draws it on the surfaces' frames, so the frame it lands on shows its landing there and not on the lift canvas.
+- 3ab0f3e: The screen's tools (`ui_*`, `tokens_view`, `render_frame`) check their arguments against their schema, as an application's own tools do. `tokens_view` with `find` as text was answered with the whole theme.
+- df48d9f: On Linux in WebKitGTK, a change on a surface shows as soon as it is drawn. A web view that composites without the GPU, as Electrobun's do, shows a WebGL canvas one draw late, so the last change before a rest stayed off the screen until something else was drawn: in Mockz, a row's hover showed after about 350 ms. The page now draws once more after the last change.
+- 7b5e082: A wheel notch over a container the page scrolls goes the whole way on a slow machine. When the worker's frames came more than 150 ms apart, the page reported the camera stopped between two steps, placed on whole pixels, and the scroll took that rounding for someone else moving the container and stopped: 31 px into a 120 px notch. A write within two layout pixels of where the scroll put the container no longer stops it.
+- 72d4ab5: A container no longer throws for a child of white space only. JSX keeps the space between two things on one line as a child, so `<text>a</text> {/* note */}` in a column gave the column a `' '` string child, and the whole component drew nothing. CSS draws no white space between a flex container's items, so a container now drops it, as it drops `null` and booleans. Any other string still throws: words go in a `<text>`.
+- Updated dependencies [c1cbe32]
+- Updated dependencies [6485627]
+- Updated dependencies [a43bf7a]
+- Updated dependencies [bd32958]
+- Updated dependencies [3e2fa25]
+- Updated dependencies [b6ef2a4]
+- Updated dependencies [e4511fa]
+- Updated dependencies [329d4ef]
+- Updated dependencies [7768b82]
+- Updated dependencies [98f29a4]
+- Updated dependencies [5280625]
+- Updated dependencies [f8aa521]
+- Updated dependencies [b12d60b]
+- Updated dependencies [602860a]
+- Updated dependencies [9401cb9]
+- Updated dependencies [b4d68f0]
+- Updated dependencies [a8f6bf4]
+- Updated dependencies [87b1567]
+- Updated dependencies [eca62da]
+- Updated dependencies [46c3f0a]
+- Updated dependencies [88f667f]
+- Updated dependencies [b337001]
+- Updated dependencies [ed5591e]
+- Updated dependencies [9ab40a8]
+- Updated dependencies [0be62d9]
+- Updated dependencies [4cd804a]
+- Updated dependencies [2684bd1]
+- Updated dependencies [bf3a242]
+- Updated dependencies [d9813fc]
+- Updated dependencies [7ede2e1]
+- Updated dependencies [869a307]
+- Updated dependencies [52c1ade]
+- Updated dependencies [f70007e]
+- Updated dependencies [976a126]
+- Updated dependencies [74c668c]
+- Updated dependencies [602860a]
+- Updated dependencies [bdb0614]
+- Updated dependencies [97fa1fd]
+- Updated dependencies [05afb5b]
+- Updated dependencies [0d18aef]
+- Updated dependencies [0a842f4]
+- Updated dependencies [cf30adb]
+- Updated dependencies [82198a2]
+- Updated dependencies [7c06fdf]
+- Updated dependencies [1b4adf0]
+- Updated dependencies [88f4b01]
+- Updated dependencies [1dc4493]
+- Updated dependencies [7b044f5]
+- Updated dependencies [fd3c6e9]
+- Updated dependencies [7e38897]
+- Updated dependencies [a069ca4]
+- Updated dependencies [32da08c]
+- Updated dependencies [602860a]
+- Updated dependencies [f892dc5]
+- Updated dependencies [946df94]
+  - gesso-core@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes

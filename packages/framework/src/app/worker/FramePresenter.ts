@@ -11,7 +11,7 @@ export interface PresentedCanvas {
 export interface FrameCopy {
   width: number;
   height: number;
-  getContext(kind: '2d', options?: { alpha?: boolean }): OffscreenCanvasRenderingContext2D | null;
+  getContext(kind: '2d', options?: CanvasRenderingContext2DSettings): OffscreenCanvasRenderingContext2D | null;
   transferToImageBitmap(): ImageBitmap;
 }
 
@@ -54,7 +54,9 @@ export class FramePresenter {
     private readonly canvas: PresentedCanvas,
     private readonly post: (message: RuntimeToShellMessage, transfer: Transferable[]) => void,
     private readonly makeCopy: (width: number, height: number) => FrameCopy,
-    private readonly opaque = false
+    private readonly opaque = false,
+    /** The canvas is drawn on the processor, so its copy is too; see `drawsOnCpu`. */
+    private readonly onCpu = false
   ) {}
 
   /**
@@ -133,7 +135,10 @@ export class FramePresenter {
     }
     if (this.copy === null) {
       this.copy = this.makeCopy(width, height);
-      this.context = this.copy.getContext('2d', { alpha: !this.opaque });
+      this.context = this.copy.getContext('2d', {
+        alpha: !this.opaque,
+        ...(this.onCpu ? { willReadFrequently: true } : {})
+      });
     } else if (this.copy.width !== width || this.copy.height !== height) {
       this.copy.width = width;
       this.copy.height = height;

@@ -39,9 +39,11 @@ export interface PlacedPiece {
  * and is what a paragraph with runs of its own needs to know which
  * font to measure in; a paragraph in one font ignores it. Omitted for
  * a string that is not in the text at all, such as the space a
- * selection past the end of a line is widened by.
+ * selection past the end of a line is widened by. `x` is how far from
+ * the start of its line the run begins, where that is not at it: a tab
+ * is as wide as it is far to the next stop.
  */
-export type RunMeasure = (text: string, start?: number) => number;
+export type RunMeasure = (text: string, start?: number, x?: number) => number;
 
 export interface CaretRect {
   x: number;
@@ -116,6 +118,11 @@ export function lineLimit(lines: readonly PlacedLine[], index: number, text: str
   }
   const nextStart = lines[index + 1].start;
   return nextStart > 0 && text[nextStart - 1] === '\n' ? nextStart - 1 : nextStart;
+}
+
+/** Whether a line is drawn with more than its text: the hyphen of a word broken at its end, or an ellipsis. */
+function hyphenated(line: PlacedLine): boolean {
+  return line.text.length > line.end - line.start;
 }
 
 /** The advance from a line's start to `offset`, through hanging spaces if need be. */
@@ -204,7 +211,7 @@ function pieceCaretX(
 ): number {
   if (offset > line.end) {
     const { left, right } = pieceExtent(line);
-    const hang = measure(text.slice(line.end, offset), line.end);
+    const hang = measure(text.slice(line.end, offset), line.end, line.width);
     return rtl ? left - hang : right + hang;
   }
   let before: PlacedPiece | undefined;
@@ -285,7 +292,7 @@ function pieceOffsetAtX(
   const endPiece = rtl ? left : right;
   const beyondEnd = rtl ? left.x - x : x - (right.x + right.width);
   if (beyondEnd >= 0 && (endPiece.rtl === rtl ? endPiece.end : endPiece.start) === last) {
-    return line.end + nearestBoundary(text.slice(line.end, limit), beyondEnd, line.end, measure);
+    return line.end + nearestBoundary(text.slice(line.end, limit), beyondEnd, line.end, measure, undefined, line.width);
   }
   // Before the side it starts at, where the outer edge is the first
   // visible character's: the line's start, before any hidden text.
@@ -314,14 +321,15 @@ function pieceOffsetAtX(
 /**
  * The grapheme boundary of `segment` nearest `distance` from its start,
  * as an offset into it. `whole` is the segment's width where it is
- * already known.
+ * already known, and `x` where it begins on its line.
  */
 function nearestBoundary(
   segment: string,
   distance: number,
   start: number,
   measure: RunMeasure,
-  whole?: number
+  whole?: number,
+  x = 0
 ): number {
   if (segment.length === 0 || distance <= 0) {
     return 0;
@@ -329,7 +337,7 @@ function nearestBoundary(
   const boundaries = graphemeBoundaries(segment);
   const last = boundaries.length - 1;
   const widthAt = (k: number): number =>
-    k === 0 ? 0 : k === last && whole !== undefined ? whole : measure(segment.slice(0, boundaries[k]), start);
+    k === 0 ? 0 : k === last && whole !== undefined ? whole : measure(segment.slice(0, boundaries[k]), start, x);
   if (distance >= widthAt(last)) {
     return segment.length;
   }
@@ -379,8 +387,8 @@ function pieceSelectionRects(
   const hangFrom = Math.max(from, line.end);
   if (to > hangFrom || extra > 0) {
     const { left, right } = pieceExtent(line);
-    const near = hangFrom > line.end ? measure(text.slice(line.end, hangFrom), line.end) : 0;
-    const far = (to > line.end ? measure(text.slice(line.end, to), line.end) : 0) + extra;
+    const near = hangFrom > line.end ? measure(text.slice(line.end, hangFrom), line.end, line.width) : 0;
+    const far = (to > line.end ? measure(text.slice(line.end, to), line.end, line.width) : 0) + extra;
     if (far > near) {
       spans.push(rtl ? [left - far, left - near] : [right + near, right + far]);
     }
@@ -456,7 +464,8 @@ export function offsetAtX(
       index === lines.length - 1 ? lineLimit(lines, index, text) : line.end
     );
   }
-  const segment = index === lines.length - 1 ? text.slice(line.start, lineLimit(lines, index, text)) : line.text;
+  // Not `line.text`, which may end in a hyphen or an ellipsis that is not in the text.
+  const segment = text.slice(line.start, index === lines.length - 1 ? lineLimit(lines, index, text) : line.end);
   const segmentWidth = segment.length === line.text.length ? line.width : measure(segment, line.start);
   const distance = rtl ? line.x + line.width - x : x - line.x;
   if (distance <= 0) {
@@ -517,7 +526,8 @@ export function offsetForVerticalMove(
  * stretch of a line the range covers where its pieces put the selected
  * text apart. Hanging spaces inside the range are highlighted at their
  * width; a line the range runs past with nothing hanging gets a space's
- * width more, so a selected line break is visible.
+ * width more, so a selected line break is visible, and a word broken
+ * with a hyphen gets the hyphen.
  */
 export function selectionRects(
   lines: readonly PlacedLine[],
@@ -537,7 +547,7 @@ export function selectionRects(
     const line = lines[i];
     const limit = lineLimit(lines, i, text);
     if (hasPieces(line)) {
-      const extra = end > limit && i < lines.length - 1 && limit === line.end ? measure(' ') : 0;
+      const extra = end > limit && i < lines.length - 1 && limit === line.end && !hyphenated(line) ? measure(' ') : 0;
       for (const rect of pieceSelectionRects(
         line,
         text,
@@ -554,7 +564,7 @@ export function selectionRects(
     const fromX = advanceTo(line, Math.max(line.start, Math.min(start, limit)), text, measure);
     let toX = advanceTo(line, Math.min(end, limit), text, measure);
     if (end > limit && i < lines.length - 1 && limit === line.end) {
-      toX += measure(' ');
+      toX = hyphenated(line) ? line.width : toX + measure(' ');
     }
     if (toX <= fromX) {
       continue;

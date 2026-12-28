@@ -38,6 +38,14 @@ export interface CanvasSurfaceOptions {
    * `createApp`'s `opaqueCanvas` for what else that changes.
    */
   readonly opaque?: boolean;
+  /**
+   * Drawn on the processor: its context, and that of every canvas of the
+   * renderer's own that is copied onto it, is asked for with
+   * `willReadFrequently`. For a host that takes a picture of each frame
+   * where taking one from the GPU is slow. A canvas it copies from has to
+   * be with it, or each copy waits for the GPU instead.
+   */
+  readonly onCpu?: boolean;
 }
 
 /**
@@ -57,12 +65,15 @@ export class CanvasSurface {
 
   /** Whether the context is opaque; see `CanvasSurfaceOptions.opaque`. */
   readonly opaque: boolean;
+  /** Whether it is drawn on the processor; see `CanvasSurfaceOptions.onCpu`. */
+  readonly onCpu: boolean;
 
   constructor(
     private readonly canvas: CanvasHost,
     options: CanvasSurfaceOptions = {}
   ) {
     this.opaque = options.opaque === true;
+    this.onCpu = options.onCpu === true;
   }
 
   get logicalWidth(): number {
@@ -106,8 +117,12 @@ export class CanvasSurface {
   private acquireContext(): Canvas2DContext {
     // The two real context types are structurally compatible with
     // Canvas2DContext; the widening lives at this boundary only.
-    const context = (this.opaque
-      ? this.canvas.getContext('2d', { alpha: false })
+    const settings: CanvasRenderingContext2DSettings = {
+      ...(this.opaque ? { alpha: false } : {}),
+      ...(this.onCpu ? OFFSCREEN_RASTER : {})
+    };
+    const context = (this.opaque || this.onCpu
+      ? this.canvas.getContext('2d', settings)
       : this.canvas.getContext('2d')) as unknown as Canvas2DContext;
     if (context === null) {
       throw new Error('CanvasSurface: canvas 2D context is unavailable.');

@@ -78,6 +78,7 @@ Single-thread mode exists for tests, headless rendering and environments without
 
 - `gesso-framework` -- components, cells, the runtime, routing, channels
 - `gesso-framework/worker` -- what a render or application worker imports
+- `gesso-framework/export` -- a component saved as an SVG or PDF file of shapes and text, or laid out to print (`exportSvg`, `exportPdf`, `exportPages`)
 - `gesso-framework/jsx-runtime`, `/jsx-dev-runtime` -- set `jsxImportSource` to `gesso-framework`
 - `gesso-framework/testing` -- the doubles its own suite uses
 

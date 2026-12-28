@@ -234,8 +234,7 @@ On a `<text>`, `atomic` does nothing.
 
 ## What is not here
 
-Justified text and hyphenation are not built yet. Font features beyond
-the table above are out of reach: a canvas font string carries style,
+Font features beyond the table above are out of reach: a canvas font string carries style,
 variant, weight, size and family only, so `tnum` and `liga` cannot be
 asked for. A variable font's `wght` is reached through a numeric
 `fontWeight`, and its `wdth` through `fontStretch`.

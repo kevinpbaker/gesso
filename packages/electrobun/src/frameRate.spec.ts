@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { BunFfi } from './awake';
-import { drawAtDisplayRate } from './frameRate';
+import { drawAtDisplayRate, followDisplayRate } from './frameRate';
 
 const FLAG = 'PreferPageRenderingUpdatesNear60FPSEnabled';
 
@@ -11,7 +11,9 @@ const FLAG = 'PreferPageRenderingUpdatesNear60FPSEnabled';
  * and arguments and runs when it is performed on the main thread, and
  * WebKit's feature list holds the flags it is given.
  */
-function fakeRuntime(options: { webView?: boolean; flags?: string[]; keepsOn?: boolean; featureFlags?: boolean } = {}) {
+function fakeRuntime(
+  options: { webView?: boolean; flags?: string[]; keepsOn?: boolean; featureFlags?: boolean; windows?: bigint[][] } = {}
+) {
   const names = new Map<bigint, string>();
   const ids = new Map<string, bigint>();
   let next = 1000n;
@@ -40,6 +42,20 @@ function fakeRuntime(options: { webView?: boolean; flags?: string[]; keepsOn?: b
   /** What ran on the main thread, in order. */
   const onMain: { selector: string; target: bigint }[] = [];
   const WKPreferences = named('class WKPreferences');
+  const WKWebView = named('class WKWebView');
+  /** Each window's content view holds a plain view holding what `windows` lists. */
+  const windows = options.windows ?? [];
+  const arrays = new Map<bigint, bigint[]>();
+  const arrayOf = (held: bigint[]) => {
+    const o = next++;
+    arrays.set(o, held);
+    return o;
+  };
+  const WINDOWS = 3000n;
+  const CONTENT = 4000n;
+  const INNER = 5000n;
+  /** Autorelease pools still open. */
+  let pools = 0;
 
   const run = (inv: Invocation): bigint => {
     switch (inv.selector) {
@@ -53,6 +69,15 @@ function fakeRuntime(options: { webView?: boolean; flags?: string[]; keepsOn?: b
         return 0n;
       case '_isEnabledForFeature:':
         return enabled.get(u64(inv.args.get(2)!)) ? 1n : 0n;
+      case 'windows':
+        return arrayOf(windows.map((_, i) => WINDOWS + BigInt(i)));
+      case 'contentView':
+        return CONTENT + (inv.target! - WINDOWS);
+      case 'subviews': {
+        const target = inv.target!;
+        if (target >= INNER) return arrayOf(windows[Number(target - INNER)]!);
+        return arrayOf(target >= CONTENT ? [INNER + (target - CONTENT)] : []);
+      }
       default:
         throw new Error(`unexpected invocation ${inv.selector}`);
     }
@@ -88,6 +113,7 @@ function fakeRuntime(options: { webView?: boolean; flags?: string[]; keepsOn?: b
       case 'invocationWithMethodSignature:': {
         const o = next++;
         invocations.set(o, { args: new Map() });
+        live.add(o);
         return o;
       }
       case 'retain':
@@ -103,8 +129,13 @@ function fakeRuntime(options: { webView?: boolean; flags?: string[]; keepsOn?: b
         invocations.get(target)!.args.set(Number(b), (a as Uint8Array).slice());
         return undefined;
       case 'performSelectorOnMainThread:withObject:waitUntilDone:': {
-        expect(names.get(a as bigint)).toBe('invoke');
         expect(args[4]).toBe(true);
+        if (names.get(a as bigint) === 'release') {
+          live.delete(target);
+          return undefined;
+        }
+        expect(names.get(a as bigint)).toBe('invoke');
+        expect(pools).toBe(1);
         const inv = invocations.get(target)!;
         onMain.push({ selector: inv.selector!, target: inv.target! });
         inv.answer = run(inv);
@@ -113,10 +144,14 @@ function fakeRuntime(options: { webView?: boolean; flags?: string[]; keepsOn?: b
       case 'getReturnValue:':
         new BigUint64Array((a as Uint8Array).buffer)[0] = invocations.get(target)!.answer!;
         return undefined;
+      case 'isKindOfClass:':
+        return a === WKWebView && target === WEB;
+      case 'sharedApplication':
+        return 6000n;
       case 'count':
-        return BigInt(flags.length);
+        return BigInt(arrays.get(target)?.length ?? flags.length);
       case 'objectAtIndex:':
-        return feature(Number(a));
+        return arrays.get(target)?.[Number(a)] ?? feature(Number(a));
       case 'key': {
         const key = 700n + (target - 500n);
         strings.set(key, flags[Number(target - 500n)]!);
@@ -136,7 +171,11 @@ function fakeRuntime(options: { webView?: boolean; flags?: string[]; keepsOn?: b
           k,
           k === 'objc_msgSend'
             ? msgSend
-            : (b: Uint8Array) => named(`${k === 'objc_getClass' ? 'class ' : ''}${text(b)}`)
+            : k === 'objc_autoreleasePoolPush'
+              ? () => BigInt(++pools)
+              : k === 'objc_autoreleasePoolPop'
+                ? () => void pools--
+                : (b: Uint8Array) => named(`${k === 'objc_getClass' ? 'class ' : ''}${text(b)}`)
         ])
       )
     })
@@ -161,10 +200,11 @@ describe('drawAtDisplayRate', () => {
     expect(rt.onMain[2]!.target).toBe(rt.PREFS);
   });
 
-  it('releases the string it made', () => {
-    const rt = fakeRuntime();
-    drawAtDisplayRate(rt.IMPL, rt.ffi, 'darwin');
-    expect([...rt.live]).toEqual([]);
+  it('releases what it made, or a closed window’s web view would be kept', () => {
+    for (const rt of [fakeRuntime(), fakeRuntime({ flags: [] })]) {
+      drawAtDisplayRate(rt.IMPL, rt.ffi, 'darwin');
+      expect([...rt.live]).toEqual([]);
+    }
   });
 
   it('takes Electrobun’s pointer as a number or a bigint', () => {
@@ -185,5 +225,25 @@ describe('drawAtDisplayRate', () => {
     expect(drawAtDisplayRate(1n, fakeRuntime({ featureFlags: false }).ffi, 'darwin')).toMatch(/no feature flags/);
     expect(drawAtDisplayRate(1n, fakeRuntime({ flags: ['SomethingElse'] }).ffi, 'darwin')).toMatch(/has no PreferPage/);
     expect(drawAtDisplayRate(1n, fakeRuntime({ keepsOn: true }).ffi, 'darwin')).toMatch(/kept PreferPage.* on/);
+  });
+});
+
+describe('followDisplayRate on macOS', () => {
+  it('finds the web views in every window, and turns the flag off for each', async () => {
+    const rt = fakeRuntime({ windows: [[2n], [], [77n, 2n]] });
+    await expect(followDisplayRate(rt.ffi, 'darwin')).resolves.toBe(2);
+    expect(rt.enabled.get(rt.feature(1))).toBe(false);
+    expect([...rt.live]).toEqual([]);
+  });
+
+  it('answers 0 for an application with no web view of WebKit’s, and on Windows', async () => {
+    await expect(followDisplayRate(fakeRuntime({ windows: [[]] }).ffi, 'darwin')).resolves.toBe(0);
+    await expect(followDisplayRate(fakeRuntime().ffi, 'win32')).resolves.toBe(0);
+  });
+
+  it('throws saying why when WebKit cannot be told', async () => {
+    const rt = fakeRuntime({ windows: [[2n]], keepsOn: true });
+    await expect(followDisplayRate(rt.ffi, 'darwin')).rejects.toThrow(/kept PreferPage.* on/);
+    expect([...rt.live]).toEqual([]);
   });
 });

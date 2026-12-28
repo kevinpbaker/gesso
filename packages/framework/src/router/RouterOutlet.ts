@@ -159,6 +159,8 @@ function buildChain(chain: readonly RouteDefinition[]): readonly UiChild[] {
   let outlet = EMPTY_OUTLET;
   for (let index = chain.length - 1; index >= 0; index--) {
     const route = chain[index]!;
+    // Every screen in the chain at once: a layout that is still loading has not built the outlet its child would load in.
+    void route.preload?.();
     outlet = createComponent(route.component as never, { outlet } as never, route.path);
   }
   return [outlet];

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolvePropertyByName, type UiColor } from 'gesso-core';
+import { type UiColor } from 'gesso-core';
+import { resolvePropertyByName } from 'gesso-core/internal';
 import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import 'gesso-testing/matchers';
@@ -12,9 +13,10 @@ import { exampleRoot } from './ExampleRoot';
  * The regression this file exists for.
  *
  * The counter sets no colour, so its caption takes the theme's. A root
- * that provided `theme` but not `textStyle` looked right, since the
+ * that provided `theme` but not `textStyle` once looked right, since the
  * canvas painted the dark background, while every line of text stayed the
- * default black, which on that background is invisible. Nothing failed;
+ * default black, which on that background is invisible. The same happens
+ * today under a `textStyle` that does not follow the theme. Nothing failed;
  * it was only visible in a screenshot. So the assertion is on the
  * *resolved* colour of the text node, which is where the two roots
  * differ.

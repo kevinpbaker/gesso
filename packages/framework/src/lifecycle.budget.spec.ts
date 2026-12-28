@@ -1,7 +1,8 @@
 import { Observable, Subject, type Subscriber } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
-import { Column, Text, UiGraph, UiGraphBuilder, type LayoutBox } from 'gesso-core';
+import { Column, Text, type LayoutBox } from 'gesso-core';
+import { UiGraph, UiGraphBuilder } from 'gesso-core/internal';
 
 import { bounds } from './bounds';
 import { ComponentHostResolver } from './ComponentHostResolver';

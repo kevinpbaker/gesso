@@ -24,6 +24,9 @@
 # neither a canvas nor its own screenshots, so there it can only fail.
 # The check runs in both locally.
 #
+# `playwright` runs `gesso-testing/playwright` in the three browsers
+# Playwright brings, which it downloads.
+#
 # `desktop` is the Electrobun template opened in a real window, on a
 # macOS, a Windows and a Linux runner: WKWebView, WebView2 and WebKitGTK,
 # the three webviews an Electrobun window can be. Linux has no desktop
@@ -205,6 +208,18 @@ jobs:
         env:
           CHROME_BIN: google-chrome
 
+      # Follows apps/docs/guide/tutorial.md from an empty directory: each
+      # file, change and command the page gives, in order, and in Chrome
+      # what each step tells the reader to try. The packages were built
+      # by the scaffold check above, and gesso-testing, which a scaffold
+      # does not bring, is built here.
+      - name: The tutorial, followed
+        run: |
+          pnpm --filter gesso-testing build
+          pnpm check:tutorial --no-build
+        env:
+          CHROME_BIN: google-chrome
+
       # Electrobun is a toolchain Hutch downloads, not a package the
       # registry serves, so `pnpm install` cannot put `hutch` on a fresh
       # runner and `check-scaffold` deliberately downloads nothing
@@ -260,18 +275,22 @@ jobs:
 
       # WebKitGTK and the libraries Electrobun's Linux window loads, which
       # the image does not ship; Xvfb for a display and dbus for the
-      # session bus GTK and WebKit expect.
+      # session bus GTK and WebKit expect. The save dialog is the desktop
+      # portal's, drawn by its GTK backend, and xdotool presses Save.
+      # The tray is shown by lib/trayHost.py, there being no panel, and it
+      # is the file manager and hears the badge too.
       - name: WebKitGTK and a virtual display
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 xvfb dbus dbus-x11 at-spi2-core
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 xvfb dbus dbus-x11 at-spi2-core xdg-desktop-portal xdg-desktop-portal-gtk xdotool python3-gi gir1.2-gtk-3.0
 
       # Scaffold, install, typecheck and build as `check:scaffold:electrobun`
       # does, then `hutch electrobun dev` and the window's own report:
       # a module worker, the worker painting the canvas, a command from
       # MCP replicating, a press reaching the main process, a second
-      # window, and the appearance reaching both.
+      # window, the appearance reaching both, a file saved through the
+      # system's own dialog, and a window reopening where it was left.
       - name: Open the desktop template
         if: runner.os != 'Linux'
         run: pnpm check:desktop --shots ${{ runner.temp }}/desktop-shots
@@ -430,6 +449,40 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  export:
+    name: an exported drawing looks like the screen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Draws each scene on a canvas, as an SVG file Chrome opens as a
+      # picture and as a PDF file Poppler draws, and compares them: the
+      # specs can say what a file says, and not what it looks like. Then
+      # prints a document of several pages and reads its words back.
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: Export
+        run: pnpm check:export
+        env:
+          CHROME_BIN: google-chrome
+          EXPORT_CHECK_SHOTS: ${{ runner.temp }}/exports
+
+      # Every scene, passed or not: the screen's, the file's, and where
+      # they differ, to look at.
+      - name: Upload the drawings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exported-drawings
+          path: ${{ runner.temp }}/exports
+          if-no-files-found: ignore
+          retention-days: 7
+
   islands:
     name: native fields over the canvas are what a password manager reads
     runs-on: ubuntu-latest
@@ -514,6 +567,65 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gir1.2-webkit2-4.1 python3-gi gir1.2-atspi-2.0 at-spi2-core xvfb dbus
           pnpm check:a11y:webkitgtk
+
+  spelling:
+    name: the browser's spelling marks lie under the canvas's words
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Playwright's Chromium and Firefox
+        run: pnpm exec playwright install --with-deps chromium firefox
+      # Playwright's WebKit cannot check spelling. WebKitGTK can, with a
+      # dictionary of the system's.
+      - name: WebKitGTK and its dictionary
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gir1.2-webkit2-4.1 python3-gi python3-gi-cairo hunspell-en-us xvfb xauth dbus
+
+      # Types into real fields and finds the red marks in a picture of
+      # them, since no browser says where its marks are.
+      - name: Spelling marks
+        run: pnpm check:spelling
+
+  playwright:
+    name: ordinary Playwright clicks land on the canvas
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Playwright drives its own builds of Firefox and WebKit, not the
+      # ones on the runner, and each release of it one build of each.
+      - name: Playwright's browsers
+        run: pnpm exec playwright install --with-deps chromium firefox webkit
+
+      # `gesso-testing/playwright` against the docs site's examples: a
+      # click, a drag, a typed field, a control scrolled out of view and
+      # one behind a dialog, and the test the docs page quotes. The only
+      # place that runs is a real browser: what it works round is where a
+      # browser says a click would land. Compares no pixels.
+      - name: The Playwright helper
+        run: pnpm check:playwright
+
+      # A new application's devtools, opened in its own page with nothing
+      # wired by hand, and a build of the same application, which must
+      # have none of them. Here because it wants the three browsers.
+      - name: The devtools in a new application
+        run: pnpm check:devtools
 
   firefox:
     name: the playground works in Firefox

@@ -39,7 +39,9 @@ changes one row:
 ## The profiler
 
 `mountFrameProfiler(host)` draws the last 180 frames, about three
-seconds, as a strip of stacked bars. Feed it each frame's metrics; see
+seconds, as a strip of stacked bars. It is the Frames tab of
+[the devtools panel](/tooling/the-devtools-panel), and it mounts by
+itself over the canvas too. Feed it each frame's metrics; see
 [devtools](/tooling/devtools) for the setup.
 
 ```ts
@@ -68,14 +70,15 @@ the reading: low on the strip means frames well over budget.
 
 ## The numbers beside it
 
-| Readout | What it is                                                                       |
-| ------- | -------------------------------------------------------------------------------- |
-| `fps`   | From the gaps between the frames' own timestamps, not a clock on the main thread |
-| `frame` | The mean frame duration in the window                                            |
-| `worst` | The longest frame                                                                |
-| `gap`   | The longest gap between two frames: the measure of a stall                       |
-| `input` | The longest wait from the shell receiving an event to the frame that answered it |
-| `peak`  | The top of the strip's scale                                                     |
+| Readout   | What it is                                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------------------- |
+| `fps`     | From the gaps between the frames' own timestamps, not a clock on the main thread                                    |
+| `display` | How often the page can show a frame: what `fps` is out of. A desktop window held at 60 on a 120 Hz display reads 60 |
+| `frame`   | The mean frame duration in the window                                                                               |
+| `worst`   | The longest frame                                                                                                   |
+| `gap`     | The longest gap between two frames: the measure of a stall                                                          |
+| `input`   | The longest wait from the shell receiving an event to the frame that answered it                                    |
+| `peak`    | The top of the strip's scale                                                                                        |
 
 Read `gap` and `input` together. They tell the threads apart: a blocked
 main thread delays input, which comes through the shell, while the

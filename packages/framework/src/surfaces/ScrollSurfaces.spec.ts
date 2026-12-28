@@ -10,12 +10,12 @@ import {
   ScrollView,
   shownChildren,
   shownParent,
-  surfaceIdOf,
   transform,
   UiNodeType,
   type UiNode,
   DirtyFlags
 } from 'gesso-core';
+import { surfaceIdOf } from 'gesso-core/internal';
 import { InspectionService } from '../app/InspectionService';
 
 import { mountRuntime as mountAlone, type MountedRuntime } from '../app/RuntimeTestUtils';

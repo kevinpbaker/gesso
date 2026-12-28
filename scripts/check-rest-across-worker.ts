@@ -1,5 +1,6 @@
 /**
- * A command's extra arguments, watched crossing a real Worker.
+ * A command's extra arguments and a request's answer, watched crossing a
+ * real Worker.
  *
  * A channel command carries every argument: the
  * first as `payload`, the others in `rest`, spread back out for the
@@ -13,8 +14,10 @@
  * worker serves its channels. The page sends `move(2, 7, why)` and the
  * worker publishes two things back: what its handler was called with,
  * and what the message looked like on the port before `provide` took it
- * apart. Both are read here through Chrome's DevTools protocol, so the
- * check is of the real transport rather than of a double of it.
+ * apart. It also asks for `half(8)` and `half(7)`, one of which the
+ * worker answers later and one of which it fails. All of it is read
+ * here through Chrome's DevTools protocol, so the check is of the real
+ * transport rather than of a double of it.
  *
  *   node scripts/check-rest-across-worker.ts
  *   CHROME_BIN=/path/to/chrome node scripts/check-rest-across-worker.ts
@@ -44,6 +47,7 @@ interface Result {
   readonly calls: readonly (readonly unknown[])[];
   readonly wire: readonly Wire[];
   readonly errors: readonly string[];
+  readonly answers: readonly string[];
 }
 
 async function main(): Promise<void> {
@@ -66,13 +70,13 @@ async function main(): Promise<void> {
       profileDir: profile
     }));
     const result = await waitFor(
-      'the worker to answer the command',
+      'the worker to answer the command and the requests',
       async () => {
         const seen = await devtools!.evaluate<Result | undefined>('window.gessoProbe');
         if (seen === undefined) {
           return undefined;
         }
-        return seen.errors.length > 0 || seen.calls.length > 0 ? seen : undefined;
+        return seen.errors.length > 0 || (seen.calls.length > 0 && seen.answers.length > 0) ? seen : undefined;
       },
       30_000
     );
@@ -102,6 +106,14 @@ async function main(): Promise<void> {
       }
     }
 
+    const expectedAnswers = ['4', 'RangeError: 7 is odd.'];
+    if (JSON.stringify(result.answers) !== JSON.stringify(expectedAnswers)) {
+      failures.push(
+        `the requests came back as ${JSON.stringify(result.answers)}, not ${JSON.stringify(expectedAnswers)}`
+      );
+    }
+
+    console.log(`the requests came back as: ${JSON.stringify(result.answers)}`);
     console.log(`on the port, in the worker: ${JSON.stringify(commands[0] ?? null)}`);
     console.log(`the handler was called with: ${JSON.stringify(result.calls[0] ?? null)}`);
     if (failures.length > 0) {

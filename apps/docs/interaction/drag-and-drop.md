@@ -1,5 +1,5 @@
 ---
-description: 'Make a drag mean something: carry a typed payload to a drop zone, reorder a list as a row crosses it, scroll a list at its edge, and take files dragged in from the desktop.'
+description: 'Make a drag mean something: carry a typed payload to a drop zone, reorder a list as a row crosses it, scroll a list at its edge, take files dragged in from the desktop, and let things be dragged out into other applications.'
 ---
 
 # Drag and drop
@@ -126,6 +126,48 @@ dropTarget({
 ```
 
 Each `UiDroppedFile` has `name`, `mediaType`, `size`, `lastModified` and an optional `bytes` (`ArrayBuffer`). While the drag is in flight the browser shows only each file's type, so `name` is empty and `bytes` is absent until the drop. The worker shell transfers the buffers instead of copying them.
+
+## Out of the application
+
+`dragOut` lets a person drag something out of your application: a line of text into a mail, a link into another tab, a picture into a document, a file into a folder. Drag one of these into another window.
+
+<LiveExample id="dragout" height="290" />
+
+<<< @/src/examples/DragOutExample.tsx#out
+
+It is the platform's own drag, because nothing else can leave the window. So the pointer carries a picture of the element while the element stays where it is, and `dragSource`, whose drag ends at the window's edge, is a modifier of its own.
+
+| Option       | What it does                                                                                         |
+| ------------ | ---------------------------------------------------------------------------------------------------- |
+| `data`       | What is carried, or a function that answers it, now or later                                         |
+| `payload`    | What your own drop zones are offered while the drag is over them. Without it none of them takes it   |
+| `dragging`   | Properties written on the element while the drag runs                                                |
+| `onStart`    | Hears the drag start                                                                                 |
+| `onEnd(end)` | Hears it end. `end.effect` is what was done with it, and `end.inside` the zone of yours that took it |
+
+`data` has any of `text`, `html`, `url` and `files`, and the application it is dropped on takes the one it likes best. A file has a `name`, and either its `bytes` (a `Blob` or a buffer) or, in a desktop window, the `path` of one that is on disk already.
+
+A function is asked as the pointer comes to rest on the element, not as the drag starts, because a browser takes the data in the event that starts the drag and at no other time. Until it has answered there is nothing to drag. So answer quickly, and keep what was slow to make.
+
+A mouse or a pen drags out, and a finger does not: a finger on the canvas pans. There is no keyboard way to drag either, so give the same thing a **Copy** or a **Save** button. [Shell services](/structure/shell-services) has both.
+
+### What each system lets out
+
+Text, HTML and a link leave every browser and every window. A file is up to the system:
+
+| Where                      | A picture                    | Another file      | Several files |
+| -------------------------- | ---------------------------- | ----------------- | ------------- |
+| Desktop, macOS and Windows | Yes                          | Yes               | Yes           |
+| Desktop, Linux             | Yes                          | Yes               | The first     |
+| Chrome and Edge            | Yes                          | macOS and Windows | The first     |
+| Safari and Firefox         | As the browser drags its own | No                | No            |
+
+So offer text beside a file where the text is any use: a spreadsheet takes the lines of a CSV as well as the file, and every browser can carry them.
+
+- **In a desktop window** the files are put on disk as the pointer comes to rest, in the system's folder for temporary files, and taken away later. A file you give by its `path` is dragged from where it is. macOS and Windows run the drag from the main process, which needs `ffi` passed to `electrobunNative`, as the template does; only the files go then, and not the text beside them. `NativeService.capabilities.dragFiles` says whether a window can.
+- **On Linux** WebKitGTK reads the addresses of two files as one that leads nowhere, so the first goes alone.
+- **In a browser** a page may not put a file in a drag. Chromium fetches one from the page once it is dropped, except on Linux. `DataTransferItemList.add(file)`, which looks like the way, reaches the same page only: what lands elsewhere is the file's name.
+- **macOS does not say** what became of files from a desktop window, so `end.effect` is null there.
 
 ## Next
 

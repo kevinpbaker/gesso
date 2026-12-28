@@ -66,13 +66,14 @@ describe('scroll layers', () => {
       wrap?: boolean;
       overscan?: number;
       faded?: boolean;
+      onCpu?: boolean;
     } = {}
   ): void {
     graph = new UiGraph();
     const measurer = new CharacterCountTextMeasurer();
     engine = new LayoutEngine(measurer);
     context = new TransformingContext();
-    surface = new CanvasSurface(new FakeCanvasHost(context));
+    surface = new CanvasSurface(new FakeCanvasHost(context), { onCpu: options.onCpu });
     surface.setLogicalSize(400, 300, options.dpr ?? 1);
     layers = [];
     renderer = new Canvas2DRenderer({
@@ -258,6 +259,14 @@ describe('scroll layers', () => {
     for (const layer of layers) {
       expect(layer.asked).toEqual([undefined]);
     }
+  });
+
+  it('draws its layer on the processor where the frame is drawn there', () => {
+    setup({ onCpu: true });
+    frame();
+    scrollTo(10);
+    expect(renderer.scrollLayerStats.built).toBe(1);
+    expect(layers.map(layer => layer.asked)).toEqual(layers.map(() => [{ willReadFrequently: true }]));
   });
 
   it('refuses a standing layer before its walk when a node in it is lifted this frame', () => {

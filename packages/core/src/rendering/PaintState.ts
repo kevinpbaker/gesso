@@ -1,6 +1,6 @@
 import type { UiNode } from '../graph/UiNode';
 import type { LayoutBox } from '../layout/LayoutTypes';
-import type { TextOverflow, TextWrap } from '../layout/TextMeasurer';
+import type { TextHyphens, TextOverflow, TextWrap } from '../layout/TextMeasurer';
 import { resolveProperty, resolveNumber, resolveString, resolveBoolean } from '../properties/UiPropertyResolver';
 import { UiProperties } from '../properties/UiProperty';
 import type { UiColor } from '../properties/UiColor';
@@ -22,7 +22,7 @@ import type { EditableTextModel } from '../editing/EditableTextModel';
 import { defaultEditableTextWrap, editorFor, isEditableNode, shownTextOf } from '../editing/UiEditable';
 import { selectionRangeOf, type TextRange } from '../selection/UiSelectable';
 import { matchRangesOf } from '../find/UiTextMatches';
-import { resolveFontInto } from '../properties/UiTextFont';
+import { DEFAULT_TAB_SIZE, resolveFontInto } from '../properties/UiTextFont';
 import { fittedFontOf, type UiFittedFont } from '../properties/UiFitText';
 import type {
   UiFontKerning,
@@ -122,6 +122,10 @@ export interface PaintState {
   letterSpacing: number;
   /** Extra space after each space, as CSS `word-spacing`. */
   wordSpacing: number;
+  /** How far apart the tab stops are, in spaces (`tabSize`). */
+  tabSize: number;
+  /** Where a word may be broken with a hyphen (`hyphens`). */
+  hyphens: TextHyphens;
   fontStyle: UiFontStyle;
   fontStretch: UiFontStretch;
   fontVariant: UiFontVariant;
@@ -480,6 +484,8 @@ function resetTextStyle(out: PaintState): void {
   out.lineHeight = 0;
   out.letterSpacing = 0;
   out.wordSpacing = 0;
+  out.tabSize = DEFAULT_TAB_SIZE;
+  out.hyphens = 'manual';
   out.textColor = DEFAULT_TEXT_COLOR;
   out.textShadows = NO_TEXT_SHADOWS;
   out.textAlign = 'start';
@@ -763,6 +769,8 @@ export function createPaintState(): PaintState {
     lineHeight: 0,
     letterSpacing: 0,
     wordSpacing: 0,
+    tabSize: DEFAULT_TAB_SIZE,
+    hyphens: 'manual',
     fontStyle: 'normal',
     fontStretch: 'normal',
     fontVariant: 'normal',

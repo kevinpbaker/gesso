@@ -1,4 +1,5 @@
 import type { Size } from './LayoutTypes';
+import { DEFAULT_TAB_SIZE } from '../properties/UiTextFont';
 import { forgetHardLines, layoutParagraph, proportionalFontMetrics } from './ParagraphLayout';
 
 /**
@@ -8,6 +9,13 @@ import { forgetHardLines, layoutParagraph, proportionalFontMetrics } from './Par
  */
 export type TextWrap = 'word' | 'char' | 'none' | 'break-word' | 'anywhere';
 export type TextOverflow = 'clip' | 'ellipsis';
+
+/**
+ * Whether a word may be broken with a hyphen, as CSS `hyphens`:
+ * 'manual' at the soft hyphens (U+00AD) in the text, 'auto' also where
+ * the language's patterns allow it (`Hyphenation.ts`), 'none' nowhere.
+ */
+export type TextHyphens = 'none' | 'manual' | 'auto';
 
 /**
  * The font a piece of text is measured in.
@@ -79,6 +87,14 @@ export interface TextMeasureRequest {
   lang?: string;
   /** Default 'word'. */
   wrap?: TextWrap;
+  /** Default 'manual', as in CSS. */
+  hyphens?: TextHyphens;
+  /**
+   * How far apart the tab stops are, in spaces of the paragraph's font,
+   * as CSS `tab-size`. Default 8. A tab reaches the next stop, counted
+   * from the start of its line.
+   */
+  tabSize?: number;
   /** Keep at most this many lines. */
   maxLines?: number;
   /** What happens to a line that does not fit. Default 'clip'. */
@@ -114,16 +130,17 @@ export interface TextLineRun {
   rtl?: boolean;
 }
 
-/** One laid-out line. `text` is what gets drawn and may end in an ellipsis. */
+/** One laid-out line. `text` is what gets drawn and may end in an ellipsis, or in a hyphen the text does not hold. */
 export interface TextLine {
-  /** Offsets into the source text; hanging spaces and the ellipsis are outside them. */
+  /** Offsets into the source text; hanging spaces, the ellipsis and a hyphen drawn at a break are outside them. */
   start: number;
   end: number;
   text: string;
   width: number;
   /**
    * The line cut at its runs, present only for a paragraph that has
-   * spans. A hidden run is not among them.
+   * spans or tabs. A hidden run is not among them, and a tab is a run of
+   * its own: as wide as it is far to the next stop, its text a space.
    *
    * Measured once, here, where the line's own width is measured. That
    * is what keeps a spanned paragraph as cheap to paint as a plain
@@ -229,12 +246,15 @@ export interface SpannedRuns {
   requestAt(offset: number): TextMeasureRequest;
   /** Whether the character at `offset` is in a hidden run. */
   hiddenAt(offset: number): boolean;
-  /** Width of `text.slice(start, end)`, measured run by run. */
-  width(text: string, start: number, end: number): number;
+  /**
+   * Width of `text.slice(start, end)`, measured run by run, for a stretch
+   * that begins `x` from the start of its line: a tab in it is as wide as
+   * it is far to the next stop.
+   */
+  width(text: string, start: number, end: number, x?: number): number;
   /**
    * Width of a string that is not in the text, in the font of the run
-   * covering `offset`: the ellipsis, and the space a tab is counted
-   * as.
+   * covering `offset`: the ellipsis, and the hyphen at a break.
    */
   widthOf(run: string, offset: number): number;
   /**
@@ -246,7 +266,8 @@ export interface SpannedRuns {
 
 /**
  * Builds the run widths for a request, or undefined when it has no
- * runs.
+ * runs and no tabs. A tab's width depends on where it is, so a text
+ * with one is measured in stretches as a text with runs is.
  *
  * One request object per run, built once: the paragraph cache means a
  * paragraph is laid out once per distinct request, so this runs once
@@ -258,10 +279,14 @@ export function spannedRunsFor(
 ): SpannedRuns | undefined {
   const spans = request.spans;
   if (spans === undefined || spans.length === 0) {
-    return undefined;
+    return request.text.includes('\t') ? spannedRunsOver(request, NO_SPANS, runs) : undefined;
   }
   return spannedRunsOver(request, spans, runs);
 }
+
+export const TAB = 0x09;
+
+const NO_SPANS: readonly TextRunSpan[] = [];
 
 /**
  * `spannedRunsFor` with the runs given apart from the request, and built
@@ -306,14 +331,39 @@ export function spannedRunsOver(
     const index = indexAt(offset);
     return index < 0 ? base : requests[index];
   };
-  const measure = (text: string, from: number, to: number, index: number): number => {
+  /** A space in the paragraph's own font, whatever run the tab is in: what CSS counts tab stops in. */
+  let space = -1;
+  const tabWidth = (x: number): number => {
+    if (space < 0) {
+      // The word spacing is added here: Chrome's canvas leaves it off a space measured alone.
+      const { wordSpacing = 0 } = base;
+      space = runs.measureRunWidth(' ', wordSpacing === 0 ? base : { ...base, wordSpacing: 0 }) + wordSpacing;
+    }
+    const stop = (request.tabSize ?? DEFAULT_TAB_SIZE) * space;
+    if (!(stop > 0)) {
+      return 0;
+    }
+    const left = stop - (x % stop);
+    // Too near a stop to be seen, it goes to the one after, as in Chrome.
+    return left < space / 2 ? left + stop : left;
+  };
+  const measure = (text: string, from: number, to: number, index: number, x: number): number => {
     if (to <= from || (index >= 0 && spans[index].hidden === true)) {
       return 0;
     }
+    if (text.charCodeAt(from) === TAB) {
+      return tabWidth(x);
+    }
     return runs.measureRunWidth(text.slice(from, to), index < 0 ? base : requests[index]);
   };
-  const each = (start: number, end: number, piece: (from: number, to: number, index: number) => void): void => {
+  const each = (
+    text: string,
+    start: number,
+    end: number,
+    piece: (from: number, to: number, index: number) => void
+  ): void => {
     let from = start;
+    let tab = text.indexOf('\t', from);
     while (from < end) {
       const index = indexAt(from);
       // The stretch runs to the end of this run, or up to where the
@@ -329,8 +379,15 @@ export function spannedRunsOver(
           }
         }
       }
+      // A tab is a piece of its own.
+      if (tab >= 0 && tab < to) {
+        to = tab === from ? from + 1 : tab;
+      }
       piece(from, to, index);
       from = to;
+      if (tab >= 0 && tab < from) {
+        tab = text.indexOf('\t', from);
+      }
     }
   };
 
@@ -342,10 +399,10 @@ export function spannedRunsOver(
       const index = indexAt(offset);
       return index >= 0 && spans[index].hidden === true;
     },
-    width(text, start, end) {
+    width(text, start, end, x = 0) {
       let width = 0;
-      each(start, end, (from, to, index) => {
-        width += measure(text, from, to, index);
+      each(text, start, end, (from, to, index) => {
+        width += measure(text, from, to, index, x + width);
       });
       return width;
     },
@@ -355,12 +412,13 @@ export function spannedRunsOver(
     cut(text, start, end, x) {
       const out: TextLineRun[] = [];
       let pen = x;
-      each(start, end, (from, to, index) => {
+      each(text, start, end, (from, to, index) => {
         if (index >= 0 && spans[index].hidden === true) {
           return;
         }
-        const width = measure(text, from, to, index);
-        out.push({ span: index, start: from, end: to, text: text.slice(from, to), x: pen, width });
+        const width = measure(text, from, to, index, pen);
+        const tab = text.charCodeAt(from) === TAB;
+        out.push({ span: index, start: from, end: to, text: tab ? ' ' : text.slice(from, to), x: pen, width });
         pen += width;
       });
       return out;
@@ -665,7 +723,7 @@ function paragraphStyleKey(request: TextMeasureRequest): string {
     request.fontStyle ?? ''
   }\0${request.fontStretch ?? ''}\0${request.fontVariant ?? ''}\0${request.fontVariantNumeric ?? ''}\0${
     request.fontKerning ?? ''
-  }\0${request.lang ?? ''}\0${spansKey(request.spans)}\0${request.text}`;
+  }\0${request.lang ?? ''}\0${request.hyphens ?? ''}\0${request.tabSize ?? ''}\0${spansKey(request.spans)}\0${request.text}`;
 }
 
 /**

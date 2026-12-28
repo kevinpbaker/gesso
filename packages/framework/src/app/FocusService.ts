@@ -1,4 +1,5 @@
-import type { FocusOptions, UiNode, UiFocusManager } from 'gesso-core';
+import type { FocusOptions, UiNode } from 'gesso-core';
+import type { UiFocusManager } from 'gesso-core/internal';
 import { internalState } from '../InternalState';
 
 /**

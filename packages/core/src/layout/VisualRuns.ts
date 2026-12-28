@@ -1,7 +1,6 @@
 import { bidiClasses, lineLevels, mayHaveRightToLeft, reorderRuns, resolveLevels } from './Bidi';
-import { ELLIPSIS } from './ParagraphLayout';
 import type { ParagraphLayout, SpannedRuns, TextLineRun, TextMeasureRequest, TextRunMeasurer } from './TextMeasurer';
-import { spannedRunsFor } from './TextMeasurer';
+import { spannedRunsFor, TAB } from './TextMeasurer';
 
 /**
  * What a paragraph's lines are cut into pieces with: the request they
@@ -57,7 +56,7 @@ const plain = new WeakMap<ParagraphLayout, string>();
  * piece's direction, which orders them as the algorithm would, since
  * every character in a piece has the same level.
  *
- * An ellipsis is a piece of its own at the end of the line in the
+ * An ellipsis, or the hyphen of a broken word, is a piece of its own at the end of the line in the
  * paragraph's direction, with `start === end`, in the run its text
  * ends in.
  */
@@ -176,7 +175,8 @@ function cutLine(memo: Memo, paragraph: ParagraphLayout, index: number): readonl
       span: fromSpan,
       start: from,
       end: to,
-      text: text.slice(from, to),
+      // A tab is drawn as nothing; see `TextLine.runs`.
+      text: text.charCodeAt(from) === TAB ? ' ' : text.slice(from, to),
       x: 0,
       width: widthOf(memo, line.runs, from, to),
       rtl: fromLevel % 2 === 1
@@ -191,7 +191,9 @@ function cutLine(memo: Memo, paragraph: ParagraphLayout, index: number): readonl
     }
     const level = levels[i - start];
     const span = spanned === undefined ? -1 : spanned.indexAt(i);
-    if (from >= 0 && level === fromLevel && span === fromSpan) {
+    // A tab is a piece of its own, as the paragraph cut it.
+    const tab = text.charCodeAt(i) === TAB || text.charCodeAt(from) === TAB;
+    if (from >= 0 && !tab && level === fromLevel && span === fromSpan) {
       continue;
     }
     close(i);
@@ -203,18 +205,18 @@ function cutLine(memo: Memo, paragraph: ParagraphLayout, index: number): readonl
 
   const ordered = reorderRuns(pieceLevels).map(k => pieces[k]);
   if (line.text.length !== end - start) {
-    // Ellipsised: the ellipsis is drawn after the text in the
-    // paragraph's direction, so on the right of a left-to-right line
+    // Ellipsised, or broken with a hyphen: it is drawn after the text in
+    // the paragraph's direction, so on the right of a left-to-right line
     // and the left of a right-to-left one.
     const at = Math.max(start, end - 1);
+    const tail = line.text.slice(end - start);
     const ellipsis: TextLineRun = {
       span: spanned === undefined ? -1 : spanned.indexAt(at),
       start: end,
       end,
-      text: ELLIPSIS,
+      text: tail,
       x: 0,
-      width:
-        spanned === undefined ? memo.measurer.measureRunWidth(ELLIPSIS, memo.request) : spanned.widthOf(ELLIPSIS, at),
+      width: spanned === undefined ? memo.measurer.measureRunWidth(tail, memo.request) : spanned.widthOf(tail, at),
       rtl
     };
     if (rtl) {

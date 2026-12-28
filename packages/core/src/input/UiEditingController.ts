@@ -5,7 +5,8 @@ import { resolveProperty } from '../properties/UiPropertyResolver';
 import type { LayoutBox } from '../layout/LayoutTypes';
 import type { LayoutRecord } from '../layout/LayoutRecord';
 import type { TextMeasurer } from '../layout/TextMeasurer';
-import { createPaintState, resolvePaintState } from '../rendering/PaintState';
+import { createPaintState, resolvePaintState, type PaintTextSpan } from '../rendering/PaintState';
+import { buildFontString } from '../rendering/TextRenderer';
 import { EditableLayout } from '../editing/EditableLayout';
 import type { EditableTextModel, EditUnit } from '../editing/EditableTextModel';
 import { commandForKey, detectEditingPlatform, type EditCommand, type EditingPlatform } from '../editing/EditingKeymap';
@@ -30,7 +31,7 @@ import {
   type UiEditingGroup,
   type UiTextPosition
 } from '../editing/UiEditingGroup';
-import { clearSelectionRange, setSelectionRange } from '../selection/UiSelectable';
+import { clearSelectionRange, selectionRangeOf, setSelectionRange } from '../selection/UiSelectable';
 import type { CaretRect } from '../editing/TextGeometry';
 import type { UiInputDispatcher } from './UiInputDispatcher';
 import type { UiFocusManager } from './UiFocusManager';
@@ -75,6 +76,56 @@ export interface EditingHost {
   now(): number;
 }
 
+/** One face of a declared font, for the page to load as well; see `EditingLook.faces`. */
+export interface EditingLookFace {
+  readonly family: string;
+  /** An absolute URL, or the font's bytes. */
+  readonly source: string | ArrayBuffer;
+  /** CSS `@font-face` descriptors, as `FontFace` takes them. */
+  readonly descriptors: Readonly<Record<string, string>>;
+}
+
+/**
+ * How the focused field's text lies on the canvas, for a shell to lay
+ * the same text over it, line for line: how the browser's own spelling
+ * marks come to be under the words (`EditingProxy`).
+ */
+export interface EditingLook {
+  /** The field, which another one's text is not a change of. */
+  readonly field: string;
+  /** The top-left corner of the first line, in canvas pixels, and the field's pixels to the canvas's. */
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+  /** The width the lines wrap at and the height of them all, in the field's own pixels. */
+  readonly width: number;
+  readonly height: number;
+  readonly lineHeight: number;
+  /** A CSS font shorthand, in the field's own pixels like the lengths below. */
+  readonly font: string;
+  readonly fontStretch: string;
+  readonly fontKerning: string;
+  readonly letterSpacing: number;
+  readonly wordSpacing: number;
+  /** In spaces, as CSS `tab-size`. */
+  readonly tabSize: number;
+  readonly textAlign: 'start' | 'end' | 'left' | 'center' | 'right' | 'justify';
+  readonly textWrap: 'word' | 'none' | 'char' | 'break-word' | 'anywhere';
+  /** The part of the canvas the field shows in, and the boxes drawn over it, in canvas pixels. */
+  readonly clip: LayoutBox;
+  readonly cuts: readonly LayoutBox[];
+  readonly opacity: number;
+  /** Faces `font` names that the page has not been told of yet, when the canvas is drawn in another thread. */
+  readonly faces?: readonly EditingLookFace[];
+}
+
+/** The part of an `EditingLook` the field's own layout says; the host adds what covers it. */
+export type EditingTextLook = Omit<EditingLook, 'clip' | 'cuts' | 'opacity' | 'faces'> & {
+  /** The font's family as the field names it. */
+  readonly family: string;
+  readonly tabular: boolean;
+};
+
 /**
  * What a shell mirrors while an editable has focus: its text and
  * selection (so native copy, cut and IME context are right) and where
@@ -113,6 +164,12 @@ export interface EditingState {
   readonly inputMode?: UiInputMode;
   /** The field asked for spellchecking (`UiProperties.spellCheck`). Never set on a secret field. */
   readonly spellCheck?: true;
+  /**
+   * How the text lies on the canvas, for a field that asked for
+   * spellchecking, where the browser could lay it out the same way
+   * (see `UiEditingController.look`).
+   */
+  readonly look?: EditingLook;
   /**
    * The field's language (`UiProperties.lang`, inherited), as a BCP 47
    * tag; absent for the page's. The spellchecker checks against it and
@@ -548,18 +605,20 @@ export class UiEditingController {
   }
 
   /**
-   * An autocorrection or a spelling suggestion: one word replaced where
+   * An autocorrection or a spelling suggestion, or a phone's delete of
+   * more than one character (with no `text`): one word replaced where
    * it stands, with the caret left where the person has it. Dropped when
    * the text there is no longer what was corrected, or is part of an
    * atomic run, since a correction lost costs less than one put in the
    * wrong place.
    */
   private replaceInPlace(inputType: string, text: string, replaces: UiReplacedRange): boolean {
-    const { start, end } = replaces;
+    let { start, end } = replaces;
+    const deletes = inputType.startsWith('delete');
     const surface = this.surface;
     if (surface !== null) {
       if (textInputOf(surface)?.().text.slice(start, end) === replaces.text) {
-        this.toSurface(new UiBeforeInputEvent(inputType, text, null, replaces));
+        this.toSurface(new UiBeforeInputEvent(inputType, deletes ? null : text, null, replaces));
       }
       return true;
     }
@@ -569,12 +628,13 @@ export class UiEditingController {
     }
     const model = editorFor(node);
     const shown = isSecret(node) ? maskText(model.text) : model.text;
-    if (
-      isReadOnly(node) ||
-      this.span !== null ||
-      shown.slice(start, end) !== replaces.text ||
-      model.atomic.some(atom => atom.start < end && atom.end > start)
-    ) {
+    if (isReadOnly(node) || this.span !== null || shown.slice(start, end) !== replaces.text) {
+      return true;
+    }
+    if (deletes) {
+      // A phone's held Backspace takes words: an atomic run goes whole, as with any other delete.
+      [start, end] = widenToAtoms(model.atomic, start, end);
+    } else if (model.atomic.some(atom => atom.start < end && atom.end > start)) {
       return true;
     }
     const data = isMultiline(node) ? text : text.replace(/\r\n|\r|\n/g, ' ');
@@ -586,7 +646,7 @@ export class UiEditingController {
       node,
       model,
       inputType,
-      data,
+      deletes ? null : data,
       () => {
         model.replaceRange(start, end, data);
         model.select(anchor, focus);
@@ -594,6 +654,33 @@ export class UiEditingController {
       null,
       replaces
     );
+  }
+
+  /**
+   * The platform moved the caret or the selection in the shell's element
+   * by itself, with no key: a phone's space bar slid along, its text
+   * tools. Offsets are into the text the shell mirrors. Nothing moves
+   * during a composition, whose caret is the IME's, or while a selection
+   * spans fields, whose mirrored text is none of theirs.
+   */
+  moveSelection(start: number, end: number): void {
+    const { surface } = this;
+    if (surface !== null) {
+      if (this.surfaceComposition === null) {
+        textInputOf(surface)?.().select?.(start, end);
+      }
+      return;
+    }
+    const node = this.focusedEditable;
+    if (node === null || this.span !== null) {
+      return;
+    }
+    const model = editorFor(node);
+    if (model.composing) {
+      return;
+    }
+    model.select(model.caretOffsetNear(start), model.caretOffsetNear(end));
+    this.afterSelectionChange(node, model);
   }
 
   /** Inserts text at the selection of the focused editable, as typing would. */
@@ -813,6 +900,18 @@ export class UiEditingController {
   }
 
   /**
+   * Whether `offset` in a field is inside what is selected there now. A
+   * finger pressed on a selection may be about to hold, for the menu
+   * that copies it, so the pointer controller leaves the selection until
+   * the finger is seen to do something else.
+   */
+  isSelected(node: UiNode, offset: number): boolean {
+    const range =
+      this.span !== null ? selectionRangeOf(node) : node === this.focusedEditable ? editorFor(node) : undefined;
+    return range !== undefined && range.start < range.end && offset >= range.start && offset <= range.end;
+  }
+
+  /**
    * `pressedAt` is the offset the press landed on, found before focus
    * moved. A field may change how it is drawn when it takes focus (its
    * runs show text they hid), and from then on its geometry is not the
@@ -964,6 +1063,61 @@ export class UiEditingController {
       composing: model.composing,
       ...inputHints(node, true),
       ...(html === undefined ? {} : { html })
+    };
+  }
+
+  /**
+   * How the focused field's text is laid out, or null where a page's
+   * text could not lie over it word for word: runs in fonts of their
+   * own, a field turned or skewed, one scrolled sideways from another
+   * edge than the left, or a text so long that laying it out twice
+   * would be felt.
+   */
+  look(): EditingTextLook | null {
+    const node = this.focusedEditable;
+    if (node === null || this.span !== null || isSecret(node) || this.host.recordFor(node) === undefined) {
+      return null;
+    }
+    const unit = this.drawnBox(node, { x: 0, y: 0, width: 1, height: 0 });
+    if (!(unit.width > 0) || Math.abs(unit.height) > 1e-6) {
+      return null;
+    }
+    const layout = this.layoutOf(node);
+    // What `layoutOf` resolved: the field's own font, colours apart.
+    const { paint } = this;
+    if (layout.text.length > LOOK_LONGEST || paint.spans?.some(span => changesWidth(span))) {
+      return null;
+    }
+    const first = layout.lines[0]!;
+    const widest = layout.lines.reduce((most, line) => Math.max(most, line.width), 0);
+    const { box } = layout;
+    let { width } = box;
+    if (paint.textWrap === 'none' && widest > width) {
+      if (paint.rtl || !(paint.textAlign === 'start' || paint.textAlign === 'left' || paint.textAlign === 'justify')) {
+        return null;
+      }
+      // Room for the whole line and the caret after it, so nothing scrolls there.
+      width = Math.ceil(widest) + 4;
+    }
+    const at = this.drawnBox(node, { x: box.x, y: first.y, width: 0, height: 0 });
+    return {
+      field: node.id,
+      x: at.x,
+      y: at.y,
+      scale: unit.width,
+      width,
+      height: first.height * layout.lines.length,
+      lineHeight: first.height,
+      font: buildFontString(paint),
+      family: paint.fontFamily,
+      tabular: paint.fontVariantNumeric === 'tabular-nums',
+      fontStretch: paint.fontStretch,
+      fontKerning: paint.fontKerning,
+      letterSpacing: paint.letterSpacing,
+      wordSpacing: paint.wordSpacing,
+      tabSize: paint.tabSize,
+      textAlign: paint.textAlign,
+      textWrap: paint.textWrap
     };
   }
 
@@ -1502,6 +1656,25 @@ export class UiEditingController {
           };
     return new EditableLayout(state.editor!, box, state, this.host.measurer);
   }
+}
+
+/** The longest text `look` answers for. */
+const LOOK_LONGEST = 20_000;
+
+/** Whether a run can give its text another width than the field's own. */
+function changesWidth(style: PaintTextSpan): boolean {
+  return (
+    style.fontSize !== undefined ||
+    style.fontFamily !== undefined ||
+    style.fontWeight !== undefined ||
+    style.fontStyle !== undefined ||
+    style.fontStretch !== undefined ||
+    style.fontVariant !== undefined ||
+    style.fontVariantNumeric !== undefined ||
+    style.fontKerning !== undefined ||
+    style.letterSpacing !== undefined ||
+    style.hidden === true
+  );
 }
 
 /**

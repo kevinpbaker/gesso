@@ -25,7 +25,7 @@ Every control in the library, without exception:
 
 ## The five tiers
 
-Inputs, overlays, structure, data and media: `Button`, `Checkbox`, `Chip`, `Dialog`, `Menu`, `Tooltip`, `Card`, `Divider`, `Accordion`, `Toolbar`, `DataTable`, `LazyList`, `Badge`, `Image`, `Icon`, `Avatar`, `Skeleton` and the rest.
+Inputs, overlays, structure, data and media: `Button`, `Checkbox`, `Chip`, `Dialog`, `Menu`, `Tooltip`, `Card`, `Divider`, `Accordion`, `Toolbar`, `DataTable`, `LazyList`, `CodeEditor`, `Badge`, `Image`, `Icon`, `Avatar`, `Skeleton` and the rest.
 
 ## Documentation
 

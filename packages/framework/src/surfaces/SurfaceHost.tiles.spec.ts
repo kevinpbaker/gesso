@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { SurfaceLayerUpdate } from 'gesso-core';
+import type { SurfaceLayerUpdate } from 'gesso-core/internal';
 
 import { LiftCanvas } from './LiftCanvas';
 import { SurfaceHost } from './SurfaceHost';

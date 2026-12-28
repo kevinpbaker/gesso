@@ -57,7 +57,16 @@ The committed reports in `apps/playground/accessibility/` are the script: each r
 
 1. Walk the first card with the reader's navigation. Expect "Deep House Vol.1, group", the image's name, "Save to your library, button", and the rest of the row from the report.
 2. Tab through the card's buttons, then on to the next card. Expect the reader's cursor to stay with the focus ring while cards animate. **Record any time the reader announces a position or rectangle away from what is drawn.**
-3. Scroll the page with the reader's own command (VO+Shift+Down then arrows, NVDA's browse arrows). Expect content past the first screen to be reachable.
+3. Scroll the page with the reader's own command (VO+Shift+Down then arrows, NVDA's browse arrows). Expect content past the first screen to be reachable, and the reader's cursor to stay on what it reads as the page moves.
+
+### `/#example-…` (a slider, a number field and a long list)
+
+The docs site's Slider, NumberInput and LazyList pages have these on their own.
+
+1. Without moving focus to it, step the slider with the reader's command (VO+Up and VO+Down, TalkBack's volume keys or swipe, NVDA in focus mode the arrow keys). Expect the new value read, and the value of nothing else changed. Firefox passes no such command on; expect nothing there but from the arrow keys.
+2. The same for the number field. In Chrome expect nothing from the command, and use the buttons on each side.
+3. In the list, read on from the last row in sight. Expect the list to scroll and the next row to follow, a hundred rows down. **Record where reading on stops, if it does.**
+4. Scroll the list by a page (three fingers in VoiceOver on a phone, two in TalkBack). Expect the rows read after it to be the ones drawn.
 
 ### The Electrobun scaffold
 

@@ -1,4 +1,6 @@
-import type { EditingState, UiReplacedRange, UiSemanticsRecord } from 'gesso-core';
+import type { EditingLookFace, EditingState, UiReplacedRange, UiSemanticsRecord } from 'gesso-core';
+
+import type { SpellingMarks } from './SpellingMarks';
 
 /**
  * Where the proxy sends what it hears. `WorkerApp` posts each call to
@@ -8,6 +10,8 @@ import type { EditingState, UiReplacedRange, UiSemanticsRecord } from 'gesso-cor
 export interface EditingProxySink {
   /** `replaces` is what the browser chose to replace, when that is not the selection. */
   beforeInput(inputType: string, data: string | null, replaces?: UiReplacedRange): void;
+  /** The platform moved the element's caret or selection with no key: a phone's space bar slid along. */
+  select?(start: number, end: number): void;
   compositionStart(): void;
   compositionUpdate(text: string, caret: number): void;
   compositionEnd(text: string): void;
@@ -24,6 +28,9 @@ export interface EditingProxySink {
   keyUp?(event: KeyboardEvent): void;
 }
 
+/** The code did not load: the field is edited without marks. */
+const noMarks = (): void => {};
+
 /** Composition-owned input types: the composition events carry these. */
 const COMPOSITION_INPUT_TYPES = new Set(['insertCompositionText', 'insertFromComposition', 'deleteCompositionText']);
 /**
@@ -33,6 +40,11 @@ const COMPOSITION_INPUT_TYPES = new Set(['insertCompositionText', 'insertFromCom
  * delete at the caret, so they cannot be the path — and forwarding them
  * as well would apply each edit twice. Undo and redo likewise: the
  * browser has no history of ours to replay.
+ *
+ * A phone's keyboard is the exception for the deletes. Chrome for Android
+ * says only that some key went down (`keyCode` 229), which no shell
+ * forwards, and then deletes; there the input is the one report of it.
+ * See `deletedByKeyboard`.
  */
 const KEY_INPUT_TYPES = new Set([
   'deleteContentBackward',
@@ -48,6 +60,12 @@ const KEY_INPUT_TYPES = new Set([
   'historyUndo',
   'historyRedo'
 ]);
+
+/** How long the runtime has to answer an edit or a move before its last word stands. */
+const ANSWER_MS = 250;
+
+/** Keys whose default action moves the element's own caret, which the runtime answers itself. */
+const CARET_KEYS = /^(Arrow|Home|End|Page)/;
 
 /**
  * The main thread's half of text editing: a hidden `<textarea>`.
@@ -76,6 +94,10 @@ const KEY_INPUT_TYPES = new Set([
  * Nothing here reads the textarea's content as truth except the
  * composition string, which is the one thing only the browser knows.
  *
+ * A field that asks for spellchecking has the element laid over it with
+ * its own text, see-through, so that the browser's spelling marks show
+ * under the words: `SpellingMarks`, loaded with the first such field.
+ *
  * A secret field (`EditingState.secret`) is edited through an
  * `<input type="password">` in the textarea's place, made the first
  * time one takes focus. Only a password input makes the browser and the
@@ -97,11 +119,29 @@ export class EditingProxy {
   private readonly doc: Document;
   private readonly view: Window | null;
   private state: EditingState | null = null;
+  /** The last key down was a phone keyboard's, which the runtime was not told of; see `deletedByKeyboard`. */
+  private unnamedKey = false;
+  /**
+   * When a key that moves the element's caret last went down, whose move is then not the platform's; see
+   * `followSelection`. Not for longer than an answer takes: End at the end of a field has none.
+   */
+  private caretKeyAt = 0;
+  /** Text left for the runtime that its state does not show yet, so the element's offsets are not its. */
+  private unsettled = false;
+  private settling: ReturnType<typeof setTimeout> | undefined;
+  /** Selections reported by `followSelection` that the runtime has not answered with, oldest first, and when the last was. */
+  private reported: string[] = [];
+  private reportedAt = 0;
   private composing = false;
   /** The element's selection as last mirrored or last moved by a key; see `chosenRange`. */
   private known: readonly [number, number] = [0, 0];
   /** The element's text before a replacement the browser is applying itself, and its data. */
   private replacing: { readonly value: string; readonly data: string | null } | null = null;
+  /** What lays the element over a spellchecked field, once one has been edited; null until it is here. */
+  private marks: SpellingMarks | null = null;
+  private marksAsked = false;
+  /** The faces the runtime gave while `marks` was on its way. */
+  private faces: readonly EditingLookFace[] = [];
   private disposed = false;
   /** Set while `raiseKeyboard` drops focus on purpose; see there. */
   private refocusing = false;
@@ -113,6 +153,7 @@ export class EditingProxy {
   ) {
     this.doc = canvas.ownerDocument;
     this.view = this.doc.defaultView;
+    this.doc.addEventListener('selectionchange', this.followSelection);
     const textarea = this.doc.createElement('textarea');
     this.textarea = textarea;
     this.field = textarea;
@@ -122,11 +163,14 @@ export class EditingProxy {
     this.detach = () => {
       detachTextarea();
       detachWindow();
+      this.doc.removeEventListener('selectionchange', this.followSelection);
     };
   }
 
   /** Hides an element, puts it over the canvas and listens to it. */
   private prepare(field: HTMLTextAreaElement | HTMLInputElement): () => void {
+    // How `gesso-testing/playwright` knows this from a field of the page's.
+    field.setAttribute('data-gesso-editing', '');
     field.setAttribute('aria-hidden', 'true');
     field.setAttribute('autocomplete', 'off');
     field.setAttribute('autocorrect', 'off');
@@ -232,7 +276,10 @@ export class EditingProxy {
     }
     const wasActive = this.state !== null;
     this.state = state;
+    this.settle();
+    this.caretKeyAt = 0;
     if (state === null) {
+      this.marks?.clear();
       if (wasActive) {
         if (this.doc.activeElement === this.field) {
           this.field.blur();
@@ -248,34 +295,31 @@ export class EditingProxy {
     if (wanted !== this.field) {
       this.swapTo(wanted);
     }
-    this.position(state);
-    this.mirror(state);
+    if (state.look !== undefined) {
+      this.askForMarks(state.look.faces);
+    }
     // What the phone's Return key should say. A single-line field has
     // nothing to insert a newline into, and a keyboard offering one is
     // offering a key that does nothing.
-    this.field.setAttribute('enterkeyhint', state.multiline ? 'enter' : 'done');
+    setOrClear(this.field, 'enterkeyhint', state.multiline ? 'enter' : 'done');
     // The keyboard a phone shows, and whether the platform marks and
     // corrects spelling. Both default off in `prepare`, because a field
     // in an application is more often a name or a code than prose, and
     // both are the field's to turn on.
-    if (state.inputMode === undefined) {
-      this.field.removeAttribute('inputmode');
-    } else {
-      this.field.setAttribute('inputmode', state.inputMode);
-    }
+    setOrClear(this.field, 'inputmode', state.inputMode);
     const spell = state.spellCheck === true;
-    this.field.setAttribute('spellcheck', spell ? 'true' : 'false');
-    this.field.setAttribute('autocorrect', spell ? 'on' : 'off');
+    setOrClear(this.field, 'spellcheck', spell ? 'true' : 'false');
+    setOrClear(this.field, 'autocorrect', spell ? 'on' : 'off');
     // The language the spellchecker checks against and an input method
     // may switch to, and the direction the platform's own editing reads
     // the text in. Without them a German field is checked as the page's
     // English, and every word of it is marked.
-    if (state.lang === undefined) {
-      this.field.removeAttribute('lang');
-    } else {
-      this.field.setAttribute('lang', state.lang);
+    setOrClear(this.field, 'lang', state.lang);
+    setOrClear(this.field, 'dir', state.dir ?? 'ltr');
+    this.position(state);
+    if (!this.overtaken(state)) {
+      this.mirror(state);
     }
-    this.field.setAttribute('dir', state.dir ?? 'ltr');
     if (!wasActive || this.doc.activeElement !== this.field) {
       const active = this.doc.activeElement;
       // Take focus only from the canvas or from nothing: an editable
@@ -284,6 +328,7 @@ export class EditingProxy {
         this.field.focus({ preventScroll: true });
       }
     }
+    this.marks?.check();
   }
 
   /**
@@ -427,14 +472,48 @@ export class EditingProxy {
       return;
     }
     this.disposed = true;
+    this.settle();
     this.detach();
     this.state = null;
+    this.marks?.clear();
     this.textarea.remove();
     this.password?.remove();
   }
 
-  /** Puts the element where the caret is, so the IME window opens there. */
+  /**
+   * Loads `SpellingMarks` for the first spellchecked field. Not where a
+   * finger points: a phone's keyboard marks and corrects what is typed
+   * itself, and composes every word, which has the element at the caret.
+   */
+  private askForMarks(faces: readonly EditingLookFace[] = []): void {
+    if (this.marks === null) {
+      this.faces = [...this.faces, ...faces];
+    }
+    if (this.marksAsked || this.view?.matchMedia?.('(pointer: coarse)').matches !== false) {
+      return;
+    }
+    this.marksAsked = true;
+    void import('./SpellingMarks').then(({ SpellingMarks }) => {
+      if (this.disposed) {
+        return;
+      }
+      this.marks = new SpellingMarks(this.textarea, this.canvas, this.faces);
+      if (this.state !== null) {
+        this.position(this.state);
+        this.mirror(this.state);
+        this.marks.check();
+      }
+    }, noMarks);
+  }
+
+  /**
+   * Puts the element where the caret is, so the IME window opens there,
+   * or over the whole of a spellchecked field while no IME is open.
+   */
   private position(state: EditingState): void {
+    if (this.marks?.lay(state, this.composing) === true) {
+      return;
+    }
     const rect = this.canvas.getBoundingClientRect();
     const height = Math.max(1, state.caret.height);
     const left = rect.left + Math.min(Math.max(0, state.caret.x), Math.max(0, rect.width - 1));
@@ -453,7 +532,8 @@ export class EditingProxy {
       return;
     }
     const textarea = this.field;
-    if (textarea.value !== state.text) {
+    const whole = textarea.value !== state.text && this.marks?.write(state.text) !== true;
+    if (whole) {
       textarea.value = state.text;
     }
     const direction = state.selectionDirection ?? 'forward';
@@ -469,6 +549,7 @@ export class EditingProxy {
         // state will be consistent.
       }
     }
+    this.marks?.settle(whole);
     this.noteSelection();
   }
 
@@ -494,6 +575,96 @@ export class EditingProxy {
     return { start, end, text: value.slice(start, end) };
   }
 
+  /**
+   * Tells the runtime where the platform put the element's caret or
+   * selection without a key: a phone's space bar slid along, the text
+   * tools of its keyboard. There is no input event for it, only the
+   * element's selection being somewhere else, told of a moment later; so
+   * every edit asks first, or what is typed next lands at the old caret.
+   *
+   * Only where a finger points. At a desk the keys and the mouse move
+   * the caret, the runtime hears both, and it may put the caret
+   * elsewhere than the element does, as in a wrapped field. A keyboard
+   * joined to a tablet is the same, so a move by a key is left alone.
+   */
+  private readonly followSelection = (): void => {
+    const { state, field } = this;
+    const [start, end] = this.known;
+    if (
+      state === null ||
+      (field.selectionStart === start && field.selectionEnd === end) ||
+      this.composing ||
+      this.unsettled ||
+      this.marks?.writing === true ||
+      this.doc.activeElement !== field ||
+      field.value !== state.text ||
+      this.view?.matchMedia?.('(pointer: coarse)').matches !== true
+    ) {
+      return;
+    }
+    this.noteSelection();
+    if (Date.now() - this.caretKeyAt > ANSWER_MS) {
+      this.reported.push(this.known.join());
+      this.reportedAt = Date.now();
+      this.sink.select?.(...this.known);
+    }
+  };
+
+  /**
+   * Whether a state is the answer to a place the platform's caret has
+   * since left. Put back there, the caret would jump about under a
+   * finger that is still sliding.
+   */
+  private overtaken(state: EditingState): boolean {
+    const at = this.reported.lastIndexOf(`${state.selectionStart},${state.selectionEnd}`);
+    const later =
+      at >= 0 &&
+      at < this.reported.length - 1 &&
+      state.text === this.field.value &&
+      Date.now() - this.reportedAt < ANSWER_MS;
+    this.reported = later ? this.reported.slice(at + 1) : [];
+    return later;
+  }
+
+  /** The element's text went ahead of the runtime's, which is put back if no state follows: an edit the app refused. */
+  private goAhead(): void {
+    this.settle();
+    this.unsettled = true;
+    this.settling = setTimeout(() => {
+      this.unsettled = false;
+      this.restore();
+    }, ANSWER_MS);
+  }
+
+  private settle(): void {
+    clearTimeout(this.settling);
+    this.unsettled = false;
+  }
+
+  /**
+   * A delete by a phone's keyboard, as Chrome for Android makes one: a
+   * key with no name, then the text before the caret (or after it)
+   * selected in the element and deleted there, which no `preventDefault`
+   * stops. One character is asked for as Backspace would ask, so a state
+   * still on its way cannot put it in the wrong place; more than one (a
+   * held key taking words, a swipe over it) goes with what was taken.
+   */
+  private deletedByKeyboard(type: string): void {
+    const { value, selectionStart, selectionEnd } = this.field;
+    const start = selectionStart ?? 0;
+    const end = selectionEnd ?? start;
+    const [from, to] = this.known;
+    const text = value.slice(start, end);
+    if (start === end || (start === from && end === to) || (end === from && from === to && [...text].length === 1)) {
+      this.sink.beforeInput(type, null);
+    } else {
+      this.sink.beforeInput(type, null, { start, end, text });
+    }
+    // Where the element's caret is once it has deleted.
+    this.known = [start, start];
+    this.goAhead();
+  }
+
   /** Notes the element's selection as one the runtime set or will hear about. */
   private noteSelection(): void {
     this.known = [this.field.selectionStart ?? 0, this.field.selectionEnd ?? 0];
@@ -509,12 +680,26 @@ export class EditingProxy {
   /** Listens to one of the two elements; each has the same listeners. */
   private listen(textarea: HTMLTextAreaElement | HTMLInputElement): () => void {
     const onBeforeInput = (event: Event): void => {
+      if (this.marks?.writing === true) {
+        // The runtime's own text, on its way in.
+        return;
+      }
       const input = event as InputEvent;
       const type = input.inputType;
       this.replacing = null;
       if (COMPOSITION_INPUT_TYPES.has(type) || this.composing) {
         // Not cancelable, and carried by the composition events.
         return;
+      }
+      // Over a selection some keyboards type nothing rather than delete.
+      const nothing = type === 'insertText' && !input.data && textarea.selectionStart !== textarea.selectionEnd;
+      if (this.unnamedKey && (nothing || (type.startsWith('delete') && KEY_INPUT_TYPES.has(type)))) {
+        event.preventDefault();
+        this.deletedByKeyboard(nothing ? 'deleteContentBackward' : type);
+        return;
+      }
+      if (textarea.selectionStart === textarea.selectionEnd) {
+        this.followSelection();
       }
       const chosen = type === 'insertText' || type === 'insertReplacementText' ? this.chosenRange() : null;
       if (type === 'insertReplacementText' && chosen === null) {
@@ -539,14 +724,21 @@ export class EditingProxy {
     };
 
     const onCompositionStart = (): void => {
+      this.followSelection();
       this.composing = true;
       // Empty, so the composition text is the whole value and the
       // element's caret — where the IME opens — is at its top-left.
       textarea.value = '';
+      if (this.state !== null) {
+        this.position(this.state);
+      }
       this.sink.compositionStart();
     };
 
     const onInput = (): void => {
+      if (this.marks?.writing === true) {
+        return;
+      }
       if (!this.composing) {
         const replacing = this.replacing;
         this.replacing = null;
@@ -569,6 +761,8 @@ export class EditingProxy {
         return;
       }
       this.composing = false;
+      // The browser moves its caret past what it committed, in a text the runtime's will replace.
+      this.goAhead();
       const text = (event as CompositionEvent).data ?? textarea.value;
       this.sink.compositionEnd(text);
       if (this.state !== null) {
@@ -613,8 +807,13 @@ export class EditingProxy {
     };
 
     const onKeyDown = (event: Event): void => {
+      const key = event as KeyboardEvent;
+      this.followSelection();
       this.noteSelection();
-      this.sink.keyDown?.(event as KeyboardEvent);
+      this.unnamedKey = key.keyCode === 229 && !key.isComposing;
+      const moves = CARET_KEYS.test(key.key) || key.ctrlKey || key.metaKey || key.altKey;
+      this.caretKeyAt = moves && !this.unnamedKey ? Date.now() : 0;
+      this.sink.keyDown?.(key);
     };
     const onKeyUp = (event: Event): void => {
       this.sink.keyUp?.(event as KeyboardEvent);
@@ -895,7 +1094,8 @@ function copyWithExecCommand(text: string, doc: Document): boolean {
 function setOrClear(element: HTMLElement, attribute: string, value: string | undefined): void {
   if (value === undefined) {
     element.removeAttribute(attribute);
-  } else {
+  } else if (element.getAttribute(attribute) !== value) {
+    // Only a change: Chromium drops a check it was about to make when `spellcheck` is written, whatever to.
     element.setAttribute(attribute, value);
   }
 }

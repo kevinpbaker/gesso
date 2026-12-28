@@ -1,5 +1,7 @@
 import type { UiChild } from 'gesso-core';
+import type { ErrorBoundaryFailure } from '../ErrorBoundary';
 import type { ComponentType } from '../FunctionComponent';
+import { loadingScreen, type LoadedScreen } from './LoadedScreen';
 import { parsePattern, type HasNoParams, type PatternSegment, type RouteParams } from './RoutePath';
 
 /**
@@ -72,7 +74,10 @@ export type RouteTitle<Path extends string = string> = string | ((context: Route
 
 export interface RouteDefinition<Path extends string = string> {
   readonly path: Path;
+  /** The screen; for a route given `load`, what stands for it until it is here. */
   readonly component: ComponentType;
+  /** For a route given `load`: fetches the screen ahead. `RouterService.preload` calls it for a whole chain. */
+  readonly preload?: () => Promise<void>;
   readonly parent?: RouteDefinition;
   readonly guard?: RouteGuard<Path>;
   readonly title?: RouteTitle<Path>;
@@ -82,9 +87,45 @@ export interface RouteDefinition<Path extends string = string> {
   readonly chain: readonly RouteDefinition[];
 }
 
-export interface RouteOptions<Path extends string> {
-  readonly path: Path;
+/** A screen that is in what the worker loads first. */
+export interface ScreenHere {
   readonly component: ComponentType;
+  readonly load?: undefined;
+  readonly pending?: undefined;
+  readonly failed?: undefined;
+}
+
+/** A screen fetched the first time its route is shown. */
+export interface ScreenOnDemand {
+  /**
+   * Gives the screen, usually with `import()`, which is what keeps it
+   * out of what the worker loads first:
+   *
+   *   load: () => import('./Reports')
+   *   load: () => import('./Reports').then(module => module.Reports)
+   *
+   * The module's default export is the screen, or pick another by name.
+   * Called when the route is first shown or preloaded, and again after a
+   * failure. Once loaded, the screen is kept.
+   */
+  readonly load: () => Promise<LoadedScreen>;
+  readonly component?: undefined;
+  /** Drawn in the screen's place until it is here. Without one, nothing is. */
+  readonly pending?: ComponentType;
+  /**
+   * Drawn in the screen's place when it does not load, or fails to
+   * build: the `fallback` of an `ErrorBoundary` around it, given the
+   * `error` and `retry`. Without one, the nearest boundary around the
+   * outlet takes the failure.
+   */
+  readonly failed?: (failure: ErrorBoundaryFailure) => UiChild;
+}
+
+export type RouteOptions<Path extends string> = RoutePlace<Path> & (ScreenHere | ScreenOnDemand);
+
+/** What a route says besides which screen it shows. */
+export interface RoutePlace<Path extends string> {
+  readonly path: Path;
   /** The route this one renders inside; its screen receives an `outlet`. */
   readonly parent?: RouteDefinition;
   readonly guard?: RouteGuard<Path>;
@@ -115,10 +156,15 @@ export function route<const Path extends string>(options: RouteOptions<Path>): R
         "A nested route renders inside its parent, so its path must begin with the parent's segments."
     );
   }
+  const { component, preload } =
+    options.load === undefined
+      ? { component: options.component, preload: undefined }
+      : loadingScreen({ path: options.path, load: options.load, pending: options.pending, failed: options.failed });
   const chain: RouteDefinition[] = parent === undefined ? [] : [...parent.chain];
   const definition: RouteDefinition<Path> = {
     path: options.path,
-    component: options.component,
+    component,
+    preload,
     parent,
     guard: options.guard,
     title: options.title,

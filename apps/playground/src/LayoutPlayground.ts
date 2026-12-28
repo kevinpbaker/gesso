@@ -1,18 +1,13 @@
 import {
-  UiGraphBuilder,
   type UiElement,
-  UiGraph,
   DirtyFlags,
   type UiNode,
   CharacterCountTextMeasurer,
   Constraints,
-  LayoutEngine,
-  type LayoutRecord,
   type TextMeasurer,
-  UiScheduler,
-  UiFrame,
   type UiFrameClockFactory
 } from 'gesso-core';
+import { UiGraphBuilder, UiGraph, LayoutEngine, type LayoutRecord, UiScheduler, UiFrame } from 'gesso-core/internal';
 
 /**
  * Dirty flags that mean the layout pipeline must run for a frame.

@@ -6,7 +6,7 @@ import {
   type LiftPose,
   type SurfaceClip,
   type SurfaceLiftUpdate
-} from 'gesso-core';
+} from 'gesso-core/internal';
 
 import { LiftGl, type LiftGlDraw } from './LiftGl';
 

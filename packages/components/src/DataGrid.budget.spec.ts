@@ -3,7 +3,7 @@ import { BehaviorSubject } from 'rxjs';
 
 import { createComponent } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
-import { Canvas2DRenderer, UiGraph } from 'gesso-core';
+import { Canvas2DRenderer, UiGraph } from 'gesso-core/internal';
 
 import { DataGrid, type DataGridCell, type DataGridColumn } from './DataGrid';
 

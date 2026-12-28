@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BehaviorSubject } from 'rxjs';
 
-import { Column, Text, fittedFontOf, type UiNode } from 'gesso-core';
+import { Column, Text, type UiNode } from 'gesso-core';
+import { fittedFontOf } from 'gesso-core/internal';
 import { mountRuntime, type MountedRuntime } from './RuntimeTestUtils';
 
 /**

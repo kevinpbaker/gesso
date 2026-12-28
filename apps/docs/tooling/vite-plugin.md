@@ -1,12 +1,13 @@
 ---
-description: Add gesso-vite-plugin to a Vite config, and it writes the worker construction, the hot-replacement wiring and the error overlay for you, describes your channels and serves them to AI agents.
+description: Add gesso-vite-plugin to a Vite config, and it writes the worker construction, the hot-replacement wiring, the error overlay and the devtools panel for you, describes your channels and serves them to AI agents.
 ---
 
 # The Vite plugin
 
 `gesso-vite-plugin` writes the code that every Gesso app needs around
 its thread barrier and that nobody should write by hand: the `new
-Worker(...)` lines, the hot-replacement wiring and the error overlay.
+Worker(...)` lines, the hot-replacement wiring, the error overlay and
+the devtools panel.
 It also describes your channels for AI agents, and serves them to one
 while the dev server runs.
 
@@ -53,8 +54,8 @@ the render worker, because a component cannot cross a `postMessage`.
 
 The plugin is optional: nothing in `gesso-core` or `gesso-framework`
 imports a bundler or mentions Vite. Write those lines yourself and the
-app works the same, without the error overlay or the channel schemas
-until you wire them too.
+app works the same, without the error overlay, the devtools panel or the
+channel schemas until you wire them too.
 
 ## How it finds the entries
 
@@ -124,6 +125,21 @@ apps should pass `overlay: false` and mount its own.
 [Reporting errors](/tooling/reporting-errors) is what a shipped app
 does instead.
 
+## The devtools panel, by default
+
+In a dev server, `Alt+Shift+D` or the button in the corner opens
+[the devtools panel](/tooling/the-devtools-panel) beside the app. The
+plugin adds it to a project that has `gesso-devtools` installed and says
+nothing about it to one that does not. A build has no reference to it.
+The app is asked for nothing until the panel is open.
+
+```ts
+gesso({ devtools: { button: 'top-right', shortcut: 'Mod+J' } });
+```
+
+`button` is a corner or `false`, `shortcut` is a key or `false`, and
+`devtools: false` leaves all of it out.
+
 ## Workers resolve and build as workers
 
 - **The `worker` export condition comes first.** Vite resolves
@@ -165,7 +181,8 @@ The plugin also checks each contract:
   per channel (`agentReadiness`).
 
 Describing needs TypeScript 7 in the project; without it the plugin
-says so once and the app runs undescribed. A bundle Vite does not
+says so once and the app runs undescribed: an agent's every command then
+asks the person first, since none can be told from one marked `@confirm`. A bundle Vite does not
 build, such as an Electrobun main process, is described ahead of time
 with `gesso-channels`
 ([agents on the desktop](/structure/agents-on-the-desktop#describing-the-contracts-ahead-of-time)).
@@ -177,26 +194,45 @@ prints the lines that connect an agent to it.
 [Agents and MCP](/structure/agents-and-mcp#in-development-with-nothing-to-write)
 covers what the agent sees and does there.
 
+It answers agents on the machine the dev server runs on, and refuses a
+request from any other, also with `--host`, or from a tunnel or proxy
+that speaks for another machine. In a container or a virtual machine,
+the host counts as another machine. To let one in, set `agentToken`, and
+have the agent send it:
+
+```ts
+gesso({ agentToken: process.env.AGENT_TOKEN });
+```
+
+```bash
+claude mcp add --transport http my-app http://192.168.1.20:5173/__gesso/mcp --header "Authorization: Bearer $AGENT_TOKEN"
+```
+
+An agent can do in the app what the person can, so make the token long
+and random, and keep it out of the repository.
+
 ## Options
 
-| Option              | Default        | What it does                                                                           |
-| ------------------- | -------------- | -------------------------------------------------------------------------------------- |
-| `renderWorker`      | found          | The render worker entry, as a path beside the shell                                    |
-| `appLogicWorker`    | found          | The application worker entry, or `false` for none                                      |
-| `overlay`           | `true`         | Wire the error overlay into `onError` in the dev server                                |
-| `hmr`               | `true`         | Write the `import.meta.hot.accept` wiring                                              |
-| `diagnostics`       | `true`         | Say when a save will reload the page                                                   |
-| `workerConditions`  | `true`         | Resolve a dependency's `worker` build first, and rxjs's modern build                   |
-| `channelSchemas`    | `true`         | Describe each channel as JSON Schema                                                   |
-| `checkerIdleMs`     | `0` (never)    | Close TypeScript's checker after this long without a read                              |
-| `agent`             | `true`         | Serve MCP for AI agents in the dev server                                              |
-| `agentPath`         | `/__gesso/mcp` | Where MCP is served; `/__gesso/mcp` keeps answering too                                |
-| `agentName`         | root folder    | The name the printed lines connect the endpoint under                                  |
-| `agentInstructions` | none           | What an agent is told when it connects                                                 |
-| `agentPrompts`      | none           | Prompts the person runs in their agent, as slash commands                              |
-| `agentGate`         | none           | Decides, per tool call, whether an agent's call may go ahead                           |
-| `agentReadiness`    | `true`         | Warn where a channel's contract leaves an agent guessing                               |
-| `catalog`           | `true`         | Offer the project's components to agents; `{ libraries: [...] }` names which libraries |
+| Option              | Default        | What it does                                                                                 |
+| ------------------- | -------------- | -------------------------------------------------------------------------------------------- |
+| `renderWorker`      | found          | The render worker entry, as a path beside the shell                                          |
+| `appLogicWorker`    | found          | The application worker entry, or `false` for none                                            |
+| `overlay`           | `true`         | Wire the error overlay into `onError` in the dev server                                      |
+| `devtools`          | `true`         | Open the devtools panel in the page, in the dev server; `{ button, shortcut }` to change how |
+| `hmr`               | `true`         | Write the `import.meta.hot.accept` wiring                                                    |
+| `diagnostics`       | `true`         | Say when a save will reload the page                                                         |
+| `workerConditions`  | `true`         | Resolve a dependency's `worker` build first, and rxjs's modern build                         |
+| `channelSchemas`    | `true`         | Describe each channel as JSON Schema                                                         |
+| `checkerIdleMs`     | `0` (never)    | Close TypeScript's checker after this long without a read                                    |
+| `agent`             | `true`         | Serve MCP for AI agents in the dev server                                                    |
+| `agentPath`         | `/__gesso/mcp` | Where MCP is served; `/__gesso/mcp` keeps answering too                                      |
+| `agentName`         | root folder    | The name the printed lines connect the endpoint under                                        |
+| `agentToken`        | none           | What an agent on another machine must send as a bearer token; without it, none is answered   |
+| `agentInstructions` | none           | What an agent is told when it connects                                                       |
+| `agentPrompts`      | none           | Prompts the person runs in their agent, as slash commands                                    |
+| `agentGate`         | none           | Decides, per tool call, whether an agent's call may go ahead                                 |
+| `agentReadiness`    | `true`         | Warn where a channel's contract leaves an agent guessing                                     |
+| `catalog`           | `true`         | Offer the project's components to agents; `{ libraries: [...] }` names which libraries       |
 
 ## Next
 

@@ -4,7 +4,6 @@ import {
   Box,
   defineModifier,
   fade,
-  findEnvironmentKey,
   motion,
   provided,
   UiEnvironmentKeys,
@@ -15,6 +14,7 @@ import {
   type UiModifier,
   type UiProvision
 } from 'gesso-core';
+import { findEnvironmentKey } from 'gesso-core/internal';
 import { Component } from '../Component';
 import { Define, Inject, Input } from '../decorators';
 import { input } from '../Input';

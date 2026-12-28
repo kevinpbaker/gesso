@@ -231,6 +231,48 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/guide/lists-and-conditionals'
   },
   {
+    name: 'rowSource',
+    package: 'framework',
+    group: 'Components and state',
+    what: 'Rows loaded a range at a time as a grid shows them, sorted and filtered where they are kept.',
+    page: '/recipes/server-rows'
+  },
+  {
+    name: 'pagesOf',
+    package: 'framework',
+    group: 'Components and state',
+    what: 'Answers a `RowQuery` from an array: one page, filtered and sorted.',
+    page: '/recipes/server-rows'
+  },
+  {
+    name: 'RowQuery',
+    package: 'framework',
+    group: 'Components and state',
+    what: 'One range of rows asked for: where it starts, how many, the sort and the filter.',
+    page: '/recipes/server-rows'
+  },
+  {
+    name: 'RowPage',
+    package: 'framework',
+    group: 'Components and state',
+    what: 'The answer to a `RowQuery`: the rows, and how many there are in all.',
+    page: '/recipes/server-rows'
+  },
+  {
+    name: 'RowGroup',
+    package: 'framework',
+    group: 'Components and state',
+    what: 'One group of the rows in a `RowPage`: the value they share, and how many there are.',
+    page: '/recipes/grouped-rows'
+  },
+  {
+    name: 'RowHeading',
+    package: 'framework',
+    group: 'Components and state',
+    what: 'The heading of a group as a grid has it: what it is grouped by, its value, its count and whether it is open.',
+    page: '/recipes/grouped-rows'
+  },
+  {
     name: 'resource',
     package: 'framework',
     group: 'Components and state',
@@ -510,6 +552,13 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     group: 'Colour, theme and type',
     what: 'The theme extension the controls draw with: corner radii, button tokens and field tokens. Change it with `withThemeExtension`.',
     page: '/components/restyling'
+  },
+  {
+    name: 'codeTokens',
+    package: 'components',
+    group: 'Colour, theme and type',
+    what: 'The theme extension `CodeEditor` draws with: its font and the colour of each kind of run. Change it with `withThemeExtension`.',
+    page: '/components/code-editor'
   },
   {
     name: 'darkTheme',
@@ -929,6 +978,13 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/components/chip'
   },
   {
+    name: 'CodeEditor',
+    package: 'components',
+    group: 'Components',
+    what: 'An editor for source code of any length, with colours, several carets, undo and wrapping.',
+    page: '/components/code-editor'
+  },
+  {
     name: 'Combobox',
     package: 'components',
     group: 'Components',
@@ -960,14 +1016,14 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     name: 'DataGrid',
     package: 'components',
     group: 'Components',
-    what: 'A spreadsheet of any size: cells walked with the keyboard and edited in place, frozen rows and columns, ranges, copy and paste.',
+    what: 'A spreadsheet of any size: cells walked with the keyboard and edited in place, sorting, frozen rows and columns, ranges, copy and paste.',
     page: '/components/data-grid'
   },
   {
     name: 'DataTable',
     package: 'components',
     group: 'Components',
-    what: 'A sortable table over a row array, virtualized down the column.',
+    what: 'A sortable table over a row array or a `rowSource`, virtualized down the column.',
     page: '/components/data-table'
   },
   {
@@ -1095,6 +1151,13 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     group: 'Components',
     what: 'The strip of page numbers under a paged list.',
     page: '/components/pagination'
+  },
+  {
+    name: 'DockLayout',
+    package: 'components',
+    group: 'Components',
+    what: 'Panels the reader drags beside one another, stacks as tabs and resizes, in a layout to save.',
+    page: '/components/dock-layout'
   },
   {
     name: 'PanelGroup',
@@ -1395,10 +1458,17 @@ export const AUTHOR_SURFACE: readonly AuthorSurfaceEntry[] = [
     page: '/tooling/devtools'
   },
   {
+    name: 'mountDevtools',
+    package: 'devtools',
+    group: 'Devtools',
+    what: 'Puts the devtools panel in the page, behind a button and a key. The Vite plugin calls it for you.',
+    page: '/tooling/the-devtools-panel'
+  },
+  {
     name: 'connectDevtools',
     package: 'devtools',
     group: 'Devtools',
-    what: 'Registers the app with the page so the devtools panel, or the Chrome extension, finds it.',
+    what: 'Registers the app with the page so the Chrome extension, or a panel of your own, finds it.',
     page: '/tooling/the-devtools-panel'
   },
   {

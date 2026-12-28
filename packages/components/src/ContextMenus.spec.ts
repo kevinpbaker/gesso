@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Column, editorFor, Text, UiNode, UiNodeType } from 'gesso-core';
 import { createComponent, type ShellRequest } from 'gesso-framework';
@@ -59,7 +59,13 @@ describe('menuFor', () => {
   });
 });
 
+/** What the shell was asked to put on the clipboard. */
+const clipboard = (requests: ShellRequest[]) =>
+  requests.filter(request => request.type === 'clipboard').map(request => 'text' in request && request.text);
+
 describe('ContextMenus', () => {
+  afterEach(() => void vi.useRealTimers());
+
   function mount() {
     let input: UiNode | null = null;
     const ui = renderTest(
@@ -99,14 +105,43 @@ describe('ContextMenus', () => {
     expect([model.start, model.end]).toEqual([0, 'hello world'.length]);
   });
 
+  // The menu fades out for 100 ms, and what it was opened for has to have the focus again before then.
+  it('copies the field’s selection from a menu that has settled', () => {
+    vi.useFakeTimers();
+    const { ui, input, requests } = mount();
+    ui.runtime.input.focus.focus(input());
+    editorFor(input()).select(0, 5);
+    rightClick(ui, input());
+    vi.advanceTimersByTime(1000);
+    ui.frame(1000);
+    ui.fireEvent.click(ui.getByRole('menuitem', { name: 'Copy' }));
+    vi.advanceTimersByTime(0);
+    expect(ui.runtime.input.focus.focusedNode).toBe(input());
+    expect(clipboard(requests)).toEqual(['hello']);
+  });
+
+  it('copies selected text that no field holds, though the menu has the focus', () => {
+    vi.useFakeTimers();
+    const { ui, requests } = mount();
+    const words = ui.getByText('plain words');
+    const box = ui.getLayout(words);
+    for (let press = 0; press < 2; press++) {
+      ui.fireEvent.pointerDown(box.x + 50, box.y + 10);
+      ui.fireEvent.pointerUp(box.x + 50, box.y + 10);
+    }
+    ui.frame();
+    rightClick(ui, words);
+    ui.fireEvent.click(ui.getByRole('menuitem', { name: 'Copy' }));
+    vi.advanceTimersByTime(0);
+    expect(clipboard(requests)).toEqual(['words']);
+  });
+
   it('copies a link’s address from its menu', () => {
     const { ui, requests } = mount();
     rightClick(ui, ui.getByRole('link', { name: 'Docs' }));
     ui.fireEvent.click(ui.getByRole('menuitem', { name: 'Copy Link' }));
     ui.frame();
-    expect(
-      requests.filter(request => request.type === 'clipboard').map(request => 'text' in request && request.text)
-    ).toEqual(['https://example.test/docs']);
+    expect(clipboard(requests)).toEqual(['https://example.test/docs']);
   });
 
   it('opens nothing over text that is not selected', () => {

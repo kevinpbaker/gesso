@@ -114,7 +114,9 @@ and the bridge throws an error that says so.
 
 - **A replica syncs once, when it attaches.** If the connection drops,
   the page needs a new bridge and a new shell; reloading the page is
-  the simplest way.
+  the simplest way. Call the old bridge's `dispose()` when the socket
+  closes: every [request](/structure/channels-and-the-barrier#request)
+  still waiting is then rejected, so a save does not wait for good.
 - **The bridge carries channels, not the screen.** The agent tools that
   read and press the interface (`ui_snapshot`, `ui_press`) need the
   render worker, which is in the page.

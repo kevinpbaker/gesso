@@ -98,7 +98,7 @@ call in the template.** An application that imports the framework
 out of this workspace has to bundle its main process with esbuild before
 Electrobun sees it, because a bundler cannot resolve a package that was
 never installed. A scaffolded project
-installs them, so `electrobun.config.ts` points Cottontail at
+installs them, so `electrobun.config.ts` points Bun at
 `src/main/index.ts` and lets Electrobun bundle it, which is the ordinary
 arrangement. The generated README records the escape hatch in case a
 future toolchain disagrees.

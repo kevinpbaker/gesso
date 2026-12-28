@@ -43,6 +43,14 @@
     "arrows": 0,
     "wheel": 0
   },
+  "BrowserTestsExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "type": 0,
+    "wheel": 0
+  },
   "ButtonExample": {
     "idle": 0,
     "hover": 0,
@@ -104,6 +112,14 @@
     "idle": 0,
     "hover": 0,
     "tab": 8,
+    "arrows": 0,
+    "type": 0,
+    "wheel": 0
+  },
+  "CodeEditorExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 2,
     "arrows": 0,
     "type": 0,
     "wheel": 0
@@ -195,6 +211,20 @@
     "arrows": 0,
     "wheel": 0
   },
+  "DockLayoutExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
+  "DragOutExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
   "DrawerExample": {
     "idle": 0,
     "hover": 0,
@@ -262,6 +292,13 @@
     "type": 0,
     "wheel": 0
   },
+  "FromReactExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
   "GesturesExample": {
     "idle": 0,
     "hover": 1,
@@ -289,6 +326,13 @@
     "tab": 8,
     "arrows": 1,
     "wheel": 16
+  },
+  "HyphenationExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
   },
   "IconExample": {
     "idle": 0,
@@ -481,6 +525,13 @@
     "arrows": 0,
     "wheel": 0
   },
+  "PackingSlipExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
   "PageScrollExample": {
     "idle": 0,
     "hover": 0,
@@ -617,7 +668,15 @@
     "arrows": 0,
     "wheel": 0
   },
+  "RecipeGroupedRowsExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 3,
+    "arrows": 1,
+    "wheel": 16
+  },
   "RecipeLoadingExample": "not mounted alone: ReferenceError: page is not defined",
+  "RecipeServerRowsExample": "not mounted alone: Error: Channel 'docs-stockroom' is not attached. Did you forget useChannel(...)? Attached channels: (none).",
   "RecipeSettingsExample": {
     "idle": 0,
     "hover": 0,
@@ -717,6 +776,13 @@
     "arrows": 0,
     "wheel": 0
   },
+  "ScreensOnDemandExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
   "ScrollAreaExample": {
     "idle": 0,
     "hover": 0,
@@ -774,6 +840,13 @@
     "wheel": 0
   },
   "SharedElementExample": {
+    "idle": 0,
+    "hover": 0,
+    "tab": 0,
+    "arrows": 0,
+    "wheel": 0
+  },
+  "ShelfLabelExample": {
     "idle": 0,
     "hover": 0,
     "tab": 0,

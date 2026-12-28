@@ -7,7 +7,8 @@ import { resolveColorValue } from '../properties/UiThemeColor';
 import type { UiImage } from '../properties/UiImage';
 import type { ImageResolver } from '../rendering/ImageResolver';
 import { FetchTimeoutError } from '../rendering/FetchQueue';
-import { svgPaint, type SvgFit } from '../rendering/svg/SvgDraw';
+import { loadedSvgDrawing, loadSvgDrawing, type SvgDrawing } from '../rendering/svg/loadSvgDrawing';
+import type { SvgFit } from '../rendering/svg/SvgDraw';
 import type { UiObjectPosition } from '../properties/UiPropertyValues';
 import type { SvgDocument } from '../rendering/svg/SvgDocument';
 import { isSvgSource, type SvgResolver } from '../rendering/svg/SvgResolver';
@@ -391,7 +392,8 @@ const warnedSvg = new Set<string>();
  * An SVG source, read and set as the node's `paint`: vectors, drawn at
  * whatever size the node is laid out at, with `currentColor` the
  * node's inherited text colour. Nothing is held, because a read file
- * holds no pixels to release.
+ * holds no pixels to release. What reads and paints it loads with the
+ * first one (`loadSvgDrawing`).
  */
 function drawVector(
   host: UiModifierHost,
@@ -402,7 +404,7 @@ function drawVector(
   fail: (error: unknown) => void,
   landed: () => void
 ): void {
-  const show = (document: SvgDocument): void => {
+  const show = (document: SvgDocument, { svgPaint }: SvgDrawing): void => {
     landed();
     const fit = (host.node.getProperty('objectFit') as SvgFit | undefined) ?? 'contain';
     const position = host.node.getProperty('objectPosition') as UiObjectPosition | undefined;
@@ -418,15 +420,16 @@ function drawVector(
     }
     args.onState?.('loaded');
   };
-  const ready = vectors.peek?.(source) ?? null;
-  if (ready !== null) {
-    show(ready);
+  const drawing = loadedSvgDrawing();
+  const ready = drawing === null ? null : (vectors.peek?.(source) ?? null);
+  if (drawing !== null && ready !== null) {
+    show(ready, drawing);
     return;
   }
-  counted(vectors.resolve(source)).then(
-    document => {
+  counted(Promise.all([vectors.resolve(source), loadSvgDrawing()])).then(
+    ([document, loaded]) => {
       if (live()) {
-        show(document);
+        show(document, loaded);
       }
     },
     (error: unknown) => {

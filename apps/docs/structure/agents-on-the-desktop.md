@@ -4,7 +4,7 @@ description: "Let an AI agent operate an Electrobun desktop app: serve its chann
 
 # Agents in a desktop app
 
-A [desktop app](/structure/desktop-windows) serves its channels from Electrobun's main process, so that is where an agent connects. `serveDesktopAgent` from `gesso-electrobun/desktop` serves the same [agent surface](/structure/agents-and-mcp) as a web app's, over MCP with `Bun.serve`, which Cottontail (Electrobun's main-process runtime) provides. A project from `create-gesso-app --template electrobun` has this wired already, in `src/main/agent.ts`, for development builds only.
+A [desktop app](/structure/desktop-windows) serves its channels from Electrobun's main process, so that is where an agent connects. `serveDesktopAgent` from `gesso-electrobun/desktop` serves the same [agent surface](/structure/agents-and-mcp) as a web app's, over MCP with `Bun.serve`. A project from `create-gesso-app --template electrobun` has this wired already, in `src/main/agent.ts`, for development builds only.
 
 ## Serving the channels
 
@@ -29,7 +29,7 @@ console.log(
 
 It listens on `127.0.0.1:7310`, or on the next free port of the nine after it, and refuses any request that carries an `Origin`, which is how a web page the person has open would reach it. It answers only requests addressed to the loopback names, so a rebinding DNS name cannot reach it either.
 
-`messageBoxConfirm` puts a `@confirm` command to the person in the operating system's own dialog: the question, its detail and the agent that asks, with Decline as the first and default button, so Enter and Escape both decline. Without `confirm`, such a command is refused.
+`messageBoxConfirm` puts a `@confirm` command to the person in the operating system's own dialog: the question, its detail and the agent that asks, with Decline as the first and default button, so Enter and Escape both decline. Without `confirm`, such a command is refused. While the person is being asked, a window's screen tools take no action, so a `confirm` of your own that asks in a window is answered by the person too.
 
 Pass the channels in rather than letting the server read them from the app, because the per-window ones are about a window an agent does not have. `serveDesktopAgent` also takes `mcpHandler`'s `prompts` and `around` ([serving agents](/structure/agents-serving)).
 
@@ -113,7 +113,7 @@ const agent = serveDesktopAgent(channels, { screen: screen.surface, catalog: cat
 ## Limits
 
 - **The screen needs the window's relay.** Without `relayScreenAgent` and `createScreenAgent`, an agent gets the channels only.
-- **Windows has not run any of this**, like the rest of the desktop adapter ([Gesso on Electrobun](/structure/gesso-on-electrobun#what-works-on-which-engine)).
+- **On Windows only the channels have run, in CI.** The check of the scaffold is refused without a token and sends its commands with one ([Gesso on Electrobun](/structure/gesso-on-electrobun#checking-the-template)). The screen and catalogue tools have not run there.
 
 ## Next
 

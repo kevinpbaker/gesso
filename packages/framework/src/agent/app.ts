@@ -28,6 +28,11 @@ export interface ApplicationAgentParts {
   readonly tools?: () => readonly AgentToolDefinition[];
   /** How the application asks the person itself, on its own screen (`useAgentConfirm`). */
   readonly confirm?: () => AgentConfirmAsk | undefined;
+  /**
+   * The questions being put to the person now, counted for the whole
+   * application: every agent connected to it is given the same one.
+   */
+  readonly questions?: { open: number };
   /** Where what agents do is written down for the person: the runtime's `AgentActivityService`. */
   readonly activity?: () => AgentActivitySink | undefined;
   /** What the application's code threw as it loaded, while that is still so; see `UiSurfaceOptions.problem`. */
@@ -177,9 +182,10 @@ export const AGENT_CONFIRM_MS = 110_000;
  * channel tool keeps its name.
  */
 export function serveApplicationAgent(port: MessagePort, parts: ApplicationAgentParts): () => void {
+  const questions = parts.questions ?? { open: 0 };
   return serveAgentPort(port, (pageConfirm, asking) => {
     // The application's own question, on its screen, when it has one; else the page's, as before.
-    const confirm: AgentConfirm = request => {
+    const put: AgentConfirm = request => {
       const ask = parts.confirm?.();
       const context = parts.ui()?.agentContext?.();
       if (ask === undefined || context === undefined) {
@@ -192,13 +198,27 @@ export function serveApplicationAgent(port: MessagePort, parts: ApplicationAgent
       const answered = asking(request);
       return askInApp(ask, request, context).finally(answered);
     };
+    // Counted from before it is shown until it is answered, wherever it is shown: the page may ask in a dialog this
+    // application draws. While one is open the screen tools do not act, so only the person answers it.
+    const confirm: AgentConfirm = async request => {
+      questions.open++;
+      try {
+        return await put(request);
+      } finally {
+        questions.open--;
+      }
+    };
     const workers = [...parts.workers()]
       .filter(worker => worker.spawned)
       .map(worker => remoteSurface(worker.open(AGENT_PORT), { confirm, onAsking: asking }));
     const whole = combineSurfaces([
       agentSurface(parts.channels(), { confirm }),
       ...workers,
-      uiSurface(parts.ui, { confirm, ...(parts.problem === undefined ? {} : { problem: parts.problem }) }),
+      uiSurface(parts.ui, {
+        confirm,
+        asking: () => questions.open > 0,
+        ...(parts.problem === undefined ? {} : { problem: parts.problem })
+      }),
       ...(parts.tools === undefined ? [] : [toolSurface(parts.tools)])
     ]);
     const noted = parts.note === undefined ? whole : notedSurface(whole, parts.note);

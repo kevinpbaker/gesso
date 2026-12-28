@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composeLift, type SurfaceLiftUpdate } from 'gesso-core';
+import { composeLift, type SurfaceLiftUpdate } from 'gesso-core/internal';
 
 import {
   atRest,

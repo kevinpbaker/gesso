@@ -4,7 +4,7 @@ description: "Every property in the core registry: what it defaults to, whether 
 
 # Properties
 
-Look up any property an element accepts: what it resolves to when nothing sets it, whether it passes down to the nodes below, and how much work a change to it costs the next frame. There are 202 properties, grouped by what they control. [Reading the columns](#reading-the-columns) explains each column.
+Look up any property an element accepts: what it resolves to when nothing sets it, whether it passes down to the nodes below, and how much work a change to it costs the next frame. There are 204 properties, grouped by what they control. [Reading the columns](#reading-the-columns) explains each column.
 
 Every element accepts every property, because a property is a slot on a node rather than something an element declares. A property that nothing sets costs nothing: it is not stored, and it resolves to its default.
 
@@ -121,12 +121,12 @@ Clipping, scroll containers, and what a wheel does when it reaches the end.
 
 | Property | Default | Inherited | Invalidates | What it does |
 | -------- | ------- | --------- | ----------- | ------------ |
-| `overflow` | `unset` | no | Paint, Layout | `visible`, `hidden`, or `scroll` and `auto`, which make the box a scroll container. |
+| `overflow` | `unset` | no | Paint, Layout, Semantics | `visible`, `hidden`, or `scroll` and `auto`, which make the box a scroll container. |
 | `scrollbars` | `unset` | no | Paint, Layout | `auto` (what `unset` means) shows a scroll container's overlay scrollbars while it scrolls; `none` never shows them, for a container scrolled by something else. |
 | `scrollX` | `unset` | no | Transform | Current horizontal scroll offset. Readable and writable. |
 | `scrollBehavior` | `unset` | no | None | Whether a wheel moves this container at once or animates it. Read by input, not by layout. |
 | `scrollY` | `unset` | no | Transform | Current vertical scroll offset. Readable and writable. |
-| `scrollWith` | `unset` | no | Layout, Transform | Another node whose scroll offset this container takes, in the same frame. A gutter beside a field. |
+| `scrollWith` | `unset` | no | Layout, Transform, Semantics | Another node whose scroll offset this container takes, in the same frame. A gutter beside a field. |
 | `scrollWithAxis` | `unset` | no | Transform | Which axes `scrollWith` follows: `both` (what `unset` means), `x` or `y`. |
 | `overscrollBehavior` | `unset` | no | None | What happens to a wheel delta this node cannot use: chain it to an ancestor, or keep it. |
 | `scrollSnapType` | `unset` | no | None | Makes a scroll container glide to the nearest snap point when a scroll ends: always (`'mandatory'`) or only when one is near (`'proximity'`). |
@@ -197,6 +197,8 @@ The text style properties are the inherited ones. Set them on a container and ev
 | `fitText` | `unset` | no | Paint, Layout | Shrinks the font size a step at a time until the box is within `maxWidth` and `maxHeight`. Texts with one `group` take the smallest size any of them shrank to. |
 | `fitTextScope` | `false` | no | Layout | The texts below share their `fitText` groups only with each other: one card, one frame. |
 | `wordSpacing` | `unset` | no | Paint, Layout | Extra space after each space, as CSS `word-spacing`. Set on the text itself. |
+| `tabSize` | 8 | no | Paint, Layout | How far apart the tab stops are, in spaces of the text's font, as CSS `tab-size`. Set on the text itself. |
+| `hyphens` | 'manual' | no | Paint, Layout | Whether a word that does not fit its line is broken with a hyphen, as CSS `hyphens`: `manual` at the soft hyphens (U+00AD) in the text, `auto` also by the rules of its language (`useHyphenation`), `none` at neither. Set on the text itself. |
 | `textOverflow` | `unset` | no | Paint, Layout | What happens to a line that does not fit its box: `clip` cuts it at the edge, `ellipsis` ends it in "…". Left out, it runs on past the box. |
 | `text` | `unset` | no | Content, Layout, Semantics | The string a text node draws. Changing it remeasures and relayouts. |
 
@@ -212,7 +214,7 @@ The properties an editable node adds. Set by `TextInput` and `TextArea`; usable 
 | `readOnly` | `unset` | no | Properties | Selectable and focusable, but not editable. |
 | `secret` | `unset` | no | Paint, Layout, Semantics | A password field: drawn as bullets, copies nothing, and is edited through a password input. Single-line. |
 | `inputMode` | `unset` | no | Properties | Which keyboard a phone shows, as HTML `inputmode` names them: `numeric`, `decimal`, `email`, `tel`, `url`, `search`, `text` (the full keyboard, as when unset) or `none`. |
-| `spellCheck` | `unset` | no | Properties | Whether the platform checks spelling and offers corrections. Off by default. |
+| `spellCheck` | `unset` | no | Properties | Whether the browser checks spelling and marks the misspelled words of the field being edited. Off by default. |
 | `caretColor` | `unset` | no | Paint | Colour of the caret. Falls back to the text colour. |
 | `selectionColor` | `unset` | no | Paint | Fill behind selected text. |
 | `matchColor` | `unset` | no | Paint | Fill behind a find match. |

@@ -17,8 +17,8 @@ import {
  * `createDesktopApp` serves to each window. So it is also where an
  * agent connects. This serves those same sources with MCP's HTTP
  * transport on the person's own machine, through `Bun.serve`, which
- * Cottontail provides as Bun does, and an agent such as Claude Code
- * connects by URL:
+ * both of Electrobun's JavaScript runtimes have, and an agent such as
+ * Claude Code connects by URL:
  *
  *   const agent = serveDesktopAgent([counter], { name: 'my-app', confirm: messageBoxConfirm(Utils.showMessageBox) });
  *   // claude mcp add --transport http my-app http://127.0.0.1:7310/mcp
@@ -96,11 +96,29 @@ export function serveDesktopAgent(channels: readonly ServedChannel[], options: D
   const serve = options.serve ?? bunServe();
   const hostname = options.hostname ?? '127.0.0.1';
   const first = options.port ?? DEFAULT_PORT;
-  const surface = agentSurface(channels, options.confirm === undefined ? {} : { confirm: options.confirm });
+  /** The questions being put to the person now. While one is open, `screen` takes no action: see `heldWhile`. */
+  let questions = 0;
+  const { confirm } = options;
+  const surface = agentSurface(
+    channels,
+    confirm === undefined
+      ? {}
+      : {
+          confirm: async request => {
+            questions++;
+            try {
+              return await confirm(request);
+            } finally {
+              questions--;
+            }
+          }
+        }
+  );
+  const screen = options.screen === undefined ? undefined : heldWhile(options.screen, () => questions > 0);
   // A desktop app has no browser pages of its own to let in, so every
   // request carrying an Origin is refused: that is a web page the person
   // has open, reaching for their machine.
-  const offered = [surface, options.screen, options.catalog].filter(part => part !== undefined);
+  const offered = [surface, screen, options.catalog].filter(part => part !== undefined);
   const instructions = [options.instructions, options.catalog?.instructions].filter(part => part !== undefined);
   const fetch = mcpHandler(offered.length === 1 ? surface : combineSurfaces(offered), {
     ...options,
@@ -135,6 +153,34 @@ export function serveDesktopAgent(channels: readonly ServedChannel[], options: D
     `Ports ${first} to ${first + PORTS_TRIED - 1} are all in use, so agents cannot be served. ` +
       `Pass another port to serveDesktopAgent. (${String(lastError)})`
   );
+}
+
+/** The screen tools that only read, which answer whatever is being asked. */
+const READS: ReadonlySet<string> = new Set(['ui_snapshot', 'ui_screenshot']);
+
+/**
+ * A window's screen tools, refusing to act while `asking`. The operating
+ * system's own dialog is out of their reach; a `confirm` that asks in one
+ * of the application's windows is not, and only the person answers it.
+ */
+function heldWhile(screen: AgentSurfaceLike, asking: () => boolean): AgentSurfaceLike {
+  return {
+    ...screen,
+    call: async (name, args, context) =>
+      asking() && name.startsWith('ui_') && !READS.has(name)
+        ? {
+            content: [
+              {
+                type: 'text',
+                text:
+                  'The app is asking the person to approve something, and only the person can answer, so nothing on ' +
+                  'the screen can be operated until they have. Reading it still works.'
+              }
+            ],
+            isError: true
+          }
+        : screen.call(name, args, context)
+  };
 }
 
 /** The options Electrobun's `Utils.showMessageBox` takes, as far as this uses them. */

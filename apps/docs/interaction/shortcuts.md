@@ -68,7 +68,7 @@ In the example, `j` typed into the search field is a letter, not "Next class".
 
 `Mod` matches either Control or Command, because a render worker cannot reliably tell the platform, and a Mac keyboard on a Linux machine would make the answer wrong anyway.
 
-A symbol matches the character the press produced, not the key. `?` is Shift+/ on a US layout and Shift+ß on a German one, so `?` and `Shift+?` are the same shortcut and both work everywhere. A bare symbol typed with AltGr matches too. `[`, `]` and `\` keep their Shift when both forms are registered: `Mod+]` and `Mod+Shift+]` are two shortcuts.
+A symbol matches the character the press produced, not the key. `?` is Shift+/ on a US layout and Shift+ß on a German one, so `?` and `Shift+?` are the same shortcut and both work everywhere. A bare symbol typed with AltGr matches too. `[`, `]` and `\` keep their Shift when both forms are registered: `Mod+]` and `Mod+Shift+]` are two shortcuts. A digit written with Shift needs it: `Shift+2` does not run on a bare `2`.
 
 ### Chords
 

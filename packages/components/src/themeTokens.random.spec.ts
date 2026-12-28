@@ -5,7 +5,6 @@ import {
   Box,
   Column,
   Text,
-  UiGraph,
   darkTheme,
   fr,
   interactive,
@@ -15,6 +14,7 @@ import {
   type UiNode,
   type UiTheme
 } from 'gesso-core';
+import { UiGraph } from 'gesso-core/internal';
 import { renderTest, type Rendered } from 'gesso-testing';
 import { createComponent, ThemeTokenCell, themeTokenCell, type Inputs } from 'gesso-framework';
 

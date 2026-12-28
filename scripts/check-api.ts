@@ -211,7 +211,67 @@ function buildReport(pkg: string): string {
   ].join('\n');
 }
 
+/** The names one of a package's entries exports, by their public spelling. */
+function exportedNames(pkg: string, entry: string): Set<string> {
+  const source = declarationsOnly(readFileSync(join(root, 'packages', pkg, 'dist', `${entry}.d.ts`), 'utf8'));
+  const names = new Set<string>();
+  for (const [, clause] of source.matchAll(/^export\s*\{([^}]*)\}/gm)) {
+    for (const part of (clause as string).split(',')) {
+      const name = part
+        .trim()
+        .replace(/^type\s+/, '')
+        .split(/\s+as\s+/)
+        .pop();
+      if (name) {
+        names.add(name);
+      }
+    }
+  }
+  return names;
+}
+
+/**
+ * Names `gesso-core/internal` has and `gesso-core` does not that the
+ * declaration of something in `gesso-core` mentions.
+ *
+ * An application that calls a function has to be able to name what it
+ * takes and gives, and nothing else says when it can't: the types still
+ * check, since the declaration imports the name from its own chunk. A
+ * private member's type is not in the declaration, so what is found here
+ * is what a person can reach.
+ */
+function hiddenButReached(): string[] {
+  const exposed = exportedNames('core', 'index');
+  const all = exportedNames('core', 'internal');
+  const dist = join(root, 'packages', 'core', 'dist');
+  const found: string[] = [];
+  for (const path of declarationFiles(dist)) {
+    const source = `${declarationsOnly(readFileSync(path, 'utf8'))}\n//`;
+    const declaration =
+      /^(?:export )?(?:declare )?(?:abstract )?(?:const enum|const|let|function|class|interface|type|enum) ([A-Za-z_$][\w$]*)[\s\S]*?(?=^(?:export |declare |interface |type |import |\/\/))/gm;
+    for (const [text, name] of source.matchAll(declaration)) {
+      if (!exposed.has(name as string)) {
+        continue;
+      }
+      for (const word of new Set(text.match(/\b[A-Za-z_]\w+\b/g))) {
+        if (all.has(word) && !exposed.has(word)) {
+          found.push(`${name} mentions ${word}`);
+        }
+      }
+    }
+  }
+  return [...new Set(found)].sort();
+}
+
 let drift = 0;
+const unnamed = hiddenButReached();
+if (unnamed.length > 0) {
+  console.error(
+    `gesso-core exports names whose types it doesn't:\n  ${unnamed.join('\n  ')}\n` +
+      'Add what is mentioned to packages/core/src/index.ts, or take the first name out of it.'
+  );
+  process.exit(1);
+}
 for (const pkg of PACKAGES) {
   const report = buildReport(pkg);
   const dir = join(root, 'packages', pkg, 'api');

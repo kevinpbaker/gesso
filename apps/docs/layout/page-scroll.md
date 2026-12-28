@@ -36,8 +36,9 @@ The page draws the view where the worker would: over what is painted before it a
 The page takes every wheel over the view and moves its content whole. Some content needs the worker's own scrolling, so a `pageScroll` view goes back to the worker on its own while any of these is in it:
 
 - another scroll view, or a text field that scrolls its text, with room to scroll, which would take no wheel of its own;
-- a box with an `onWheel` listener (the view's own included), which would not hear the wheel;
-- a `sticky` box, which would move with the rows rather than hold.
+- a box with an `onWheel` listener (the view's own included), which would not hear the wheel.
+
+A `sticky` box does not send the view back: the page holds it where it sticks.
 
 A nested view or listener under `pointerEvents="none"` does not count, because no wheel can reach it. The view also stays in the worker when it scrolls from the right, in a right-to-left layout, and when it is in the content of another surface, such as a board, which a surface cannot open in.
 

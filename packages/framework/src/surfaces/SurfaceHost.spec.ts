@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SurfaceClip } from 'gesso-core';
+import type { SurfaceClip } from 'gesso-core/internal';
 
 import { SurfaceHost } from './SurfaceHost';
 import type { SurfaceCameraMessage, SurfaceResetMessage, SurfacesUnavailableMessage } from './SurfaceProtocol';

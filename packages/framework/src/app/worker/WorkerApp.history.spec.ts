@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { ShellHistory } from '../shellHistory';
-import { WorkerApp, type WorkerAppOptions } from './WorkerApp';
+import { WorkerApp, type AppLogicEndpoint, type WorkerAppOptions } from './WorkerApp';
 import type { RuntimeToShellMessage, ShellToRuntimeMessage } from './RenderWorkerProtocol';
 
 /**
@@ -144,6 +144,30 @@ describe('WorkerApp with a history passed in', () => {
  * `ShellService.openRoute` arriving at the shell: what a Cmd-click on an
  * in-app link becomes once it has crossed from the render worker.
  */
+describe('WorkerApp telling its application endpoint where the page is', () => {
+  // So a desktop window whose page dies is opened there again.
+  it('says each url it goes to, back and forward included', () => {
+    const { internals, fromWorker } = shell({ mode: 'memory', initialUrl: '/' });
+    const told: string[] = [];
+    (internals as unknown as { appLogicWorker: AppLogicEndpoint }).appLogicWorker = {
+      postMessage: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      routeChanged: url => told.push(url)
+    };
+    internals.attachHistory();
+
+    fromWorker({ type: 'history', action: 'push', url: '/a' });
+    fromWorker({ type: 'history', action: 'replace', url: '/b' });
+    fromWorker({ type: 'history', action: 'back' });
+    fromWorker({ type: 'history', action: 'forward' });
+    // Followed in place, since there is no tab to open it in.
+    fromWorker({ type: 'openRoute', url: '/c' });
+
+    expect(told).toEqual(['/a', '/b', '/', '/b', '/c']);
+  });
+});
+
 describe('WorkerApp opening a route somewhere new', () => {
   const originalWindow = (globalThis as { window?: unknown }).window;
 

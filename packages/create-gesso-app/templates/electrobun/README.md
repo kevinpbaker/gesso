@@ -8,7 +8,7 @@ replica of one source and two windows agree without anything
 synchronising them.
 
 ```
-main process (Cottontail)               window 1              window 2
+main process (Bun)                      window 1              window 2
   count: BehaviorSubject             shell + worker        shell + worker
   Counter channel          ------>   replica -> screen     replica -> screen
   DesktopWindows channel   <------   commands              commands
@@ -69,6 +69,11 @@ by the main process, prefixed `[webview:1]`, so `console.log` in a
 component or in `src/view/main.ts` lands in the terminal you ran
 `hutch run dev` from.
 
+`Alt+Shift+D`, or the button in the corner, opens the devtools in the
+window: the tree of everything on screen, a report on any node in it and
+the render worker's console. `src/view/main.ts` asks for them in a
+development build only, and `hutch run build` leaves them out.
+
 ### Linux, on a Wayland desktop
 
 Electrobun opens its window as an X11 client, so under a Wayland
@@ -102,10 +107,11 @@ that desktop had no way to inject a pointer into an X11 window; the
 path from the canvas inward is the one a real pointer takes, and the
 path from a real pointer to the canvas is the platform's.
 
-Nothing has been run on macOS or Windows, so on WKWebView and WebView2
-this project is a build and a first window away from being known to
-work. `hutch run dev` was not used for the check, only `hutch run
-start`, which is the same command without `--watch`.
+On macOS and Windows, Gesso's own CI opens this template for every
+change to Gesso: the window paints in WKWebView and in WebView2, a press
+on **Count** reaches the main process, **New window** opens a second
+window, and both follow a change of appearance. Those presses are sent
+from inside the page too, and no person has used the project there yet.
 
 Press **Count** and the number changes. Press **New window** and a
 second window opens already showing the current value, because it
@@ -113,6 +119,16 @@ replicates the same source rather than being handed a copy. Flip
 **Dark** and every open window changes appearance, because the
 appearance is the main process's setting and not the window's, and
 because `App.tsx` binds its theme to what the shell reports.
+
+## After a crash
+
+If the process a window's page runs in dies, the window loads it again
+where it was. If the application itself is killed or throws, the next
+launch opens the windows it had, each at its route, with the count it
+had. `session.keep('count', count)` in `src/main/index.ts` is the line
+that keeps the count: add one for each value you would not want a
+person to lose, and leave passwords and tokens out, because the file is
+plain text. Quit in the ordinary way and there is nothing to restore.
 
 ## What is where
 
@@ -160,7 +176,7 @@ draws, and a frame can be late because of it.
 
 ## Why the main process is not pre-bundled
 
-`electrobun.config.ts` points Cottontail at `src/main/index.ts` and lets
+`electrobun.config.ts` points Bun at `src/main/index.ts` and lets
 Electrobun bundle it, which is the ordinary arrangement. Gesso's own
 Electrobun applications do not do this: they pre-bundle their main
 process with esbuild first, because they import the framework out of a
@@ -172,7 +188,7 @@ the right one.
 If a future toolchain ever fails to resolve `gesso-electrobun` from the
 main process, that is the escape hatch: bundle `src/main/index.ts` to a
 plain `.js` file with `electrobun/main` left external, and point the
-`cottontail.entrypoint` at the bundle instead.
+`bun.entrypoint` at the bundle instead.
 
 ## Shipping it
 

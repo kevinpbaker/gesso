@@ -111,12 +111,12 @@ function geometryFor(
     end,
     source: text,
     sourceEnd: truncated ? text.length : end,
-    measure: (run, from) =>
+    measure: (run, from, x) =>
       run.length === 0
         ? 0
         : spanned === undefined || from === undefined
           ? measurer.measureRunWidth(run, request)
-          : spanned.width(text, from, from + run.length),
+          : spanned.width(text, from, from + run.length, x),
     rtl: state.rtl,
     hidden: state.spans === undefined ? NO_RANGES : hiddenRangesOf(state.spans)
   };

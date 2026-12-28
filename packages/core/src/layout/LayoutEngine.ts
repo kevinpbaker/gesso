@@ -2,7 +2,7 @@ import { DirtyFlags } from '../graph/DirtyFlags';
 import type { UiNode } from '../graph/UiNode';
 import { UiNodeType } from '../graph/UiNodeType';
 import { subtreeBlurOf } from '../properties/UiBlur';
-import { resolveOwnFontInto } from '../properties/UiTextFont';
+import { DEFAULT_TAB_SIZE, resolveOwnFontInto } from '../properties/UiTextFont';
 import { resolveFitText, setFittedFont } from '../properties/UiFitText';
 import { FitGroups } from './FitGroups';
 import { fitFont, fittedLineHeight } from './FitText';
@@ -795,6 +795,8 @@ export class LayoutEngine {
     lineHeight: 0,
     letterSpacing: 0,
     wordSpacing: 0,
+    tabSize: DEFAULT_TAB_SIZE,
+    hyphens: 'manual',
     fontStyle: 'normal',
     fontStretch: 'normal',
     fontVariant: 'normal',
@@ -1578,10 +1580,14 @@ export class LayoutEngine {
           // Where it paints now, for its ancestors' culling: no layout runs to tell them.
           this.growExtentUp(node);
         }
+        // One whose transform was taken away is asked too: its bounds are
+        // still carried out through the transform it had.
         // A `hitSlop` is the other thing a hit test reads off the node,
         // and its bounds grow with it (`SubtreeBounds`), scroll container or not.
+        const had = rec.placedTransformKnown ? rec.placedTransform : undefined;
         if (
           (typeof transform === 'object' && transform !== null) ||
+          (typeof had === 'object' && had !== null) ||
           !rec.scrollable ||
           node.properties.get('hitSlop') !== undefined
         ) {
@@ -3695,7 +3701,7 @@ export class LayoutEngine {
     for (const item of items) {
       const outer = item.hypotheticalMain + item.marginMainStart + item.marginMainEnd;
       const candidate = current.length === 0 ? outer : used + config.gapMain + outer;
-      if (current.length > 0 && candidate > availableMain) {
+      if (current.length > 0 && candidate > availableMain + FREE_SPACE_TOLERANCE) {
         lines.push({ items: current, cross: 0, crossStart: 0 });
         current = [item];
         used = outer;
@@ -4288,6 +4294,8 @@ export class LayoutEngine {
           lineHeight: font.lineHeight,
           letterSpacing: font.letterSpacing,
           wordSpacing: font.wordSpacing,
+          tabSize: font.tabSize,
+          hyphens: font.hyphens,
           fontStyle: font.fontStyle,
           fontStretch: font.fontStretch,
           fontVariant: font.fontVariant,
@@ -4361,6 +4369,8 @@ export class LayoutEngine {
         last.lineHeight === font.lineHeight &&
         last.letterSpacing === font.letterSpacing &&
         last.wordSpacing === font.wordSpacing &&
+        last.tabSize === font.tabSize &&
+        last.hyphens === font.hyphens &&
         last.fontStyle === font.fontStyle &&
         last.fontStretch === font.fontStretch &&
         last.fontVariant === font.fontVariant &&
@@ -4385,6 +4395,8 @@ export class LayoutEngine {
           lineHeight: font.lineHeight,
           letterSpacing: font.letterSpacing,
           wordSpacing: font.wordSpacing,
+          tabSize: font.tabSize,
+          hyphens: font.hyphens,
           fontStyle: font.fontStyle,
           fontStretch: font.fontStretch,
           fontVariant: font.fontVariant,

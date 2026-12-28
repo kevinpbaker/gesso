@@ -18,27 +18,32 @@ const OFFSET = 100;
  * is handed the visible rectangle for the same reason a screen reader
  * needs it, so a spec can read the projection the renderer and the hit
  * tester agree on without reaching into the engine.
+ *
+ * A row that only scrolled is not sent again: the mirror hears how far
+ * the list is scrolled, which is the one thing here that scrolls.
  */
 function mount(): { ui: Rendered; seen: (node: UiNode) => LayoutBox } {
-  const boxes = new Map<string, LayoutBox>();
+  const places = new Map<string, LayoutBox>();
+  let scrolledTo = 0;
   const ui = renderTest(createComponent(Catalogue, {}), {
     width: 480,
     height: 340,
     onCreate: runtime =>
       runtime.onSemantics(update => {
-        for (const entry of update.boxes) {
-          boxes.set(entry.id, entry.box);
+        for (const { id, box, scrolled } of update.boxes) {
+          places.set(id, { ...box, y: box.y + (scrolled?.y ?? 0) });
         }
+        scrolledTo = update.scrolls?.at(-1)?.y ?? scrolledTo;
       })
   });
   return {
     ui,
     seen: node => {
-      const box = boxes.get(node.id);
-      if (box === undefined) {
+      const place = places.get(node.id);
+      if (place === undefined) {
         throw new Error(`Nothing mirrored for '${node.id}'.\n\n${ui.debug()}`);
       }
-      return box;
+      return { ...place, y: place.y - scrolledTo };
     }
   };
 }

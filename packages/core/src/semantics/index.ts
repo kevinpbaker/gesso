@@ -23,4 +23,4 @@ export {
   recordsEqual,
   type UiSemanticsPatch
 } from './UiSemanticsDiff';
-export type { UiSemanticsAction, UiSemanticsBox, UiSemanticsUpdate } from './UiSemanticsUpdate';
+export type { UiSemanticsAction, UiSemanticsBox, UiSemanticsScroll, UiSemanticsUpdate } from './UiSemanticsUpdate';

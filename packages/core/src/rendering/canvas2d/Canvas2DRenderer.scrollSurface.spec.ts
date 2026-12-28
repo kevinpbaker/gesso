@@ -104,6 +104,87 @@ describe('a scroll container that is a surface', () => {
     ).surfaceContents.get('list')!.camera;
   }
 
+  /** A view the page scrolls, in one this thread scrolls, 100 from the left: the box the page is sent for it, each time. */
+  function viewInView(): { inner: UiNode; boxes: () => readonly { readonly x: number; readonly y: number }[] } {
+    list.setProperty('surface', true);
+    list.setProperty('marginLeft', 100);
+    const inner = graph.createNode('inner', UiNodeType.ScrollView);
+    inner.setProperty('width', 200);
+    inner.setProperty('height', 100);
+    inner.setProperty('flexShrink', 0);
+    inner.setProperty('surface', true);
+    const innerContent = graph.createNode('inner-content', UiNodeType.Column);
+    innerContent.setProperty('surfaceContent', true);
+    const words = graph.createNode('words', UiNodeType.Box);
+    words.setProperty('width', 200);
+    words.setProperty('height', 400);
+    words.setProperty('backgroundColor', '#0000ff');
+    graph.appendChild(innerContent, words);
+    graph.appendChild(inner, innerContent);
+    graph.insertBefore(list.firstChild!, inner, list.firstChild!.firstChild);
+    engine.layout(root, constraints);
+    allowOwnSurface(list, false);
+    allowOwnSurface(inner, true);
+    return {
+      inner,
+      boxes: () =>
+        (renderer.takeSurfaceUpdate!(engine)?.surfaces ?? [])
+          .filter(box => box.id === surfaceIdOf(inner))
+          .map(({ x, y }) => ({ x, y }))
+    };
+  }
+
+  it('leaves a view in it where it is on the screen when a layer is made ahead of its first scroll', () => {
+    const { boxes } = viewInView();
+    frame();
+    graph.markDirty(list, DirtyFlags.Paint);
+    frame();
+    expect(boxes()).toEqual([{ x: 100, y: 0 }]);
+    // Made between frames, the layer's walk opened the view at its place in the layer: the page moved it there, over
+    // what is at the left of the window, and a hole was left in the canvas where it had been (Mockz's list of colors
+    // in the inspector, 2026-12-26).
+    renderer.prepareAhead(engine, Infinity);
+    frame();
+    expect(boxes()).toEqual([]);
+  });
+
+  it('leaves a view in it where it is on the screen while it scrolls', () => {
+    const { boxes } = viewInView();
+    frame();
+    frame();
+    boxes();
+    const placed: { readonly x: number; readonly y: number }[] = [];
+    for (let at = 1; at <= 8; at++) {
+      list.setProperty('scrollY', at * 5);
+      graph.markDirty(list, DirtyFlags.Transform);
+      frame();
+      renderer.prepareAhead(engine, Infinity);
+      placed.push(...boxes());
+    }
+    expect(placed).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map(at => ({ x: 100, y: at * -5 })));
+  });
+
+  it('places a view that opens in it while it scrolls where it is on the screen', () => {
+    const { inner, boxes } = viewInView();
+    allowOwnSurface(inner, false);
+    const scrollTo = (at: number): void => {
+      list.setProperty('scrollY', at);
+      graph.markDirty(list, DirtyFlags.Transform);
+      frame();
+    };
+    for (let at = 1; at <= 8; at++) {
+      scrollTo(at);
+    }
+    boxes();
+    allowOwnSurface(inner, true);
+    graph.markDirty(inner, DirtyFlags.Paint);
+    scrollTo(9);
+    scrollTo(10);
+    const placed = boxes();
+    expect(placed.at(-1)).toEqual({ x: 100, y: -10 });
+    expect(placed.every(box => box.x === 100)).toBe(true);
+  });
+
   it('draws nothing on the canvas when a row is taken out of the content the page draws', () => {
     frame();
     frame();

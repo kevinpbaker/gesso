@@ -38,7 +38,8 @@ export type GessoFrame =
   /**
    * The adapter's own traffic, which is not a channel: the appearance
    * the platform is in, a url the application wants opened outside the
-   * window, and one of its own routes it wants opened in a new window.
+   * window, one of its own routes it wants opened in a new window, where
+   * it is now, and whether it is still running.
    * It carries a name and a serialized payload for
    * the same reason a `data` frame carries a body, and it is a
    * separate kind so that nothing has to reserve a stream number.

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { Canvas2DRenderer } from 'gesso-core';
+import { Canvas2DRenderer } from 'gesso-core/internal';
 import { createComponent, type ComponentType } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 

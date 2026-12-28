@@ -6,21 +6,17 @@ import {
   Button,
   Column,
   Text,
-  UiGraphBuilder,
   type UiChild,
   DirtyFlags,
-  UiGraph,
   type UiNode,
   UiEnvironmentKeys,
   darkTheme,
-  decorationColor,
-  decorationRect,
   type DecorationShape,
-  type LayoutRecord,
   decorated,
   focusRing,
   noKeyModifiers
 } from 'gesso-core';
+import { UiGraphBuilder, UiGraph, decorationColor, decorationRect, type LayoutRecord } from 'gesso-core/internal';
 import { mountRuntime } from './RuntimeTestUtils';
 import { FocusService } from './FocusService';
 

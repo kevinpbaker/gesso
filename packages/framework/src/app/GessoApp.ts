@@ -2,22 +2,25 @@ import type { FrameworkChild } from '../ComponentElement';
 import { attachNativeHost, nativeUnsupported, type NativeHost } from './native';
 import { browserNativeHost } from './nativeBrowser';
 import {
-  CanvasPlatformSurface,
   observeViewportInsets,
-  prepareInputSurface,
-  UiPlatformAdapter,
   type UiNode,
   type CanvasHost,
-  UiAnimationFrameClock,
   type UiFrameClock,
   type UiFrameClockFactory
 } from 'gesso-core';
+import {
+  CanvasPlatformSurface,
+  prepareInputSurface,
+  UiPlatformAdapter,
+  UiAnimationFrameClock
+} from 'gesso-core/internal';
 import { FrameService } from './FrameService';
 import { GessoRuntime, type FrameMetrics, type PatchSource, type RendererChoice } from './GessoRuntime';
 import type { UiNodeReport } from './NodeReport';
 import type { DevtoolsEvent, DevtoolsRequest } from './DevtoolsProtocol';
 import { shellFilesUnsupported, type ShellRequest } from './ShellService';
 import type { AudioSink } from './AudioSink';
+import type { DragOutShell } from './dragOut';
 import { attachFileDrop } from './fileDrop';
 import type { ShellFiles } from './shellFiles';
 import { openPicker, type ShellPickers, windowPickers } from './shellPicker';
@@ -200,6 +203,8 @@ export class GessoApp {
   private ownsHistory = false;
   private detachVisibility: (() => void) | null = null;
   private detachFileDrop: (() => void) | null = null;
+  /** Starts drags out of the application, once something can be dragged out; see `attachDragOut`. */
+  private dragOut: Promise<DragOutShell> | null = null;
   /** Pickers and remembered handles, made on the first file request. */
   private files: ShellFiles | null = null;
   /** The window's pickers, opened as a request arrives; see `shellPicker.ts`. */
@@ -537,6 +542,9 @@ export class GessoApp {
     this.detachVisibility = null;
     this.detachFileDrop?.();
     this.detachFileDrop = null;
+    this.runtime.onDragOut(null);
+    void this.dragOut?.then(shell => shell.dispose());
+    this.dragOut = null;
     this.detachFullscreen?.();
     this.detachFullscreen = null;
     this.detachReducedMotion?.();
@@ -587,6 +595,7 @@ export class GessoApp {
     const canvas = this.canvas;
     this.proxy = new EditingProxy(canvas, {
       beforeInput: (inputType, data, replaces) => editing.beforeInput(inputType, data, replaces),
+      select: (start, end) => editing.moveSelection(start, end),
       compositionStart: () => editing.compositionStart(),
       compositionUpdate: (text, caret) => editing.compositionUpdate(text, caret),
       compositionEnd: text => editing.compositionEnd(text),
@@ -633,6 +642,16 @@ export class GessoApp {
       },
       message => this.runtime.applyFileDrop(message)
     );
+    this.runtime.onDragOut(message => {
+      this.dragOut ??= import('./dragOut').then(({ attachDragOut }) =>
+        attachDragOut(
+          canvas,
+          sent => this.runtime.applyDragOut(sent),
+          () => Promise.resolve(this.native()!)
+        )
+      );
+      void this.dragOut.then(shell => shell.hear(message));
+    });
     if (typeof document !== 'undefined') {
       const onVisibility = (): void => this.runtime.setVisible(document.visibilityState !== 'hidden');
       document.addEventListener('visibilitychange', onVisibility);

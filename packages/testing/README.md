@@ -35,11 +35,12 @@ A `toHaveBox` that misses prints `explain`'s answer underneath it, so a failed a
 
 - `gesso-testing` -- `renderTest` and its queries
 - `gesso-testing/matchers` -- registers the matchers with Vitest
+- `gesso-testing/playwright` -- `withGesso(page)`, after which ordinary Playwright clicks land on what a canvas draws
 
 `vitest` is an optional peer: the matchers need it, the renderer does not.
 
 ## Documentation
 
-[Testing](https://gesso-docs.vercel.app/guide/testing)
+[Testing](https://gesso-docs.vercel.app/guide/testing) and [testing in a browser](https://gesso-docs.vercel.app/guide/browser-tests)
 
 MIT (c) Kevin Baker

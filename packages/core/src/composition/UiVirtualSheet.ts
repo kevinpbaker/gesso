@@ -684,6 +684,12 @@ export class UiVirtualSheet {
     this.mountedHeader = undefined;
     this.range = EMPTY_RANGE;
     this.recompute();
+    // A sheet that has lost its last cell lands on the range it was just
+    // reset to, which reads as no change: its old rows would stay drawn.
+    if (this.range === EMPTY_RANGE && this.children$.value.length > 0) {
+      this.children$.next([]);
+      this.range$.next(EMPTY_RANGE);
+    }
   }
 
   /**
@@ -727,7 +733,7 @@ export class UiVirtualSheet {
    * cells that are really there.
    */
   private windowFor(viewport: SheetViewport): SheetRange {
-    if (this.rowCount === 0 || this.columnCount === 0) {
+    if (this.columnCount === 0 || (this.rowCount === 0 && this.renderHeader === undefined)) {
       return EMPTY_RANGE;
     }
     // The frozen rows and columns are mounted separately, so the
@@ -744,6 +750,11 @@ export class UiVirtualSheet {
       this.columnCount - 1,
       this.columnAt(viewport.scrollX + Math.max(0, viewport.width)) + this.columnOverscan
     );
+    if (this.rowCount === 0) {
+      // No row is in it, but the columns still are, for the header: a
+      // filter that nothing passes leaves the column names where they were.
+      return { firstRow: 0, lastRow: -1, firstColumn, lastColumn };
+    }
     const range = { firstRow, lastRow, firstColumn, lastColumn };
     if (this.extendRange === undefined) {
       return range;
@@ -763,9 +774,6 @@ export class UiVirtualSheet {
 
   private buildChildren(): UiElement[] {
     const { firstRow, lastRow, firstColumn, lastColumn } = this.range;
-    if (lastRow < firstRow) {
-      return [];
-    }
     const width = this.contentWidth;
     const lead = this.offsetOf(firstColumn) - this.frozenWidth;
     const children: UiElement[] = [];
@@ -773,6 +781,10 @@ export class UiVirtualSheet {
     if (this.renderHeader !== undefined) {
       this.mountedHeader ??= this.wrapHeader(this.renderHeader(firstColumn, lastColumn), width, lead);
       children.push(this.mountedHeader);
+    }
+    if (this.rowCount === 0) {
+      this.mountedRows.clear();
+      return children;
     }
 
     // The frozen rows, before the spacer and exactly where the header

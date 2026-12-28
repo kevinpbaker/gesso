@@ -4,7 +4,7 @@ description: "The names an application imports from Gesso, grouped by what they 
 
 # API index
 
-Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists 177 names, grouped by what they are for: the ones a page on this site teaches, not every export. Each name links to the page that teaches it.
+Look up a name you import from Gesso: what it is, which package exports it, and the page that teaches it. The index lists 187 names, grouped by what they are for: the ones a page on this site teaches, not every export. Each name links to the page that teaches it.
 
 ## Starting an app
 
@@ -32,6 +32,12 @@ A component runs once. These are the pieces that let it change afterwards.
 | [`select`](/guide/cells-and-bindings) | function | `gesso-framework` | One field, or one projection, of a cell, as a cell. Structural by default. |
 | [`Each`](/guide/lists-and-conditionals) | function | `gesso-framework` | A keyed list: `<Each of={rows} by="id">{row => ...}</Each>`. |
 | [`Show`](/guide/lists-and-conditionals) | function | `gesso-framework` | One child while a condition holds, with a stable key and no node of its own. |
+| [`rowSource`](/recipes/server-rows) | function | `gesso-framework` | Rows loaded a range at a time as a grid shows them, sorted and filtered where they are kept. |
+| [`pagesOf`](/recipes/server-rows) | function | `gesso-framework` | Answers a `RowQuery` from an array: one page, filtered and sorted. |
+| [`RowQuery`](/recipes/server-rows) | interface | `gesso-framework` | One range of rows asked for: where it starts, how many, the sort and the filter. |
+| [`RowPage`](/recipes/server-rows) | interface | `gesso-framework` | The answer to a `RowQuery`: the rows, and how many there are in all. |
+| [`RowGroup`](/recipes/grouped-rows) | interface | `gesso-framework` | One group of the rows in a `RowPage`: the value they share, and how many there are. |
+| [`RowHeading`](/recipes/grouped-rows) | interface | `gesso-framework` | The heading of a group as a grid has it: what it is grouped by, its value, its count and whether it is open. |
 | [`resource`](/recipes/loading-and-saving) | function | `gesso-framework` | A keyed request with a status, a value, an error and a retry. A stale answer cannot win. |
 | [`mutate`](/recipes/loading-and-saving) | function | `gesso-framework` | An optimistic change to a cell, with a rollback that does not clobber a newer one. |
 | [`debounced`](/recipes/loading-and-saving) | function | `gesso-framework` | A cell that follows its source once it has stopped moving. |
@@ -99,6 +105,7 @@ The environment values every element inherits, and the tokens that name them.
 | [`withThemeExtension`](/appearance/themes-and-the-environment) | function | `gesso-core` | The same theme carrying one extension’s tokens. |
 | [`themeExtension`](/appearance/themes-and-the-environment) | function | `gesso-core` | Reads a token group back off a theme, completing on its names. |
 | [`controlTokens`](/components/restyling) | const | `gesso-components` | The theme extension the controls draw with: corner radii, button tokens and field tokens. Change it with `withThemeExtension`. |
+| [`codeTokens`](/components/code-editor) | const | `gesso-components` | The theme extension `CodeEditor` draws with: its font and the colour of each kind of run. Change it with `withThemeExtension`. |
 | [`darkTheme`](/guide/appearance) | const | `gesso-core` | The dark theme that ships with the framework. |
 | [`lightColors`](/appearance/themes-and-the-environment) | const | `gesso-core` | The light palette on its own, for a theme that keeps the colours and changes the type. |
 | [`UiColors`](/appearance/themes-and-the-environment) | interface | `gesso-core` | The token set a palette has to fill: `background`, `surface`, `primary`, `text`, `textMuted`, `border` and the rest. |
@@ -219,12 +226,13 @@ A selection of what `gesso-components` exports, with the option types they take.
 | [`Chart`](/components/chart) | function | `gesso-components` | Line, area, bar and scatter charts of plain rows, with a tooltip, keyboard access to every point and a table view. |
 | [`Checkbox`](/components/checkbox) | function | `gesso-components` | A box that is checked or not, with a label, validation and an error message. |
 | [`Chip`](/components/chip) | function | `gesso-components` | A pill that is on or off, for a row of filters; a toggle button that reports pressed. |
+| [`CodeEditor`](/components/code-editor) | function | `gesso-components` | An editor for source code of any length, with colours, several carets, undo and wrapping. |
 | [`Combobox`](/components/combobox) | function | `gesso-components` | A text field that filters a list as you type, for one value or several. |
 | [`CommandPalette`](/components/command-palette) | function | `gesso-components` | Every command an application has, found by typing, with fuzzy ranking and group headings. |
 | [`ContextMenus`](/components/context-menus) | function | `gesso-components` | Wraps the app root once and puts back the menus a browser opens on a right-click or the Menu key: cut, copy and paste over a field, a link's items, and a node's own menu. |
 | [`DataColumn`](/components/data-table) | interface | `gesso-components` | One column: its header, its width, and how it reads a row. |
-| [`DataGrid`](/components/data-grid) | function | `gesso-components` | A spreadsheet of any size: cells walked with the keyboard and edited in place, frozen rows and columns, ranges, copy and paste. |
-| [`DataTable`](/components/data-table) | function | `gesso-components` | A sortable table over a row array, virtualized down the column. |
+| [`DataGrid`](/components/data-grid) | function | `gesso-components` | A spreadsheet of any size: cells walked with the keyboard and edited in place, sorting, frozen rows and columns, ranges, copy and paste. |
+| [`DataTable`](/components/data-table) | function | `gesso-components` | A sortable table over a row array or a `rowSource`, virtualized down the column. |
 | [`DataTableSort`](/components/data-table) | interface | `gesso-components` | Which column the table is sorted by, and in which direction. |
 | [`DatePicker`](/components/date-picker) | function | `gesso-components` | A calendar date chosen from a month, kept as a `YYYY-MM-DD` string. |
 | [`Dialog`](/components/dialog) | function | `gesso-components` | A modal surface in the overlay layer, with focus held inside it. |
@@ -243,6 +251,7 @@ A selection of what `gesso-components` exports, with the option types they take.
 | [`NavigationRail`](/components/navigation-rail) | function | `gesso-components` | An application's destinations down its side, the current one marked, with one tab stop. |
 | [`NumberInput`](/components/number-input) | function | `gesso-components` | A numeric field with steppers, a range, and keyboard stepping. |
 | [`Pagination`](/components/pagination) | function | `gesso-components` | The strip of page numbers under a paged list. |
+| [`DockLayout`](/components/dock-layout) | function | `gesso-components` | Panels the reader drags beside one another, stacks as tabs and resizes, in a layout to save. |
 | [`PanelGroup`](/components/panel-group) | function | `gesso-components` | Three or more resizable panels, sized in pixels, that can fold away. |
 | [`Popover`](/components/popover) | function | `gesso-components` | A non-modal panel anchored to its trigger, closed by a click outside it. |
 | [`ProgressBar`](/components/progress-bar) | function | `gesso-components` | Determinate or indeterminate progress. |
@@ -299,7 +308,8 @@ Panels mounted on the shell thread, beside the canvas rather than inside it.
 | [`mountNodeInspector`](/tooling/inspecting-a-node) | function | `gesso-devtools` | Mounts the inspector: pick a node, read its resolved properties. |
 | [`mountFrameProfiler`](/tooling/frames-and-phases) | function | `gesso-devtools` | Mounts the frame timeline, phase by phase. |
 | [`mountErrorOverlay`](/tooling/devtools) | function | `gesso-devtools` | Shows an error from the worker over the canvas, with its stack. |
-| [`connectDevtools`](/tooling/the-devtools-panel) | function | `gesso-devtools` | Registers the app with the page so the devtools panel, or the Chrome extension, finds it. |
+| [`mountDevtools`](/tooling/the-devtools-panel) | function | `gesso-devtools` | Puts the devtools panel in the page, behind a button and a key. The Vite plugin calls it for you. |
+| [`connectDevtools`](/tooling/the-devtools-panel) | function | `gesso-devtools` | Registers the app with the page so the Chrome extension, or a panel of your own, finds it. |
 | [`mountDevtoolsPanel`](/tooling/the-devtools-panel) | function | `gesso-devtools` | Mounts the panel itself, over a port, anywhere in a page. |
 
 ## How this page is made

@@ -16,7 +16,7 @@ import { useHostChannel } from './useHostChannel';
  */
 const Filter = defineChannel('filter', {
   view: { text: '', sort: 'name' as 'name' | 'date' },
-  commands: {} as { open(id: string): void }
+  commands: {} as { open(id: string): void; rename(name: string): Promise<string> }
 });
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,7 +46,14 @@ function mount(): Harness {
     harness.setText = setText;
     // A closure over `text`: the command must see the latest one.
     harness.served.push(
-      useHostChannel(Filter, { text, sort: 'name' }, { open: id => harness.opened.push(`${id}@${text}`) })
+      useHostChannel(
+        Filter,
+        { text, sort: 'name' },
+        {
+          open: id => harness.opened.push(`${id}@${text}`),
+          rename: async name => `${text} is now ${name}`
+        }
+      )
     );
     return null;
   }
@@ -89,5 +96,14 @@ describe('useHostChannel', () => {
     commands.open('row-3');
 
     expect(harness.opened).toEqual(['row-3@plums']);
+  });
+
+  it('hands back what a callback returned, for a surface that asked', async () => {
+    const harness = mount();
+    const commands = harness.served[0]!.source.commands as { rename(name: string): Promise<string> };
+
+    act(() => harness.setText('plums'));
+
+    expect(await commands.rename('damsons')).toBe('plums is now damsons');
   });
 });

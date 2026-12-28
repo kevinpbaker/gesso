@@ -8,13 +8,12 @@ import {
   ScrollView,
   DirtyFlags,
   Text,
-  buildSemanticsTree,
-  type UiGraph,
   type UiNode,
   type UiTextInput,
   type UiSemanticsPatch,
   type UiSemanticsUpdate
 } from 'gesso-core';
+import { buildSemanticsTree, type UiGraph } from 'gesso-core/internal';
 import { noKeyModifiers } from 'gesso-core';
 import { mountRuntime, type MountedRuntime } from './RuntimeTestUtils';
 
@@ -430,7 +429,8 @@ describe('what a scrolled frame reports to the mirror', () => {
     while (mounted.clock.isPending && guard++ < 50) {
       mounted.frame();
     }
-    expect(mounted.runtime.semanticsTree().size).toBe(ROWS);
+    // The rows, and what scrolls them.
+    expect(mounted.runtime.semanticsTree().size).toBe(ROWS + 1);
 
     const before = updates.length;
     mounted.runtime.input.wheel.wheel(10, 10, 0, 2000, noKeyModifiers());

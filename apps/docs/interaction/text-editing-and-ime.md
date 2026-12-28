@@ -59,6 +59,8 @@ To keep your own undo history, cancel `historyUndo` and `historyRedo` in `onBefo
 | A third press                | Selects the line                            |
 | A drag after any of them     | Extends the selection from where it started |
 
+A finger that lands on the selection leaves it until it lifts or moves on, because a hold there [asks for the menu](/components/context-menus) that copies it.
+
 Moves and deletes step by grapheme with `Intl.Segmenter`, so the caret never splits an emoji, and the same segmenter finds words, so a word in Chinese or Japanese is a word. The caret's position comes from the same paragraph layout the renderers draw, so it cannot land between two characters drawn somewhere else.
 
 The caret blinks 530 ms on and 530 ms off from the last activity. Nothing is scheduled while no field has focus, while a composition is open, or while the page is hidden. Typing, a run of backspaces and a whole composition are each one undo step, and a press ends the run.
@@ -76,7 +78,7 @@ A key that reaches a focused editable, and that no handler took, becomes a comma
 
 A key is not a character. The keyboard layout decides which character a key types, dead keys combine across presses, and an IME builds a word over several keys before it commits it. Only a focused DOM element on the main thread can resolve that, and in a worker app the caret is in the render worker.
 
-So the shell keeps a hidden `<textarea>`. While an editable has focus, the textarea takes DOM focus and sits at the caret, so the IME's candidate window opens beside the text. It forwards text and the composition to the runtime, cancels its own edits so it never becomes a second copy of the text, and mirrors the field's text so copy and the IME's context are right.
+So the shell keeps a hidden `<textarea>`. While an editable has focus, the textarea takes DOM focus and sits at the caret, so the IME's candidate window opens beside the text. It forwards text and the composition to the runtime, cancels its own edits so it never becomes a second copy of the text, and mirrors the field's text so copy and the IME's context are right. In a field that checks [spelling](#spelling) it lies over the whole field between compositions.
 
 While a composition is open:
 
@@ -88,6 +90,27 @@ While a composition is open:
 A committed composition raises no `onBeforeInput`. Vet IME text in `onInput` if it matters.
 
 A key you cancel in `onKeyDown` keeps its text out, as in a browser: cancel Option+Z on a Mac and no Ω is typed. `event.textFollows` says whether a key will type text at all.
+
+## A phone's keyboard
+
+A phone's keyboard edits text without saying which key it was. The shell reads what it did to the hidden `<textarea>` instead:
+
+- **Backspace on Android** arrives as a key with no name and then a delete. The field deletes one character, or what the keyboard took when it took more, as a held key does. It is a `deleteContentBackward` in `onBeforeInput`, and `onKeyDown` hears nothing.
+- **Sliding along the space bar** moves the caret in the `<textarea>` with no key and no input. On a device whose main pointer is a finger, the field's caret follows it.
+
+So do not wait for the Backspace key in `onKeyDown` to learn that text was deleted: `onBeforeInput` and `onInput` hear it from every keyboard.
+
+## Spelling
+
+`spellCheck` has the browser check what is typed and mark the misspelled words, in the language of [`lang`](/guide/text-language). It is off unless you set it, and on in a [TextArea](/components/text-input).
+
+No browser tells a page which words it finds misspelled. So while a field with `spellCheck` is edited, the shell lays its `<textarea>` over the field with the same text in the same font, see-through, and the browser's own marks show under the words drawn on the canvas. That gives them limits:
+
+- Only the field being edited has marks. They go when it loses focus.
+- Chrome and Edge check when something is typed: a field that opens with text has its marks from the first key, and a word you go back and change has its mark with the next one.
+- A field whose runs differ in font, size or weight has none, nor has one turned at an angle or longer than 20,000 characters.
+- With a finger, the phone's keyboard marks and corrects words itself.
+- There is no menu of suggestions: a right-click is your app's.
 
 ## What the platform still owns
 
@@ -109,7 +132,7 @@ Two props are for editors that one field cannot hold. `editingGroup` makes many 
 
 - There is no `maxLength` and no drag and drop of text. Refuse long insertions in `onBeforeInput`.
 - A drag after a double click extends by character, not by whole words.
-- The soft keyboard path is checked against a simulated DOM and synthetic touch in Chrome, not on an iOS device.
+- The soft keyboard path is checked against a simulated DOM, and against synthetic touch and events in desktop browsers, not on a phone.
 
 ## Next
 

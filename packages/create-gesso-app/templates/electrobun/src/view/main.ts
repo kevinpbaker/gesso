@@ -63,3 +63,11 @@ const shell = createApp({
   onError: (message, stack, source) => console.error(`[gesso ${source}] ${message}`, stack)
 });
 shell.mount(host);
+
+// The devtools: a button in the corner, and Alt+Shift+D. `hutch run dev`
+// and `start` build this page in Vite's development mode. Every other
+// build puts its own mode here, which leaves the whole branch out, so an
+// application made for people carries none of it.
+if (import.meta.env.MODE === 'development') {
+  void import('gesso-devtools').then(({ mountDevtools }) => mountDevtools(shell));
+}

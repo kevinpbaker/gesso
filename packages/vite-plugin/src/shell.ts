@@ -34,6 +34,19 @@ export interface ShellTransformOptions {
    * (default false). A dev server only.
    */
   readonly agent?: boolean;
+  /**
+   * Put `gesso-devtools` in the page, with these options, or false for
+   * none (default false). A dev server only, like the overlay.
+   */
+  readonly devtools?: DevtoolsPluginOptions | false;
+}
+
+/** What the plugin passes to `mountDevtools`; plain data, because it is written into the module. */
+export interface DevtoolsPluginOptions {
+  /** The corner the button sits in, or false for none (default `'bottom-left'`). */
+  readonly button?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | false;
+  /** The key that opens and closes the panel, or false for none (default `'Alt+Shift+D'`). */
+  readonly shortcut?: string | false;
 }
 
 /** Marks a module the plugin has already rewritten, so it is not done twice. */
@@ -85,7 +98,8 @@ export function transformShell(code: string, options: ShellTransformOptions): st
   if (shell === null) {
     return null;
   }
-  if (options.entries === null && !options.overlay && options.agent !== true) {
+  const devtools = options.devtools ?? false;
+  if (options.entries === null && !options.overlay && options.agent !== true && devtools === false) {
     return null;
   }
   const { call } = shell;
@@ -93,9 +107,48 @@ export function transformShell(code: string, options: ShellTransformOptions): st
   const created = `${code.slice(call.start, call.argsStart)}__gessoOptions(${args === '' ? '{}' : args})${code.slice(call.argsEnd, call.end)}`;
   // The whole call wrapped, so the bridge gets the app whatever the
   // shell then does with it: a variable, a chained mount, or nothing.
-  const wrapped = options.agent === true ? `__gessoAgent(${created})` : created;
-  const rewritten = `${code.slice(0, call.start)}${wrapped}${code.slice(call.end)}`;
-  return `${rewritten}\n${prelude(options)}${options.agent === true ? SHELL_BRIDGE : ''}`;
+  const wrapped = wrapApp(created, options.agent === true, devtools);
+  const rewritten = `${code.slice(0, call.start)}${wrapped.call}${code.slice(call.end)}`;
+  return `${rewritten}\n${prelude(options)}${wrapped.functions}`;
+}
+
+/** A call that creates an app, handed to what a dev server adds to it, and the functions that names. */
+function wrapApp(
+  call: string,
+  agent: boolean,
+  devtools: DevtoolsPluginOptions | false
+): { call: string; functions: string } {
+  const bridged = agent ? `__gessoAgent(${call})` : call;
+  return {
+    call: devtools === false ? bridged : `__gessoDevtools(${bridged})`,
+    functions: `${agent ? SHELL_BRIDGE : ''}${devtools === false ? '' : devtoolsBridge(devtools)}`
+  };
+}
+
+/**
+ * The devtools in the page: `mountDevtools`, once the package has
+ * loaded.
+ *
+ * Loaded as the app starts rather than when somebody asks, because the
+ * button and the key are the package's own. It does not hold the app up:
+ * the import is not waited for. `gesso-devtools` moves with this package,
+ * but an app can hold it back a version, which is said and not thrown.
+ */
+function devtoolsBridge(options: DevtoolsPluginOptions): string {
+  return `function __gessoDevtools(app) {
+  void import('gesso-devtools').then(
+    ({ mountDevtools }) => {
+      if (mountDevtools === undefined) {
+        console.warn('[gesso] This gesso-devtools has no panel for the page. Update it to the version of gesso-vite-plugin.');
+        return;
+      }
+      mountDevtools(app, ${JSON.stringify(options)});
+    },
+    error => console.warn('[gesso] The devtools could not load:', error)
+  );
+  return app;
+}
+`;
 }
 
 /**
@@ -200,12 +253,15 @@ addEventListener('unhandledrejection', event => {
 
 /**
  * The single-thread shell in a dev server: `createSyncApp(Root)`
- * wrapped so the agent bridge gets the builder, which answers an agent
- * port from the page itself. There are no workers to write and no
- * overlay to wire here, so this is all the plugin does to such a shell.
+ * wrapped so the agent bridge and the devtools get the builder, which
+ * answers both from the page itself. There are no workers to write and
+ * no overlay to wire here, so this is all the plugin does to such a shell.
  */
-export function transformSyncShell(code: string): string | null {
-  if (code.includes(MARKER)) {
+export function transformSyncShell(
+  code: string,
+  { agent = true, devtools = false }: Pick<ShellTransformOptions, 'agent' | 'devtools'> = {}
+): string | null {
+  if (code.includes(MARKER) || (!agent && devtools === false)) {
     return null;
   }
   const blank = blankLiterals(code);
@@ -216,6 +272,6 @@ export function transformSyncShell(code: string): string | null {
   if (call === null) {
     return null;
   }
-  const wrapped = `__gessoAgent(${code.slice(call.start, call.end)})`;
-  return `${code.slice(0, call.start)}${wrapped}${code.slice(call.end)}\n${MARKER}\n${SHELL_BRIDGE}`;
+  const wrapped = wrapApp(code.slice(call.start, call.end), agent, devtools);
+  return `${code.slice(0, call.start)}${wrapped.call}${code.slice(call.end)}\n${MARKER}\n${wrapped.functions}`;
 }

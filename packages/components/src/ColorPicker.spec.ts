@@ -3,7 +3,8 @@ import { BehaviorSubject } from 'rxjs';
 
 import { createComponent } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
-import { Button, Column, PaintRecorder, type UiNode, type UiPaint } from 'gesso-core';
+import { Button, Column, type UiNode, type UiPaint } from 'gesso-core';
+import { PaintRecorder } from 'gesso-core/internal';
 import { ColorPalette } from './ColorPalette';
 import { ColorPicker, hexOfHsv, hsvOfHex } from './ColorPicker';
 

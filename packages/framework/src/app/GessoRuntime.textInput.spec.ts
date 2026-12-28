@@ -4,7 +4,6 @@ import {
   Box,
   Column,
   EditableText,
-  editorOf,
   noKeyModifiers,
   UiManualFrameClock,
   type CanvasHost,
@@ -17,6 +16,7 @@ import {
   type UiPasteEvent,
   type UiTextInputState
 } from 'gesso-core';
+import { editorOf } from 'gesso-core/internal';
 import { GessoRuntime } from './GessoRuntime';
 
 /**
@@ -171,6 +171,31 @@ describe('a textInput surface', () => {
     editing.beforeInput('insertReplacementText', 'LI', { start: 0, end: 2, text: 'li' });
     editing.beforeInput('insertReplacementText', 'LI', { start: 0, end: 2, text: 'no' });
     expect(heard).toEqual(['insertReplacementText "LI" over "li" at 0']);
+  });
+
+  it('is told where a phone’s keyboard put the caret, but not during a composition', () => {
+    const moves: (readonly [number, number])[] = [];
+    const { element } = surface({ select: (start, end) => void moves.push([start, end]) });
+    const { runtime, node } = mount(element);
+    runtime.input.focus.focus(node());
+    const editing = runtime.input.editing;
+    editing.moveSelection(1, 3);
+    editing.compositionStart();
+    editing.moveSelection(0, 0);
+    editing.compositionEnd('');
+    editing.moveSelection(4, 4);
+    expect(moves).toEqual([
+      [1, 3],
+      [4, 4]
+    ]);
+  });
+
+  it('is told what a phone’s keyboard deleted when that is not one character', () => {
+    const { heard, element } = surface();
+    const { runtime, node } = mount(element);
+    runtime.input.focus.focus(node());
+    runtime.input.editing.beforeInput('deleteContentBackward', null, { start: 0, end: 2, text: 'li' });
+    expect(heard).toEqual(['deleteContentBackward null over "li" at 0']);
   });
 
   it('drops the text of a key its listener cancelled, as a browser does', () => {

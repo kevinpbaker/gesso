@@ -1,5 +1,6 @@
 import { CARET_WIDTH } from '../editing/UiEditable';
 import type { UiNode } from '../graph/UiNode';
+import { UiNodeType } from '../graph/UiNodeType';
 import type { LayoutRecord } from './LayoutRecord';
 import type { LayoutBox } from './LayoutTypes';
 
@@ -21,6 +22,15 @@ export const SCROLLBAR_HOVER_ZONE = 16;
 const SCROLLBAR_LEAST_OVERFLOW = 0.5;
 
 export type ScrollbarAxis = 'x' | 'y';
+
+/** A ScrollView, or any node with overflow 'scroll' or 'auto'. */
+export function isScrollContainer(node: UiNode): boolean {
+  if (node.type === UiNodeType.ScrollView) {
+    return true;
+  }
+  const overflow = node.properties.get('overflow');
+  return overflow === 'scroll' || overflow === 'auto';
+}
 
 /**
  * The node a `scrollWith` container follows, or null for one that

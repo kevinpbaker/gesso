@@ -7,7 +7,7 @@ import {
   type SurfaceBoxUpdate,
   type SurfaceClip,
   type SurfaceStick
-} from 'gesso-core';
+} from 'gesso-core/internal';
 
 import type {
   SurfaceCameraMessage,

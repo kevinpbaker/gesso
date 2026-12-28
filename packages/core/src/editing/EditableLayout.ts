@@ -61,12 +61,12 @@ export class EditableLayout {
     // one after a hidden run sits where that run takes no room. A string
     // that is not in the text (no offset) is measured in the field's font.
     const spanned = spannedRunsFor(request, measurer);
-    this.measure = (text, start) =>
+    this.measure = (text, start, x) =>
       text.length === 0
         ? 0
         : spanned === undefined || start === undefined
           ? measurer.measureRunWidth(text, request)
-          : spanned.width(this.text, start, start + text.length);
+          : spanned.width(this.text, start, start + text.length, x);
     this.rtl = state.rtl;
     this.placeholderLines =
       text.length === 0 && state.placeholder !== undefined && state.placeholder.length > 0

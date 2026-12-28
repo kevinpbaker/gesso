@@ -55,9 +55,9 @@ import type { TextWrap } from './TextMeasurer';
  * and hangs at a break, as Chrome hangs it, but it is a one-em glyph
  * between two segments on a line, which `ParagraphLayout` measures.
  *
- * A soft hyphen is not a
- * break opportunity yet: taking it means drawing a hyphen that is not in
- * the text, which is hyphenation, and the fixture that pins it says so.
+ * A soft hyphen ends no segment. Breaking at one draws a hyphen that is
+ * not in the text, and is done only to a word that does not fit whole:
+ * `Hyphenation.ts` says where, and `ParagraphLayout` when.
  *
  * `wrap: 'char'` allows a break between any two clusters; `wrap: 'none'`
  * makes the whole paragraph one segment. 'break-word' and 'anywhere'

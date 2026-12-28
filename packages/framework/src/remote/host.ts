@@ -74,6 +74,26 @@ export interface RemoteChannelHostOptions {
    */
   onColorSchemePreference?: (preference: ColorSchemePreference) => void;
   /**
+   * The url the page is at, each time it goes somewhere, when its shell
+   * keeps its history itself (`history: { mode: 'memory' }`): what to
+   * open it at again, should it have to be.
+   */
+  onRoute?: (url: string) => void;
+  /**
+   * The page answered `ping`, or said unasked that it was hidden, shown,
+   * printing or done with it. A hidden page may be stopped until it is
+   * shown, and a print dialog may stop one until it is closed, so silence
+   * from either means nothing.
+   */
+  onAlive?: (page: { hidden: boolean; printing: boolean }) => void;
+  /**
+   * The page has loaded again, over the same transport: a webview that
+   * was reloaded, or whose process died and was started again. Called
+   * before anything it opened is served. What this process pushed to the
+   * last page (`setColorScheme`) it has to push again.
+   */
+  onReload?: () => void;
+  /**
    * Answers the page's `NativeService`, which its bridge's `native`
    * sends here: a file dialog, the clipboard, a notification, a menu.
    * Without it every request is answered `unsupported`, and the page
@@ -99,6 +119,11 @@ export interface RemoteChannelHost {
    * its native stream yet, and the event went nowhere.
    */
   sendNativeEvent(event: NativeEvent): boolean;
+  /**
+   * Asks the page whether it is still running; `onAlive` hears its
+   * answer. A page built before this was added never answers.
+   */
+  ping(): void;
   /** Stops serving and disposes every channel this host provided. */
   dispose(): void;
 }
@@ -126,7 +151,9 @@ export function serveRemoteChannels(
   // delivered through `onmessage`. It is the whole of the shim: a
   // worker's global scope, as far as anything downstream can tell.
   const host: PortHost = { onmessage: null };
-  const stop = serveChannels(channels, host);
+  let stop = serveChannels(channels, host);
+  /** The last stream the page opened. A page numbers them from 1 and never goes back. */
+  let lastStream = 0;
   /** The page's native stream, once it has opened one. */
   let nativeStream: number | null = null;
   const sendNative = (message: NativeStreamMessage): void => {
@@ -149,6 +176,26 @@ export function serveRemoteChannels(
     void answer.then(result => sendNative({ id, result }));
   };
 
+  /**
+   * Forgets the page that was there. Its streams are not closed, as
+   * `dispose` closes them: the page that would hear it is a new one,
+   * which has given the same numbers to streams of its own.
+   */
+  const startOver = (): void => {
+    stop();
+    host.onmessage = null;
+    for (const stream of ports.keys()) {
+      assembler.forget(stream);
+    }
+    ports.clear();
+    if (nativeStream !== null) {
+      assembler.forget(nativeStream);
+      nativeStream = null;
+    }
+    stop = serveChannels(channels, host);
+    options.onReload?.();
+  };
+
   return {
     setColorScheme(scheme: 'light' | 'dark'): void {
       options.send(frameControl('colorScheme', { scheme }));
@@ -159,6 +206,9 @@ export function serveRemoteChannels(
       }
       sendNative({ event });
       return true;
+    },
+    ping(): void {
+      options.send(frameControl('ping', null));
     },
     receive(frame: GessoFrame): void {
       if (frame.kind === 'control') {
@@ -172,10 +222,22 @@ export function serveRemoteChannels(
           if (preference === 'light' || preference === 'dark' || preference === 'auto') {
             options.onColorSchemePreference?.(preference);
           }
+        } else if (frame.name === 'route') {
+          const { url } = JSON.parse(frame.body) as { url?: unknown };
+          if (typeof url === 'string') {
+            options.onRoute?.(url);
+          }
+        } else if (frame.name === 'pong') {
+          const { hidden, printing } = JSON.parse(frame.body) as { hidden?: unknown; printing?: unknown };
+          options.onAlive?.({ hidden: hidden === true, printing: printing === true });
         }
         return;
       }
       if (frame.kind === 'open') {
+        if (frame.stream <= lastStream) {
+          startOver();
+        }
+        lastStream = frame.stream;
         if (frame.name === NATIVE_STREAM) {
           nativeStream = frame.stream;
           options.onNativeReady?.();

@@ -19,7 +19,7 @@ import { electrobunViteAliases } from './.hutch/devkit/api/config/electrobun-vit
  * `new Worker(new URL(...))` is an expression Vite already splits into
  * its own chunk.
  */
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   resolve: {
     // Spread rather than passed through, so an alias of your own has
     // somewhere obvious to go.
@@ -27,6 +27,13 @@ export default defineConfig({
   },
   esbuild: { jsx: 'automatic', jsxImportSource: 'gesso-framework' },
   root: 'src/view',
-  build: { outDir: '../../dist', emptyOutDir: true },
+  build: {
+    outDir: '../../dist',
+    emptyOutDir: true,
+    // What `hutch run dev` builds keeps the names you wrote, so the
+    // devtools list a `<Switch>` and not an `<Hi>`, and an error's stack
+    // can be read.
+    minify: mode !== 'development'
+  },
   server: { port: 5173, strictPort: true }
-});
+}));

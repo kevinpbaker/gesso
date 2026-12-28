@@ -18,7 +18,6 @@ import {
   tween,
   animateLayout,
   darkTheme,
-  interpolateColor,
   lightTheme,
   percent,
   rgb8,
@@ -27,6 +26,7 @@ import {
   type UiLength,
   type UiTheme
 } from 'gesso-core';
+import { interpolateColor } from 'gesso-core/internal';
 import { internalState } from '../InternalState';
 import { AnimationService } from './AnimationService';
 import { InspectionService } from './InspectionService';

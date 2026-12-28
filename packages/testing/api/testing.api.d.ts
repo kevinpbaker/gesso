@@ -207,3 +207,16 @@ export {
   GessoMatchers,
   matchers
 };
+// ==== playwright.d.ts ====
+interface PlaywrightPage {
+  addInitScript(script: () => void): Promise<unknown>;
+  frames(): readonly {
+    evaluate(script: () => void): Promise<unknown>;
+  }[];
+  locator(selector: string): object;
+}
+declare function withGesso<P extends PlaywrightPage>(page: P): Promise<P>;
+export {
+  PlaywrightPage,
+  withGesso
+};

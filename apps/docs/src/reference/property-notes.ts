@@ -394,6 +394,16 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
     note: 'What happens to a line that does not fit its box: `clip` cuts it at the edge, `ellipsis` ends it in "…". Left out, it runs on past the box.'
   },
   wordSpacing: { group: 'Text', note: 'Extra space after each space, as CSS `word-spacing`. Set on the text itself.' },
+  tabSize: {
+    group: 'Text',
+    note: "How far apart the tab stops are, in spaces of the text's font, as CSS `tab-size`. Set on the text itself.",
+    defaultValue: '8'
+  },
+  hyphens: {
+    group: 'Text',
+    note: 'Whether a word that does not fit its line is broken with a hyphen, as CSS `hyphens`: `manual` at the soft hyphens (U+00AD) in the text, `auto` also by the rules of its language (`useHyphenation`), `none` at neither. Set on the text itself.',
+    defaultValue: "'manual'"
+  },
   fitText: {
     group: 'Text',
     note: 'Shrinks the font size a step at a time until the box is within `maxWidth` and `maxHeight`. Texts with one `group` take the smallest size any of them shrank to.'
@@ -458,7 +468,7 @@ export const PROPERTY_NOTES: Readonly<Record<string, PropertyNote>> = {
   },
   spellCheck: {
     group: 'Editing',
-    note: 'Whether the platform checks spelling and offers corrections. Off by default.'
+    note: 'Whether the browser checks spelling and marks the misspelled words of the field being edited. Off by default.'
   },
   caretColor: { group: 'Editing', note: 'Colour of the caret. Falls back to the text colour.' },
   selectionColor: { group: 'Editing', note: 'Fill behind selected text.' },

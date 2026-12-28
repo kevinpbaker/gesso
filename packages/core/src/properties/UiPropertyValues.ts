@@ -100,6 +100,8 @@ export type UiTextWrapValue = 'word' | 'char' | 'none' | 'break-word' | 'anywher
 
 export type UiTextOverflowValue = 'clip' | 'ellipsis';
 
+export type UiHyphensValue = 'none' | 'manual' | 'auto';
+
 /**
  * Where a line sits in its box. `start` and `end` follow the paragraph's
  * `textDirection`, as CSS's do, and `start` is the default: a right-to-left

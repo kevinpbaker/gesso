@@ -1,6 +1,7 @@
 import type { Observable } from 'rxjs';
 
-import { UiAnimationFrameClock, formatExplanation } from 'gesso-core';
+import { formatExplanation } from 'gesso-core';
+import { UiAnimationFrameClock } from 'gesso-core/internal';
 import { LayoutDebugView } from '../LayoutDebugView';
 import { LayoutPlayground } from '../LayoutPlayground';
 import { mountPlaygroundPanel } from '../PlaygroundPanel';

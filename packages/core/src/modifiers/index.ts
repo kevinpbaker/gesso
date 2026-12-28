@@ -19,6 +19,7 @@ export type { BorderEdge, BordersOptions, Decorations, FocusRingOptions } from '
 export { autoFocus } from './focus';
 export { clickOutside, type ClickOutsideOptions } from './clickOutside';
 export { draggable, dragHandle, type DragOffset, type DraggableOptions } from './drag';
+export { dragOut, type DragOutEnd, type DragOutOptions } from './dragOut';
 export { dragSource, dropTarget, reorderable } from './drop';
 export type { AutoScrollOptions, DragSourceOptions, DropTargetOptions, ReorderableOptions } from './drop';
 export { pinchable, type PinchableOptions, type ZoomState } from './pinch';

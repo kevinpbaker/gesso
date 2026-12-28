@@ -42,7 +42,8 @@ import { briefSchema } from './viewFields';
  * through `confirm`, before the command is sent, and a surface given
  * no way to ask refuses it. A channel nobody described is still
  * offered, with its commands taking their arguments as a positional
- * list, and says so in its description.
+ * list, and says so in its description; whether one of them is marked
+ * `@confirm` is not known, so the person is asked before each.
  *
  * Nothing here knows about a transport. `mcpHandler` serves it over
  * MCP's HTTP transport; anything else can call `tools`, `call`,
@@ -345,15 +346,16 @@ export function agentSurface(channels: readonly ServedChannel[], options: AgentS
    * the first quiet window ends, and returning then would hand the
    * agent the view from before it. A command that changes nothing at
    * all waits out `settleMs`, which is the price of not being able to
-   * tell it from one that is still working.
+   * tell it from one that is still working. A command that `failed`
+   * meanwhile has nothing more to wait for.
    */
-  const settle = async (entry: Entry, before: number) => {
+  const settle = async (entry: Entry, before: number, failed: () => boolean) => {
     const start = Date.now();
     for (;;) {
       await new Promise(resolve => setTimeout(resolve, quietMs));
       const now = Date.now();
       const changed = entry.changes > before;
-      if ((changed && now - entry.lastChange >= quietMs) || now - start >= settleMs) {
+      if (failed() || (changed && now - entry.lastChange >= quietMs) || now - start >= settleMs) {
         return;
       }
     }
@@ -494,23 +496,28 @@ export function agentSurface(channels: readonly ServedChannel[], options: AgentS
     if (!Array.isArray(positional)) {
       return positional;
     }
-    if (described?.confirm === true) {
+    if (asksPerson(entry, command, described)) {
       if (options.confirm === undefined) {
         return failure(
-          `${channel}.${command} asks for a person to approve it, and this application has given agents no way ` +
-            'to ask. Ask the person to do it themselves.'
+          (described === null
+            ? `${channel}.${command} has no description, so whether a person must approve it is not known, `
+            : `${channel}.${command} asks for a person to approve it, `) +
+            'and this application has given agents no way to ask. Ask the person to do it themselves.' +
+            (described === null ? ` ${DESCRIBE}` : '')
         );
       }
-      const input = repairedArguments(described.input, args ?? {}) as Readonly<Record<string, unknown>>;
+      const input = (described === null ? (args ?? {}) : repairedArguments(described.input, args ?? {})) as Readonly<
+        Record<string, unknown>
+      >;
       let answer: AgentAnswer;
       try {
         answer = agentAnswer(
           await options.confirm({
             channel,
             command,
-            ...(described.description === undefined ? {} : { description: described.description }),
+            ...(described?.description === undefined ? {} : { description: described.description }),
             arguments: input,
-            destructive: described.destructive === true,
+            destructive: described?.destructive === true,
             question: questionFor(entry, command, described, input, positional),
             ...(context.agent === undefined || context.agent === '' ? {} : { agent: context.agent })
           })
@@ -525,21 +532,36 @@ export function agentSurface(channels: readonly ServedChannel[], options: AgentS
         return refused;
       }
     }
-    const handler = entry.served.source.commands?.[command] as ((...values: unknown[]) => void) | undefined;
+    const handler = entry.served.source.commands?.[command] as ((...values: unknown[]) => unknown) | undefined;
     if (handler === undefined) {
       return failure(`${channel} has no command ${command}.`);
     }
     const before = entry.changes;
-    // What the agent last could have seen, to tell it when a command left it as it was: commands return
-    // nothing, so a view that did not move is the only sign that one had nothing to act on. Compared as
+    // What the agent last could have seen, to tell it when a command left it as it was: a view that did
+    // not move is the only sign that one had nothing to act on. Compared as
     // text, because a source that sends an equal value again counts as a change.
     const was = JSON.stringify(shown(entry));
+    const failed = (error: unknown): AgentToolResult =>
+      failure(`${channel}.${command} failed: ${error instanceof Error ? error.message : String(error)}`);
+    let late: AgentToolResult | undefined;
+    let answered = false;
     try {
-      handler(...positional);
+      // A command may finish later, and fail then: a save the server refuses.
+      Promise.resolve(handler(...positional)).catch((error: unknown) => {
+        if (answered) {
+          // The agent has its answer. Left unhandled, as it would be with no agent, so it is still heard of.
+          throw error;
+        }
+        late = failed(error);
+      });
     } catch (error) {
-      return failure(`${channel}.${command} failed: ${error instanceof Error ? error.message : String(error)}`);
+      return failed(error);
     }
-    await settle(entry, before);
+    await settle(entry, before, () => late !== undefined);
+    answered = true;
+    if (late !== undefined) {
+      return late;
+    }
     if (JSON.stringify(shown(entry)) === was) {
       return viewResult(
         entry,
@@ -594,6 +616,20 @@ export function agentSurface(channels: readonly ServedChannel[], options: AgentS
   };
 }
 
+/** What a developer does about a command with no description, said to the agent that meets one. */
+const DESCRIBE =
+  'The Vite plugin and gesso-channels write descriptions from the contract, and describeChannel takes one by hand.';
+
+/**
+ * Whether a person approves a command before an agent's call of it is
+ * sent: one marked `@confirm`, one the application words a question for
+ * (`serve`'s `confirm`), and one nothing describes, since its contract
+ * may be marked and nothing here can tell.
+ */
+function asksPerson(entry: Entry, command: string, described: CommandSchema | null): boolean {
+  return described === null || described.confirm === true || entry.served.source.confirm?.[command] !== undefined;
+}
+
 /**
  * What the person is asked before a `@confirm` command: the
  * application's own wording for it in `serve`, given the arguments as
@@ -605,7 +641,7 @@ export function agentSurface(channels: readonly ServedChannel[], options: AgentS
 function questionFor(
   entry: Entry,
   command: string,
-  described: CommandSchema,
+  described: CommandSchema | null,
   input: Readonly<Record<string, unknown>>,
   positional: readonly unknown[]
 ): AgentQuestion {
@@ -619,14 +655,16 @@ function questionFor(
       // The wording failed, not the command: ask in the contract's words instead.
     }
   }
-  if (described.question !== undefined && described.question.trim() !== '') {
+  if (described?.question !== undefined && described.question.trim() !== '') {
     return { title: fillQuestion(described.question, input) };
   }
   const shownArguments = Object.entries(input)
     .filter(([, value]) => value !== undefined)
     .map(([name, value]) => `${name}: ${typeof value === 'string' ? value : JSON.stringify(value)}`)
     .join('\n');
-  const detail = [described.description, shownArguments].filter(part => part !== undefined && part !== '').join('\n\n');
+  const detail = [described?.description, shownArguments]
+    .filter(part => part !== undefined && part !== '')
+    .join('\n\n');
   return {
     title: `Allow ${command} in ${entry.served.token.name}?`,
     ...(detail === '' ? {} : { detail })
@@ -727,7 +765,7 @@ function commandTool(entry: Entry, command: string, described: CommandSchema | n
         'first to see what the channel holds.'
     );
   }
-  if (described?.confirm === true) {
+  if (asksPerson(entry, command, described)) {
     lines.push('The person is asked to approve this before it is sent.');
   }
   lines.push(`Returns the view after the command has taken effect, in the shape ${toolName(`${channel}_view`)} gives.`);

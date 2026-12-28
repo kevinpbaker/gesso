@@ -119,7 +119,7 @@ describe("the dev server's dependency scan", () => {
     ]);
   });
 
-  it('leaves out the overlay and the agent when they are turned off', async () => {
+  it('leaves out the overlay, the devtools and the agent when they are turned off', async () => {
     const found = await scanned(
       {
         ...PACKAGES,
@@ -127,7 +127,7 @@ describe("the dev server's dependency scan", () => {
         'main.ts': "import { createApp } from 'gesso-framework';\ncreateApp();\n",
         'worker.ts': "import 'render-only';\n"
       },
-      { overlay: false, agent: false }
+      { overlay: false, devtools: false, agent: false }
     );
     expect(found).toEqual(['gesso-framework', 'render-only']);
   });

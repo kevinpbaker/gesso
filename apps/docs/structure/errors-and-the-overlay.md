@@ -46,11 +46,13 @@ A frame that throws is reported as `frame`, and the work it was doing is lost: t
 
 ## Across a barrier
 
-A channel is served on the thread that owns its data. A command that throws there is reported rather than thrown back, because a throw would leave the view waiting for a patch that never comes. A view key whose Observable errors, and a command name the far side does not declare, are reported the same way. All three arrive as `channel`, with the channel's name before the message, and the view keeps what it last had.
+A channel is served on the thread that owns its data. A command that throws there is reported rather than thrown back, because a throw would leave the view waiting for a patch that never comes. A view key whose Observable errors, and a command name the far side does not declare, are reported the same way. All three arrive as `channel`, with the channel's name before the message, and the view keeps what it last had. An `async` command that rejects is the same as one that throws.
+
+A command that was [requested](/structure/channels-and-the-barrier#request) rejects its caller's promise instead, and is reported only if nothing catches it, as `uncaught`.
 
 ## In a part of the tree
 
-A part that fails to build is left as it was, and everything round it goes on. That makes it the quietest failure there is: a route that never opens looks like a button that does nothing. All of these arrive as `build`, naming the part and the node, and the console of the thread they happened on has them too.
+A part that fails to build is left as it was, and everything round it goes on. That makes it the quietest failure there is: a route that never opens looks like a button that does nothing. All of these arrive as `build`, naming the part and the node, and the console of the thread they happened on has them too. An [error boundary](/structure/error-boundaries) draws a fallback in place of the part.
 
 **A binding whose Observable errors.** An `error` notification ends the subscription, and nothing downstream can catch it. The graph unbinds the property, and the node keeps the last value:
 
@@ -58,7 +60,7 @@ A part that fails to build is left as it was, and everything round it goes on. T
 
 <<< @/src/examples/ErrorPathsExample.spec.ts#binding-spec
 
-Turn a feed's failure into a value at the edge, as the tile does, and the screen can say what happened.
+Turn a feed's failure into a value at the edge, as the tile does, and the screen can say what happened. A stream handed to a component as an input fails the same way.
 
 **A screen or a panel that throws as it is shown.** Children that come from a stream, a router's outlet among them, are built when the stream sends them. A component that throws there is not shown, and what was there before stays. The next one the stream sends is built as usual.
 
@@ -76,9 +78,8 @@ A browser also reports a dedicated worker's uncaught exception a second time on 
 
 ## Limits
 
-- **There is no error boundary.** Nothing replaces a failing subtree with a fallback. A component that throws while it renders is reported and not shown, and what was there before stays.
 - **A render worker that fails to load** reaches you only through that one browser error, and no test covers it.
 
 ## Next
 
-[Devtools](/tooling/devtools): the overlay's wiring, and the other tools that show what a canvas application will not.
+[Error boundaries](/structure/error-boundaries): a fallback, and another try, where a part of the screen broke.

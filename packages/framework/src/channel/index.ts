@@ -2,6 +2,8 @@ export {
   channel,
   defineChannel,
   viewKeys,
+  type ChannelRequest,
+  type ChannelSend,
   type ChannelSpec,
   type ChannelToken,
   type Command,
@@ -15,6 +17,7 @@ export {
   isChannelClientMessage,
   isChannelHostMessage,
   type ChannelClientMessage,
+  type ChannelFailure,
   type ChannelHostMessage,
   type ChannelPort
 } from './ChannelProtocol';

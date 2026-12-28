@@ -123,10 +123,12 @@ time with [SplitPane](/components/split-pane)'s `show`.
 
 - Two panes and a fraction, sized as a share rather than in pixels:
   [SplitPane](/components/split-pane).
+- Panels the reader drags to where they want them:
+  [DockLayout](/components/dock-layout).
 - Sections the reader opens and closes in one column:
   [Accordion](/components/accordion).
 
 ## Next
 
-[ScrollArea](/components/scroll-area) scrolls what is too long for a
-panel.
+[DockLayout](/components/dock-layout) lets the reader arrange the
+panels.

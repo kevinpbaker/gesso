@@ -12,7 +12,7 @@
  * meant one module graph, and a bundler cannot know which half of it a
  * given call reaches — so the engine was in every shell whether or not
  * anything called it. The measurement then: 169.3 kB gzipped. Now:
- * about eighteen and a half.
+ * about twenty and a half.
  *
  * Two assertions, because the number alone is the weaker one.
  *
@@ -49,8 +49,8 @@ const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url
 /**
  * The ceiling for a worker application's main thread, gzipped.
  *
- * About sixteen kilobytes today. The headroom is for the shell growing a
- * feature, not for the engine coming back: the engine is a hundred and
+ * About twenty and a half kilobytes today. The headroom is for the shell
+ * growing a feature, not for the engine coming back: the engine is a hundred and
  * fifty, so this fails by an order of magnitude on the one regression it
  * exists to catch.
  *
@@ -59,8 +59,14 @@ const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url
  * those kilobytes, now load on an idle callback after mount instead of
  * before it (`WorkerApp.filesModule`): neither is needed to draw, and
  * this counts only what the entry imports statically.
+ *
+ * Raised to 21 when the editing proxy came to follow what a phone's
+ * keyboard does with no key (2026-12-26): Backspace on Android, and a
+ * caret moved by the space bar, which took it from 19.97 to 20.66. The
+ * first key in the first field may need it, so it is not one to load
+ * later.
  */
-const SHELL_BUDGET = 20_000;
+const SHELL_BUDGET = 21_000;
 
 /**
  * The ceiling for a render worker that draws one `Text`, gzipped.
@@ -84,10 +90,7 @@ const SHELL_BUDGET = 20_000;
  * from 249.6 to 250.3.
  *
  * Raised to 252 when slow tasks came to be named and large builds to be
- * split over tasks (`staged`), which took it from 250.3 to 251.7. The
- * SVG painter, 6 of these kilobytes, is the next to load on demand: an
- * `Image` can wait for it, but `svgPaint` returns a paint at once, and
- * keeps it in `index.js` for an installed application.
+ * split over tasks (`staged`), which took it from 250.3 to 251.7.
  *
  * Raised to 253 when every scroll view came to be page scrolled by
  * default (252.5). The builder decides it as it builds each view, so
@@ -141,12 +144,18 @@ const SHELL_BUDGET = 20_000;
  * it shows (2026-12-25): working out which part of a tile no newer tile
  * covers took it from 258.9 to 259.7, and took a stepped zoom's longest
  * frame on a board of 90 screens from about 310 ms to about 85.
+ *
+ * Lowered to 256 when the SVG reader and painter came to load with the
+ * first `Image` given an SVG file (`loadSvgDrawing`, 2026-12-25), which
+ * took it from 260.0 to 251.7. `svgPaint` and `parseSvg` still come from
+ * the root barrel for code that wants them at once, and the package
+ * build keeps them in a file of their own.
  */
-const WORKER_BUDGET = 260_000;
+const WORKER_BUDGET = 256_000;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed
- * application's is. About 291 kilobytes today, and some 12 more with the
+ * application's is. About 293 kilobytes today, and some 12 more with the
  * agent's tools in it. The headroom is under half of those tools, as for
  * `WORKER_BUDGET`.
  *
@@ -182,8 +191,10 @@ const WORKER_BUDGET = 260_000;
  * Raised to 302 with `WORKER_BUDGET` for an old level's tile painted
  * only where it shows (2026-12-25), which took it from 300.9, already
  * over, to 301.6.
+ * Lowered to 298 with `WORKER_BUDGET` when the SVG reader and painter
+ * came to load on demand (2026-12-25), which took it from 301.8 to 293.4.
  */
-const INSTALLED_WORKER_BUDGET = 302_000;
+const INSTALLED_WORKER_BUDGET = 298_000;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string
@@ -195,7 +206,8 @@ const ON_DEMAND_MARKERS: readonly (readonly [part: string, marker: string])[] = 
   ['the WebGPU renderer', 'createRenderPipeline'],
   ['the video decoder', 'EncodedVideoChunk'],
   ["the agent's tools", 'ui_snapshot'],
-  ['the scroll layers', 'isContextLost']
+  ['the scroll layers', 'isContextLost'],
+  ['the SVG reader and painter', 'feDropShadow']
 ];
 
 /** The same when installed, less the renderer (`INSTALLED_WORKER_BUDGET`). */
@@ -239,6 +251,7 @@ async function measure(
       alias: [
         { find: /^gesso-framework$/, replacement: file('framework', 'index') },
         { find: /^gesso-core$/, replacement: file('core', 'index') },
+        { find: /^gesso-core\/internal$/, replacement: file('core', 'internal') },
         { find: /^gesso-core\/webgpu$/, replacement: file('core', 'webgpu') },
         { find: /^gesso-core\/video$/, replacement: file('core', 'video') },
         { find: /^gesso-components$/, replacement: file('components', 'index') }

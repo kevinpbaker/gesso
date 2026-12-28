@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Box, Button, Column, Text, type CanvasHost } from 'gesso-core';
 
+import { describeChannel } from '../channel/ChannelSchema';
 import { defineChannel } from '../channel/ChannelToken';
 import { resultText } from '../agent/AgentSurface';
 import { AGENT_PORT, remoteSurface } from '../agent/remote';
@@ -59,6 +60,10 @@ afterEach(() => {
 });
 
 const Counter = defineChannel('counter', { view: { count: 0 }, commands: {} as { add(by: number): void } });
+describeChannel(Counter, {
+  view: { type: 'object', properties: { count: { type: 'number' } } },
+  commands: { add: { parameters: ['by'], input: { type: 'object', properties: { by: { type: 'number' } } } } }
+});
 
 function counterApp() {
   const count = new BehaviorSubject(0);
@@ -99,7 +104,7 @@ describe('a single-thread app, asked by an agent', () => {
       'render_frame'
     ]);
 
-    expect((await agent.call('counter_add', { arguments: [2] })).structuredContent).toEqual({ count: 2 });
+    expect((await agent.call('counter_add', { by: 2 })).structuredContent).toEqual({ count: 2 });
 
     // No animation frame ever arrives, so this reads "Count 3" only
     // because the tool ran the pending frame itself.
@@ -107,6 +112,28 @@ describe('a single-thread app, asked by an agent', () => {
     expect(count.value).toBe(3);
     expect(resultText(pressed)).toContain('text "Count 3"');
 
+    unmount();
+  });
+
+  it('takes no action on the screen from any agent while one has the person asked', async () => {
+    const { builder, count } = counterApp();
+    const Undescribed = defineChannel('notes', { view: { n: 0 }, commands: {} as { clear(): void } });
+    const clear = vi.fn();
+    builder.useChannel(Undescribed, { source: { view: { n: new BehaviorSubject(0) }, commands: { clear } } });
+    const unmount = builder.mountSync(mockHost());
+    let answer: ((approved: boolean) => void) | undefined;
+    const first = remoteSurface(builder.openRenderPort(AGENT_PORT)!, {
+      confirm: () => new Promise(resolve => (answer = resolve))
+    });
+    const second = remoteSurface(builder.openRenderPort(AGENT_PORT)!);
+    const pending = first.call('notes_clear', {});
+    await expect.poll(() => answer).toBeDefined();
+    const pressed = await second.call('ui_press', { role: 'button', name: 'Add one' });
+    expect(resultText(pressed)).toContain('only the person can answer');
+    expect(count.value).toBe(0);
+    answer!(false);
+    expect(resultText(await pending)).toContain('The person declined');
+    expect(clear).not.toHaveBeenCalled();
     unmount();
   });
 
@@ -140,6 +167,16 @@ describe('a single-thread app, asked by an agent', () => {
     const unmount = builder.mountSync(mockHost());
     expect(builder.openRenderPort('notes')).toBeUndefined();
     unmount();
+  });
+
+  it('says which element it is in, while it is in one', () => {
+    const { builder } = counterApp();
+    const host = mockHost();
+    expect(builder.element).toBeUndefined();
+    const unmount = builder.mountSync(host);
+    expect(builder.element).toBe(host);
+    unmount();
+    expect(builder.element).toBeUndefined();
   });
 
   it('registers with WebMCP once mounted when asked, and removes it all on unmount', async () => {

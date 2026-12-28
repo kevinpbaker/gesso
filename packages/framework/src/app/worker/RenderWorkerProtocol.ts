@@ -1,3 +1,4 @@
+import type { DragOutRuntimeMessage } from '../dragOut';
 import type { UiNodeReport } from '../NodeReport';
 import type { DevtoolsEvent, DevtoolsRequest } from '../DevtoolsProtocol';
 import type {
@@ -9,6 +10,7 @@ import type {
   UiSemanticsAction,
   UiScrollability,
   UiSemanticsUpdate,
+  UiDragOutMessage,
   UiFileDropMessage,
   UiContrast,
   UiPointer,
@@ -189,6 +191,8 @@ export type ShellToRuntimeMessage =
    * vocabulary. `replaces` is the word an autocorrection corrects.
    */
   | { type: 'beforeInput'; inputType: string; data: string | null; replaces?: UiReplacedRange; at?: number }
+  /** The platform moved the editing proxy's caret or selection with no key; offsets into the text it mirrors. */
+  | { type: 'moveSelection'; start: number; end: number; at?: number }
   | { type: 'compositionStart'; at?: number }
   /** The composition text so far and the caret offset within it. */
   | { type: 'compositionUpdate'; text: string; caret: number; at?: number }
@@ -326,6 +330,12 @@ export type ShellToRuntimeMessage =
    */
   | UiFileDropMessage
   /**
+   * How a drag out of the application goes (`dragOut`): started, over
+   * this canvas, let go on it, and ended. The platform runs the drag, so
+   * the shell is who hears of it.
+   */
+  | UiDragOutMessage
+  /**
    * What the shell's audio element is doing: on every state change and
    * about once a second while it plays. The element lives on the shell
    * because no worker can make a sound; `AudioService` is its client
@@ -457,6 +467,14 @@ export type RuntimeToShellMessage =
   | { type: 'devtools'; event: DevtoolsEvent }
   /** The CSS cursor the hovered node asks for; null for the default arrow. */
   | { type: 'cursor'; cursor: string | null }
+  /**
+   * What the pointer is over that can be dragged out of the application,
+   * with its data, and null when it is over nothing that can; and,
+   * while such a drag is over the canvas, whether a zone there would take
+   * it. Ahead of the drag, because the page has to give the data in the
+   * event that starts it. Files cross as Blobs, whose bytes stay put.
+   */
+  | DragOutRuntimeMessage
   /**
    * Which way the runtime could scroll under the pointer, and whether
    * it has anything scrollable at all.
@@ -663,6 +681,7 @@ const INPUT_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   'keyDown',
   'keyUp',
   'beforeInput',
+  'moveSelection',
   'compositionStart',
   'compositionUpdate',
   'compositionEnd',
@@ -683,6 +702,7 @@ const DISCRETE_INPUT_TYPES: ReadonlySet<string> = new Set([
   'pointerUp',
   'keyDown',
   'beforeInput',
+  'moveSelection',
   'compositionUpdate',
   'compositionEnd',
   'paste'

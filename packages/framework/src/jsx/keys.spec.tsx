@@ -2,7 +2,8 @@ import { BehaviorSubject } from 'rxjs';
 
 import { describe, expect, it } from 'vitest';
 
-import { type UiChild, UiGraph, UiGraphBuilder, type UiNode, UiNodeType } from 'gesso-core';
+import { type UiChild, type UiNode, UiNodeType } from 'gesso-core';
+import { UiGraph, UiGraphBuilder } from 'gesso-core/internal';
 import { ComponentHostResolver } from '../ComponentHostResolver';
 import type { Inputs } from '../FunctionComponent';
 import { ServiceRegistry } from '../service/ServiceRegistry';

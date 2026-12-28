@@ -6,11 +6,11 @@ import {
   UiEnvironmentKeys,
   darkTheme,
   lightTheme,
-  platformDevice,
   type UiChild,
   type UiContainerSize,
   type UiDevice
 } from 'gesso-core';
+import { platformDevice } from 'gesso-core/internal';
 import type { ComponentContext, Inputs } from '../FunctionComponent';
 import { ShellService } from '../app/ShellService';
 import { mockCanvas } from '../app/RuntimeTestUtils';
@@ -232,6 +232,25 @@ describe('renderModule', () => {
 
     await renderModule({ module: 'src/Probe', width: 100, theme: 'app' }, designing);
     expect(seen).toBe(app);
+  });
+
+  it('looks for a module only where the project is served, however its path is written', async () => {
+    const served = 'http://localhost:5173';
+    for (const module of ['src/ui/Pill.tsx', './src/ui/Pill.tsx', '/src/ui/Pill.tsx', 'src\\ui\\Pill.tsx']) {
+      const { deps, asked } = project({});
+      await renderModule({ module, width: 200 }, deps);
+      expect(asked).toEqual(['/src/ui/Pill.tsx']);
+    }
+    // Every start of up to four of the characters a path is punctuated with.
+    const marks = ['.', '/', '\\', ' ', '\t', 'a', ':'];
+    let starts = [''];
+    const { deps, asked } = project({});
+    for (let length = 0; length < 4; length++) {
+      starts = starts.flatMap(start => marks.map(mark => start + mark));
+      for (const start of starts) await renderModule({ module: `${start}host/Pill.tsx`, width: 200 }, deps);
+    }
+    expect(asked.length).toBeGreaterThan(1000);
+    expect(asked.filter(path => new URL(path, `${served}/src/app.worker.ts`).origin !== served)).toEqual([]);
   });
 
   it('says which export to choose, and what loaded nothing', async () => {

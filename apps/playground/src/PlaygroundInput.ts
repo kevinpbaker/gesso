@@ -1,11 +1,6 @@
+import { type UiNode, UiNodeType, DirtyFlags, UiEventType, UiPointerEvent, UiKeyboardEvent } from 'gesso-core';
 import {
-  type UiNode,
-  UiNodeType,
-  DirtyFlags,
   UiInputDispatcher,
-  UiEventType,
-  UiPointerEvent,
-  UiKeyboardEvent,
   UiHitTester,
   UiPointerController,
   UiWheelController,
@@ -15,7 +10,7 @@ import {
   UiKeyboardController,
   UiPlatformAdapter,
   CanvasPlatformSurface
-} from 'gesso-core';
+} from 'gesso-core/internal';
 import type { LayoutPlayground } from './LayoutPlayground';
 import type { PlaygroundState } from './PlaygroundState';
 

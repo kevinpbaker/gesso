@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createEnvironmentKey,
-  platformDevice,
   provided,
   UiEnvironmentKeys,
   type UiChild,
@@ -11,6 +10,7 @@ import {
   type UiDevice,
   type UiNode
 } from 'gesso-core';
+import { platformDevice } from 'gesso-core/internal';
 
 import { mountRuntime } from './app/RuntimeTestUtils';
 import type { ComponentContext, Inputs } from './FunctionComponent';

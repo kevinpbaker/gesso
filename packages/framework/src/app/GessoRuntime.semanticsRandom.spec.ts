@@ -7,12 +7,11 @@ import {
   Column,
   EditableText,
   Text,
-  buildSemanticsTree,
-  type UiGraph,
   type UiNode,
   type UiSemanticsRecord,
   type UiSemanticsUpdate
 } from 'gesso-core';
+import { buildSemanticsTree, type UiGraph } from 'gesso-core/internal';
 import type { FrameworkChild } from '../ComponentElement';
 import { mountRuntime } from './RuntimeTestUtils';
 import { SemanticsMirror } from './SemanticsMirror';
@@ -85,6 +84,10 @@ class PageElement {
   getAttribute(name: string): string | null {
     return this.attributes.get(name) ?? null;
   }
+  getAttributeNames(): string[] {
+    return [...this.attributes.keys()];
+  }
+
   removeAttribute(name: string): void {
     this.attributes.delete(name);
   }
@@ -159,6 +162,8 @@ const VALUES = {
   disabled: [undefined, undefined, true],
   lang: [undefined, undefined, 'fr'],
   states: [undefined, ['selected'], ['busy', 'selected']],
+  // What scrolls has a record though it says nothing.
+  overflow: [undefined, undefined, undefined, 'auto'],
   valueNow: [undefined, 1, 2],
   description: [undefined, 'more']
 } as const;

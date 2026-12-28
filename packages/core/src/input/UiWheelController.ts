@@ -2,7 +2,7 @@ import { UiNodeType } from '../graph/UiNodeType';
 import type { UiNode } from '../graph/UiNode';
 import { noKeyModifiers, UiEventType, UiWheelDeltaMode, UiWheelEvent, type UiKeyModifiers } from './UiInputEvent';
 import type { HitTester } from './UiHitTester';
-import { scrollLeaderOf, type ScrollbarThumb } from '../layout/Scrollbars';
+import { isScrollContainer, scrollLeaderOf, type ScrollbarThumb } from '../layout/Scrollbars';
 import type { UiInputDispatcher } from './UiInputDispatcher';
 
 /**
@@ -838,14 +838,7 @@ function takesWheel(node: UiNode): boolean {
   return isScrollContainer(node) || node.type === UiNodeType.EditableText || scrollLeaderOf(node) !== null;
 }
 
-/** A ScrollView, or any node with overflow 'scroll' or 'auto'. */
-export function isScrollContainer(node: UiNode): boolean {
-  if (node.type === UiNodeType.ScrollView) {
-    return true;
-  }
-  const overflow = node.properties.get('overflow');
-  return overflow === 'scroll' || overflow === 'auto';
-}
+export { isScrollContainer };
 
 /**
  * How long after a precise-looking wheel event the wheel is still taken

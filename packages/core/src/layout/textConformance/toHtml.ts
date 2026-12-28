@@ -125,6 +125,8 @@ export function requestFor(textCase: TextCase): TextMeasureRequest {
     lineHeight: textCaseLineHeight(textCase),
     letterSpacing: textCase.letterSpacing,
     wordSpacing: textCase.wordSpacing,
+    tabSize: textCase.tabSize,
+    hyphens: textCase.hyphens,
     maxWidth: textCase.maxWidth,
     // A fixed box is a width set from outside, which the engine sends as exactWidth: its lines wrap against it.
     exactWidth: textCase.box === 'fixed' ? true : undefined,
@@ -345,6 +347,12 @@ function paragraphStyles(textCase: TextCase): string[] {
   if (textCase.wordSpacing !== undefined) {
     styles.push(`word-spacing:${px(textCase.wordSpacing)}`);
   }
+  if (textCase.tabSize !== undefined) {
+    styles.push(`tab-size:${textCase.tabSize}`);
+  }
+  if (textCase.hyphens !== undefined) {
+    styles.push(`hyphens:${textCase.hyphens}`);
+  }
   if (textCase.align !== undefined) {
     styles.push(`text-align:${textCase.align}`);
   }
@@ -405,7 +413,9 @@ function reportScript(families: readonly string[]): string {
         range.setStart(textNode, segment.index);
         range.setEnd(textNode, segment.index + segment.segment.length);
         var rects = range.getClientRects();
-        var rect = rects.length > 0 ? rects[0] : null;
+        // The letter after a soft hyphen a line broke at has two: one where
+        // the hyphen is, and its own.
+        var rect = rects.length > 0 ? rects[rects.length - 1] : null;
         var top = rect !== null ? round(rect.top - box.top) : null;
         // Two lines are a line height apart; two runs of different
         // sizes on one line are a few pixels apart, and their inline

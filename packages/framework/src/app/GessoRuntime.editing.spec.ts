@@ -11,7 +11,6 @@ import {
   ScrollView,
   Text,
   type UiElement,
-  editorOf,
   type UiNode,
   UiNodeType,
   noKeyModifiers,
@@ -19,9 +18,9 @@ import {
   type UiTextChangeEvent,
   type EditingState,
   type CanvasHost,
-  UiManualFrameClock,
-  scrollbarThumb
+  UiManualFrameClock
 } from 'gesso-core';
+import { editorOf, scrollbarThumb } from 'gesso-core/internal';
 import { GessoRuntime } from './GessoRuntime';
 
 /** 7px per character, so caret x is 7 × offset in the default 14px font. */

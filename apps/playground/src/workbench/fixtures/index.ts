@@ -9,6 +9,7 @@ import { cardFixture } from './card';
 import { chartFixture } from './chart';
 import { checkboxFixture } from './checkbox';
 import { chipFixture } from './chip';
+import { codeEditorFixture } from './code-editor';
 import { colorPaletteFixture } from './color-palette';
 import { colorPickerFixture } from './color-picker';
 import { comboboxFixture } from './combobox';
@@ -59,6 +60,7 @@ export const FIXTURES: readonly WorkbenchFixture[] = [
   radioGroupFixture,
   textInputFixture,
   richTextEditorFixture,
+  codeEditorFixture,
   numberInputFixture,
   sliderFixture,
   rangeSliderFixture,

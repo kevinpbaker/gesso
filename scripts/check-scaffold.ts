@@ -52,12 +52,13 @@
  *   node scripts/check-scaffold.ts --template electrobun --launch [--shots <dir>]
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
 import { checkDesktopLaunch } from './lib/desktopLaunch.ts';
 import { DevTools, findChrome, openPage, waitFor } from './lib/devtools.ts';
+import { devtoolsIn } from './lib/devtoolsTrace.ts';
 
 /** Not 5173 or 5174: those belong to whatever the developer already has running. */
 const DEV_PORT = 5186;
@@ -198,6 +199,13 @@ function checkElectrobunTemplateShape(app: string): void {
       'hutch.config.ts no longer begins with the `// @hutch cli=` pin, so `hutch run` will fetch whatever launcher is newest.'
     );
   }
+  // The devtools are in the window by the mode it is built in, and the scripts that build one to ship name none.
+  const modes = [...hutch.matchAll(/vite build(?: --mode (\w+))? && hutch electrobun (\w+)/g)].map(
+    ([, mode = 'production', step]) => `${step} ${mode}`
+  );
+  if (modes.sort().join(', ') !== 'build production, build production, dev development, dev development') {
+    throw new Error(`hutch.config.ts builds the window in the wrong mode for the devtools: ${modes.join(', ')}.`);
+  }
   if (!hutch.includes("packageManager: 'npm'")) {
     throw new Error(
       "hutch.config.ts no longer selects npm, so `hutch install` will fail on the vendored packages' overrides."
@@ -326,7 +334,7 @@ async function checkElectrobun(app: string): Promise<void> {
 
   console.log('building the window and a development bundle…');
   run(hutch, ['electrobun', 'prepare'], app);
-  run(hutch, ['pm', 'exec', '--', 'vite', 'build', '--logLevel', 'warn'], app);
+  run(hutch, ['pm', 'exec', '--', 'vite', 'build', '--mode', 'development', '--logLevel', 'warn'], app);
   run(hutch, ['electrobun', 'build'], app);
   const dev = onlyChild(onlyChild(join(app, 'build'), 'dev-'), 'my-app');
   const views = join(bundleLayout(dev).resources, 'app', 'views', 'mainview');
@@ -352,7 +360,16 @@ async function checkElectrobun(app: string): Promise<void> {
   }
   console.log(`  the page, the render worker chunk and the main process bundle, agent server and all, are in ${dev}`);
 
+  if (devtoolsIn(views).length === 0) {
+    throw new Error('The development bundle has no devtools for its window.');
+  }
+
   console.log('building the distributable…');
+  run(hutch, ['pm', 'exec', '--', 'vite', 'build', '--logLevel', 'warn'], app);
+  const shipped = devtoolsIn(join(app, 'dist'));
+  if (shipped.length > 0) {
+    throw new Error(`The window a release is built from carries the devtools, in ${shipped.join(', ')}.`);
+  }
   run(hutch, ['electrobun', 'build', '--env=stable'], app);
   const stable = onlyChild(onlyChild(join(app, 'build'), 'stable-'), 'my-app');
   const { launcher, resources } = bundleLayout(stable);
@@ -360,7 +377,8 @@ async function checkElectrobun(app: string): Promise<void> {
   if (!existsSync(launcher) || archives.length === 0) {
     throw new Error(`The distributable at ${stable} has no launcher or no archive.`);
   }
-  console.log(`  ${stable} has a launcher and ${archives[0]}`);
+  const size = Math.round(statSync(join(resources, archives[0]!)).size / 1e6);
+  console.log(`  ${stable} has a launcher and ${archives[0]}, ${size} MB`);
   if (launch) {
     await checkDesktopLaunch(app, hutch, { shotsDir });
     console.log(
@@ -446,7 +464,9 @@ async function main(): Promise<void> {
   // Found before anything is scaffolded, so a machine without a browser
   // fails in a sentence rather than after an install.
   const chrome = template === 'web' ? findChrome() : undefined;
-  const work = mkdtempSync(join(tmpdir(), 'gesso-scaffold-'));
+  // By its real name. A Windows runner's temporary folder is `RUNNER~1`, Bun says its own path without the short
+  // name, and Electrobun's updater refuses to start in an application whose two paths differ.
+  const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'gesso-scaffold-')));
   const app = join(work, 'my-app');
   const profile = join(work, 'chrome-profile');
   let dev: ChildProcess | undefined;
@@ -489,6 +509,10 @@ async function main(): Promise<void> {
 
     console.log('building it…');
     run('npm', ['run', '--silent', 'build', '--', '--logLevel', 'warn'], app);
+    const carried = devtoolsIn(join(app, 'dist'));
+    if (carried.length > 0) {
+      throw new Error(`The production build carries the devtools, in ${carried.join(', ')}.`);
+    }
 
     console.log('starting the dev server the CLI told them to start…');
     // Its own process group, so the vite that `npm run dev` spawns can

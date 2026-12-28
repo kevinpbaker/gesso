@@ -15,6 +15,12 @@ export interface UiBuildFailure {
   /** What failed and where, as the console says it. */
   readonly message: string;
   readonly error: unknown;
+  /**
+   * The nodes whose children were being built as it failed, outermost
+   * first. A node being built is linked to its parent only once what it
+   * holds is built, so its parents may be found only here.
+   */
+  readonly building?: readonly UiNode[];
 }
 
 const listeners = new Set<(failure: UiBuildFailure) => void>();

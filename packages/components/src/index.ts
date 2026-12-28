@@ -88,6 +88,22 @@ export type {
   AccordionSection
 } from './Structure';
 export { SplitPane, type SplitPaneProps } from './SplitPane';
+export { DockLayout, type DockLayoutProps, type DockPanel } from './dock/DockLayout';
+export {
+  closeDockPanel,
+  dockColumn,
+  dockRow,
+  dockTabs,
+  moveDockPanel,
+  openDockPanels,
+  reviveDock,
+  showDockPanel,
+  type DockNode,
+  type DockPlace,
+  type DockSide,
+  type DockSplit,
+  type DockTabs
+} from './dock/dockTree';
 export { PanelGroup, type PanelGroupPanel, type PanelGroupProps } from './PanelGroup';
 export { StatusBar, zoomStep, type StatusBarItem, type StatusBarProps, type StatusBarTone } from './StatusBar';
 export { FindBar, type FindBarProps } from './FindBar';
@@ -277,3 +293,27 @@ export {
   type ChartYAxis
 } from './Chart';
 export { describeChart, type ChartSay } from './chart/describe';
+export {
+  CodeEditor,
+  type CodeCommand,
+  type CodeEditorHandle,
+  type CodeEditorProps,
+  type CodePosition,
+  type CodeSelectionChange
+} from './code/CodeEditor';
+export {
+  wordCompletions,
+  type CodeCompletion,
+  type CodeCompletionRequest,
+  type CodeCompletionSource
+} from './code/completion';
+export type { CodeChange } from './code/document';
+export type { CodeSelection } from './code/selection';
+export {
+  CODE_TOKEN_KINDS,
+  jsonLanguage,
+  typescriptLanguage,
+  type CodeLanguage,
+  type CodeTokenKind
+} from './code/language';
+export { codeTokens, type CodeTokens } from './code/theme';

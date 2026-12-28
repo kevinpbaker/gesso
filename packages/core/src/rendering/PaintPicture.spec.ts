@@ -166,6 +166,43 @@ describe('PaintPictureCache', () => {
     expect(frame.calls.find(call => call.name === 'rect')?.args).toEqual([0, 0, 20, 20]);
   });
 
+  it('cuts a masked layer to the box where it lies when a changing picture is replayed onto the frame', () => {
+    // Cut to the box at the frame's corner instead, a layer in a node further along had no pixels and drew nothing.
+    const masked = (input: number): UiPaint => ({
+      draw(surface: PaintSurface) {
+        surface.beginMaskedLayer(0, 0, 20, 20);
+        surface.endMaskedLayer();
+      },
+      inputs: [input]
+    });
+    const node = paintNode({ width: 20, height: 20, paint: masked(1), position: 'absolute', left: 60, top: 40 });
+    const rec = h.record(node);
+    let e = 0;
+    let f = 0;
+    const context = Object.assign(new RecordingPaintContext(), {
+      globalCompositeOperation: 'source-over',
+      getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e, f }),
+      setTransform: () => {},
+      translate: (x: number, y: number) => {
+        e += x;
+        f += y;
+      }
+    });
+    const frame = context as unknown as Parameters<PaintPictureCache['draw']>[3];
+    const sizes: number[][] = [];
+    const cache = new PaintPictureCache((width, height) => {
+      sizes.push([width, height]);
+      return canvases.create(width, height);
+    });
+    cache.draw(node, rec, 1, frame);
+    node.setProperty('paint', masked(2));
+    sizes.length = 0;
+    [e, f] = [0, 0];
+    cache.draw(node, rec, 1, frame);
+    expect(cache.stats.direct).toBe(1);
+    expect(sizes).toEqual([[20, 20]]);
+  });
+
   it('makes a picture ahead at one scale, and again in the frame that wants another', () => {
     const node = paintNode({ width: 120, height: 40, paint: stroke });
     pictures.prepare(node, h.record(node), 2, 3);

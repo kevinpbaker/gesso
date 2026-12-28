@@ -58,6 +58,13 @@ export const componentMessages = defineMessages({
   'gesso.chart.showTable': 'Show as table',
   'gesso.chart.showChart': 'Show as chart',
 
+  'gesso.codeEditor.label': 'Code',
+  'gesso.codeEditor.keys': 'Tab indents. Escape, then Tab, moves on.',
+  'gesso.codeEditor.folded': '{count, plural, one {# line folded} other {# lines folded}}',
+  'gesso.codeEditor.unfolded': 'Unfolded',
+  'gesso.codeEditor.completions': 'Suggestions',
+  'gesso.codeEditor.noCompletions': 'No suggestions',
+
   'gesso.combobox.noMatches': 'No matches',
   'gesso.combobox.remove': 'Remove {item}',
 
@@ -70,6 +77,8 @@ export const componentMessages = defineMessages({
   'gesso.contextMenu.selectAll': 'Select All',
 
   'gesso.dataGrid.row': 'Row',
+  'gesso.dataGrid.tooManyRows':
+    '{count, number} rows are selected, and some are not loaded. Select {limit, number} or fewer.',
 
   'gesso.datePicker.noDate': 'No date',
   'gesso.datePicker.previousMonth': 'Previous month',
@@ -77,6 +86,13 @@ export const componentMessages = defineMessages({
   'gesso.datePicker.today': 'Today',
   'gesso.datePicker.clear': 'Clear',
   'gesso.datePicker.clearDate': 'Clear date',
+
+  'gesso.dock.menu': 'Panel',
+  'gesso.dock.splitMenu': 'Split',
+  'gesso.dock.split': '{side, select, left {Left} right {Right} top {Up} other {Down}}',
+  'gesso.dock.joinMenu': 'Move to the tabs with',
+  'gesso.dock.edgeMenu': 'Move to the edge',
+  'gesso.dock.edge': '{side, select, left {Left} right {Right} top {Top} other {Bottom}}',
 
   'gesso.findBar.label': 'Find on page',
   'gesso.findBar.field': 'Find',
@@ -99,6 +115,10 @@ export const componentMessages = defineMessages({
   'gesso.pagination.page': 'Page {page, number}',
 
   'gesso.panelGroup.resize': 'Resize {panel}',
+
+  'gesso.rowGroup.noValue': 'No value',
+  'gesso.rowGroup.count': '{count, number}',
+  'gesso.rowGroup.name': '{name}, {count, plural, one {# row} other {# rows}}',
 
   'gesso.scrollArea.backToTop': 'Back to top',
 

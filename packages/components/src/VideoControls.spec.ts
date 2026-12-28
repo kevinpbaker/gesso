@@ -9,15 +9,8 @@ import {
   type Inputs
 } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
-import {
-  Box,
-  Canvas2DRenderer,
-  Column,
-  DirtyFlags,
-  type RenderContext,
-  type UiChild,
-  type VideoTransport
-} from 'gesso-core';
+import { Box, Column, DirtyFlags, type UiChild, type VideoTransport } from 'gesso-core';
+import { Canvas2DRenderer, type RenderContext } from 'gesso-core/internal';
 
 import { followTransport, VideoControls, widestClock, type VideoReadout } from './VideoControls';
 
