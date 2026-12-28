@@ -68,6 +68,11 @@ its own:
 </column>
 ```
 
+A key is never a position. A list keyed by number, `key={mug.id}`, can
+sit beside children with no key, and the child keyed `1` is not the
+unkeyed child at index 1. A child with no key never takes the node of a
+child with one.
+
 ## `Show`: one child while a condition holds
 
 `when` is a cell, an Observable or a plain value, and anything truthy

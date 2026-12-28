@@ -457,23 +457,41 @@ export class UiGraphBuilder {
 
       let node = this.matchNode(parent, definition, unkeyed, matched);
       if (node === undefined) {
-        const id = this.createNodeId(parent, definition, index);
+        let id = this.createNodeId(parent, definition, index);
         const stale = this.graph.getNode(id);
         if (stale !== undefined) {
           if (stale.parent !== parent) {
             throw new Error(`Node id '${id}' is already used outside parent '${parent.id}'.`);
           }
-          // The stale child is being replaced; make sure the cursor
-          // does not keep pointing at a detached node.
-          if (cursor === stale) {
-            cursor = stale.nextSibling;
+          if (matched.has(stale)) {
+            // The id belongs to a child this pass has already placed, so
+            // it is not stale and may not be removed: that took a child
+            // off the screen without a word.
+            const key = this.elementKey(definition);
+            if (key !== undefined) {
+              // Two children with one key and different types. With the
+              // same type `matchNode` has already refused them.
+              throw duplicateKey(key, parent);
+            }
+            // No key: the id is only this child's position, and an
+            // unkeyed sibling made at that position on an earlier pass
+            // still holds it from wherever it has moved to (unkeyed
+            // children are matched by type and order, not by id). Any
+            // position past this pass's children is free to name it.
+            id = this.freePositionId(parent, definitions.length);
+          } else {
+            // The stale child is being replaced; make sure the cursor
+            // does not keep pointing at a detached node.
+            if (cursor === stale) {
+              cursor = stale.nextSibling;
+            }
+            this.removeSubtree(stale);
+            // Prevent the final cleanup from removing it a second time.
+            matched.add(stale);
+            changed = true;
           }
-          this.removeSubtree(stale);
-          // Prevent the final cleanup from removing it a second time.
-          matched.add(stale);
-          changed = true;
         }
-        node = this.createNode(parent, definition, index);
+        node = this.createNode(parent, definition, id);
         matched.add(node);
         changed = true;
       } else {
@@ -596,6 +614,11 @@ export class UiGraphBuilder {
 
     const anchorId = this.createComponentAnchorId(parent, element, index);
     let anchor = this.graph.getNode(anchorId);
+    if (anchor !== undefined && matched.has(anchor) && element.key !== undefined && element.key !== null) {
+      // Two components with one key: the second used to take the first's
+      // anchor, and the first was gone from the screen without a word.
+      throw duplicateKey(String(element.key), parent);
+    }
 
     if (anchor !== undefined && anchor.type !== UiNodeType.Fragment) {
       // A non-fragment node occupied this slot; remove it so the
@@ -611,6 +634,8 @@ export class UiGraphBuilder {
     if (anchor === undefined) {
       anchor = this.graph.createNode(anchorId, UiNodeType.Fragment);
       this.graph.insertBefore(parent, anchor, cursor);
+      // Claimed, so that a second component with the same key is refused.
+      matched.add(anchor);
     } else {
       matched.add(anchor);
       const previous = this.reconciledFrom.get(anchor);
@@ -743,8 +768,9 @@ export class UiGraphBuilder {
    *
    * Keyed definitions match by the id derived from the key, which is a
    * map lookup and needs no search. Unkeyed definitions match the first
-   * unmatched child with the same type, searched for from the pass's
-   * cursor rather than from the head of the list.
+   * unmatched child with the same type that was not made for a key,
+   * searched for from the pass's cursor rather than from the head of the
+   * list.
    */
   private matchNode(
     parent: UiNode,
@@ -754,18 +780,12 @@ export class UiGraphBuilder {
   ): UiNode | undefined {
     const key = this.elementKey(definition);
     if (key !== undefined) {
-      const candidate = this.graph.getNode(`${parent.id}:${idSegment(key)}`);
+      const candidate = this.graph.getNode(keyedId(parent, key));
       if (candidate === undefined || candidate.parent !== parent || candidate.type !== definition.type) {
         return undefined;
       }
       if (matched.has(candidate)) {
-        // A plain array among the children (items.map(…)) is flattened into them, so two lists side by side
-        // keyed by index claim the same keys: React keeps each array's keys apart, Gesso does not.
-        throw new Error(
-          `Duplicate key '${key}' in parent '${parent.id}': two of its children claim it. A parent's children share ` +
-            "one set of keys, lists side by side included (React keeps each list's apart): key each list apart, " +
-            'such as `a${i}` and `b${i}`, or give each list a column of its own.'
-        );
+        throw duplicateKey(key, parent);
       }
       return candidate;
     }
@@ -779,8 +799,8 @@ export class UiGraphBuilder {
     }
 
     // Walk this type's cursor to the first entry that could answer for
-    // it, dropping everything passed over on the way. Both grounds for
-    // dropping an entry are settled for the rest of the pass:
+    // it, dropping everything passed over on the way. All three grounds
+    // for dropping an entry are settled for the rest of the pass:
     //
     // Claimed. Nothing ever leaves `matched` within a pass and a
     // claimed entry is never returned twice, so an entry claimed now is
@@ -796,19 +816,29 @@ export class UiGraphBuilder {
     // was merely the wrong type for the definition in hand, and the
     // next definition might be exactly the type it is.
     //
+    // Made for a key. A node's id is fixed as well, and a keyed node
+    // answers only for its key. An unkeyed definition that took one (a
+    // `{banner && <box />}` arriving in front of a mapped list of boxes)
+    // left the definition with that key to find its node claimed, and
+    // the list failed with "Duplicate key" though no key was written
+    // twice.
+    //
     // What the cursor may not do is move past the entry it lands on. A
     // keyed definition can claim an entry anywhere in the list, so the
     // free entries a cursor has already reached must stay reachable;
     // the walk resumes here next time and re-tests this entry then.
     let index = cursors.get(type) ?? 0;
-    while (index < existing.length && (matched.has(existing[index]) || existing[index].type !== type)) {
+    while (
+      index < existing.length &&
+      (matched.has(existing[index]) || existing[index].type !== type || isKeyedChild(parent, existing[index]))
+    ) {
       index++;
     }
     cursors.set(type, index);
 
-    // The walk stopped either on an unclaimed entry of the right type,
-    // which is the first such entry in the list and so the one `find`
-    // over the whole array would have returned, or off the end.
+    // The walk stopped either on an unclaimed, unkeyed entry of the right
+    // type, which is the first such entry in the list and so the one
+    // `find` over the whole array would have returned, or off the end.
     return index < existing.length ? existing[index] : undefined;
   }
 
@@ -856,8 +886,7 @@ export class UiGraphBuilder {
     return undefined;
   }
 
-  private createNode(parent: UiNode, definition: UiElement, index: number): UiNode {
-    const id = this.createNodeId(parent, definition, index);
+  private createNode(parent: UiNode, definition: UiElement, id: string): UiNode {
     const node = this.graph.createNode(id, definition.type);
     noteImplicitNode(node, definition);
     try {
@@ -911,7 +940,7 @@ export class UiGraphBuilder {
       if (key === undefined) {
         continue;
       }
-      const candidate = this.graph.getNode(`${parent.id}:${idSegment(key)}`);
+      const candidate = this.graph.getNode(keyedId(parent, key));
       const position = candidate === undefined ? undefined : at.get(candidate);
       if (candidate === undefined || position === undefined || candidate.type !== definition.type) {
         continue;
@@ -1357,14 +1386,25 @@ export class UiGraphBuilder {
    *
    * Keyed nodes use `parent:key`. Unkeyed nodes use their
    * position within the parent, which stays stable as long as
-   * the surrounding structure does not reorder.
+   * the surrounding structure does not reorder. The two never spell the
+   * same id: see `keySegment`.
    */
   private createNodeId(parent: UiNode, definition: UiElement, index: number): string {
     const key = this.elementKey(definition);
     if (key !== undefined) {
-      return `${parent.id}:${idSegment(key)}`;
+      return keyedId(parent, key);
     }
     return `${parent.id}:${index}`;
+  }
+
+  /** An id for an unkeyed child whose own position names a sibling: the first position from `from` that names nothing. */
+  private freePositionId(parent: UiNode, from: number): string {
+    for (let position = from; ; position++) {
+      const id = `${parent.id}:${position}`;
+      if (!this.graph.hasNode(id)) {
+        return id;
+      }
+    }
   }
 
   /**
@@ -1380,11 +1420,12 @@ export class UiGraphBuilder {
    * Keyed components use their key, so a component keeps its instance
    * across reorders. Unkeyed components fall back to position, which
    * is stable only while the surrounding structure does not reorder —
-   * the same trade-off unkeyed elements make.
+   * the same trade-off unkeyed elements make. A key that is a number is
+   * not that position: see `keySegment`.
    */
   private createComponentAnchorId(parent: UiNode, element: ComponentLikeElement, index: number): string {
-    const key = element.key === undefined || element.key === null ? index : element.key;
-    return `${parent.id}:component:${idSegment(String(key))}`;
+    const segment = element.key === undefined || element.key === null ? String(index) : keySegment(String(element.key));
+    return `${parent.id}:component:${segment}`;
   }
 }
 
@@ -1431,10 +1472,73 @@ function longestIncreasing(values: readonly number[]): number[] {
  * outside parent" for a list keyed by ids (a layers panel's). Escaped,
  * a key is one segment whatever it holds, and a key with no colon in it
  * is unchanged.
+ *
+ * A key may not spell a segment the builder writes for itself either: a
+ * number, which names an unkeyed child by its position, or `fragment` or
+ * `component`, which begin an anchor's id. Such a key is written `%k1`.
+ * Before, `key={1}` and the unkeyed child at index 1 were both
+ * `parent:1`, so a list keyed by number (`items.map(item => <box
+ * key={item.id} />)`) beside an unkeyed sibling took that sibling's id,
+ * and the sibling was removed as a stale holder of it: gone from the
+ * screen, with nothing said. No other key can read `%k…`, since every
+ * `%` a key holds is written `%25`.
  */
-function idSegment(key: string | number): string {
-  const text = String(key);
-  return text.includes(':') || text.includes('%') ? text.replace(/%/g, '%25').replace(/:/g, '%3A') : text;
+function keySegment(key: string): string {
+  if (isBuilderSegment(key)) {
+    return `%k${key}`;
+  }
+  return key.includes(':') || key.includes('%') ? key.replace(/%/g, '%25').replace(/:/g, '%3A') : key;
+}
+
+/** Whether a key reads as a segment the builder writes for itself: a position, or the start of an anchor's id. */
+function isBuilderSegment(key: string): boolean {
+  if (key === 'fragment' || key === 'component') {
+    return true;
+  }
+  return key.length > 0 && allDigits(key, 0);
+}
+
+function allDigits(text: string, from: number): boolean {
+  for (let at = from; at < text.length; at++) {
+    const code = text.charCodeAt(at);
+    if (code < 48 || code > 57) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** The id of the child of `parent` with this key. */
+function keyedId(parent: UiNode, key: string): string {
+  return `${parent.id}:${keySegment(key)}`;
+}
+
+/**
+ * Whether the builder made this child of `parent` for a key or as an
+ * anchor: its id is the parent's and a segment that is not a position. A
+ * child with an id from elsewhere (a node made by hand) is not.
+ */
+function isKeyedChild(parent: UiNode, node: UiNode): boolean {
+  const id = node.id;
+  const colon = parent.id.length;
+  if (id.length <= colon + 1 || id.charCodeAt(colon) !== 58 || !id.startsWith(parent.id)) {
+    return false;
+  }
+  return !allDigits(id, colon + 1);
+}
+
+/**
+ * Two children of one parent with the same key. Thrown, not warned of:
+ * one node cannot be both, and to build either is to drop the other.
+ */
+function duplicateKey(key: string, parent: UiNode): Error {
+  // A plain array among the children (items.map(…)) is flattened into them, so two lists side by side
+  // keyed by index claim the same keys: React keeps each array's keys apart, Gesso does not.
+  return new Error(
+    `Duplicate key '${key}' in parent '${parent.id}': two of its children claim it. A parent's children share ` +
+      "one set of keys, lists side by side included (React keeps each list's apart): key each list apart, " +
+      'such as `a${i}` and `b${i}`, or give each list a column of its own.'
+  );
 }
 
 /** A child that draws nothing: null, undefined or a boolean, from plain script. */
