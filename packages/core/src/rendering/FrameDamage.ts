@@ -144,8 +144,8 @@ export class FrameDamage {
   /** Nodes the next frame draws again though nothing in them changed (see `alsoDraw`). */
   private extra: readonly UiNode[] = [];
   /** Where the last frame drew something that follows the clock, in device pixels. */
-  private volatile: LayerRect[] = [];
-  private readonly nextVolatile: LayerRect[] = [];
+  private volatile: VolatileRect[] = [];
+  private readonly nextVolatile: VolatileRect[] = [];
   /** The last frame drew something by the clock somewhere it could not place. */
   private unplaced = false;
   private nextUnplaced = false;
@@ -227,13 +227,15 @@ export class FrameDamage {
   /**
    * Notes where something that follows the clock was drawn, so the next
    * frame draws it again. A device-pixel box, or null where the draw
-   * went somewhere other than the surface.
+   * went somewhere other than the surface. With `onPage` it lies in what
+   * the page draws (`drawnElsewhere`): the next frame's walk goes there,
+   * and draws nothing of this surface for it.
    */
-  noteVolatile(rect: LayerRect | null): void {
+  noteVolatile(rect: LayerRect | null, onPage = false): void {
     if (rect === null) {
       this.nextUnplaced = true;
     } else if (rect.width > 0 && rect.height > 0) {
-      this.nextVolatile.push(rect);
+      this.nextVolatile.push({ rect, onPage });
     }
   }
 
@@ -286,12 +288,21 @@ export class FrameDamage {
       rects.push(rect);
       area += rect.width * rect.height;
     };
-    for (const rect of this.volatile) {
-      add(rect);
-    }
     // Drawn by the page: one pixel for the walk to pass through, and
     // where it lies for the walk to reach.
     const passes = new Set<LayerRect>();
+    for (const { rect, onPage } of this.volatile) {
+      if (!onPage) {
+        add(rect);
+        continue;
+      }
+      // Counted as drawn here, a picture stretched while a board zooms had every frame of the zoom draw on this
+      // canvas, which was then handed to the page whole: 6 to 10 ms a frame in WebKit (Mockz, 2026-12-27).
+      this.reached.push(rect);
+      const pixel = walkedThrough(rect);
+      passes.add(pixel);
+      add(pixel);
+    }
     const through = (node: UiNode, rect: LayerRect): LayerRect => {
       if (node.properties.get('surfaceContent') !== true) {
         this.reached.push(rect);
@@ -543,6 +554,12 @@ export class FrameDamage {
     const bottom = Math.min(this.height, Math.ceil(box.bottom * dpr));
     return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : undefined;
   }
+}
+
+/** Where the last frame drew something by the clock, and whether the page shows it rather than this surface. */
+interface VolatileRect {
+  readonly rect: LayerRect;
+  readonly onPage: boolean;
 }
 
 /** What the damage did, for the specs and the benchmark. */

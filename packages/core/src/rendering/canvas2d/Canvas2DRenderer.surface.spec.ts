@@ -1013,6 +1013,111 @@ describe('surfaceLive', () => {
     }
   });
 
+  /** A picture that fills its box, stretched while its scale changes until that has held (`PICTURE_SETTLE_MS`). */
+  function picture(id: string): UiNode {
+    const drawing = graph.createNode(id, UiNodeType.Paint);
+    drawing.setProperty('position', 'absolute');
+    drawing.setProperty('left', 10);
+    drawing.setProperty('top', 60);
+    drawing.setProperty('width', 100);
+    drawing.setProperty('height', 40);
+    drawing.setProperty('paint', {
+      inputs: [],
+      draw(paint: PaintSurface) {
+        paint.rect(0, 0, 100, 40);
+        paint.fillColor('#00ff00');
+        paint.fill();
+      }
+    });
+    return drawing;
+  }
+
+  /** Whether each of a few frames drew on the canvas while a node was zoomed a step a frame. */
+  function zoomed(id: string): boolean[] {
+    let clock = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    frame(clock);
+    frame((clock += PICTURE_SETTLE_MS));
+    const drew: boolean[] = [];
+    for (const scale of [2.02, 2.04, 2.06, 2.08]) {
+      const at = { x: 20, y: 30, scaleX: scale, scaleY: scale };
+      graph.updateProperty(id, 'transform', at, DirtyFlags.Transform);
+      frame((clock += 16));
+      drew.push(renderer.canvasDrawn);
+    }
+    return drew;
+  }
+
+  it('paints a tile with a stretched picture again once the zoom has held, not while it moves', () => {
+    const pictures = new FakePaintCanvases();
+    paintPictures.setCanvasFactory(pictures.create);
+    try {
+      const content = graph.getNode('content')!;
+      graph.appendChild(content, picture('drawing'));
+      graph.markDirty(content, DirtyFlags.Children);
+      let clock = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => clock);
+      frame(clock);
+      const zoomTo = (scale: number): number => {
+        const at = { x: 20, y: 30, scaleX: scale, scaleY: scale };
+        graph.updateProperty('content', 'transform', at, DirtyFlags.Transform);
+        frame((clock += 16));
+        return sent().filter(tile => !tile.live).length;
+      };
+      // Another level: its tiles are painted with the picture stretched.
+      expect(zoomTo(4)).toBeGreaterThan(0);
+      const made = pictures.bitmaps.length;
+      // On in the same step for three times as long as a picture takes to settle: those tiles show, stretched.
+      const again: number[] = [];
+      for (let step = 1; step * 16 < 3 * PICTURE_SETTLE_MS; step++) {
+        again.push(zoomTo(4 + step * 0.01));
+      }
+      expect(again.every(count => count === 0)).toBe(true);
+      // Held: frames are asked for that paint them again, until the picture is made sharp.
+      let repainted = 0;
+      for (let wait = 0; wait < 3 && pictures.bitmaps.length === made; wait++) {
+        const due = renderer.nextRepaint();
+        expect(due).toBeDefined();
+        expect(due!).toBeLessThanOrEqual(clock + PICTURE_SETTLE_MS);
+        frame((clock += PICTURE_SETTLE_MS));
+        repainted = sent().filter(tile => !tile.live).length;
+      }
+      expect(pictures.bitmaps.length).toBeGreaterThan(made);
+      expect(repainted).toBeGreaterThan(0);
+    } finally {
+      paintPictures.setCanvasFactory(() => null);
+    }
+  });
+
+  it('draws nothing on the canvas for a picture stretched in the content while the page zooms it', () => {
+    const pictures = new FakePaintCanvases();
+    paintPictures.setCanvasFactory(pictures.create);
+    try {
+      graph.appendChild(graph.getNode('content')!, picture('drawing'));
+      graph.markDirty(graph.getNode('content')!, DirtyFlags.Children);
+      expect(zoomed('content')).toEqual([false, false, false, false]);
+    } finally {
+      paintPictures.setCanvasFactory(() => null);
+    }
+  });
+
+  it('draws on the canvas again for a picture stretched outside the content', () => {
+    const pictures = new FakePaintCanvases();
+    paintPictures.setCanvasFactory(pictures.create);
+    try {
+      const over = picture('over');
+      over.setProperty('transform', { x: 20, y: 30, scaleX: 2, scaleY: 2 });
+      graph.appendChild(root, over);
+      graph.markDirty(root, DirtyFlags.Children);
+      expect(zoomed('over')).toEqual([true, true, true, true]);
+      // Still stretched, and nothing changed: drawn again by the clock alone.
+      frame(1000 + PICTURE_SETTLE_MS + 5 * 16);
+      expect(renderer.canvasDrawn).toBe(true);
+    } finally {
+      paintPictures.setCanvasFactory(() => null);
+    }
+  });
+
   it('keeps the live tiles while the page moves the camera', () => {
     frame();
     sent();
