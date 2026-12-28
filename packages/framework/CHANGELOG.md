@@ -1,5 +1,43 @@
 # gesso-framework
 
+## 0.14.1
+
+### Patch Changes
+
+- ab79459: Only the person answers a question about an agent's command. While one is open, for a `@confirm` command or a control marked `agentConfirm`, the screen tools that act (`ui_press`, `ui_type`, `ui_focus`, `ui_key`) are refused for every agent connected, whichever dialog the question is in, and the ones that read still answer. What the person approved is done to the control they were asked about, or not at all. An arrow key on a marked slider, or another control whose value it changes, asks as any other key does.
+
+  The person is now also asked before a command that has no description, and before one `serve` is given `confirm` wording for. An application whose channels are described, by the Vite plugin, `gesso-channels` or `describeChannel`, asks where its contract says to, as before. One whose channels are not described asks before every command, and refuses them where it gave agents no `confirm`: describe the channels.
+
+  The dev server's agent endpoint answers agents on the machine it runs on, also when it listens on the network with `--host`. To let one on another machine in, set the plugin's new `agentToken` and have the agent send it as `Authorization: Bearer <token>`. A page open on this machine answers an agent before one open on another; `windows_use` still picks any.
+
+  `render_frame` draws modules from where the project is served.
+
+- f47eeab: `exportPdf` and `exportPages` could leave out part of a document without saying so. The rest of a picture, a chart or a gradient taller than a page was dropped when anything followed it: a picture of 2,500 pixels with a caption under it lost about 1,500 of them. Now everything drawn is on a page.
+
+  Also in where pages are cut:
+
+  - Two columns whose lines are at different heights could leave the first page almost empty and cut lines of text in half. Each line now goes whole on the page it fits on.
+  - A header or footer that is taller on a later page than on the first was drawn over the body. The body now has the room the tallest one leaves, on every page.
+  - A page with nothing on it is left out.
+  - A document taller than the 1,000,000 pixels that are laid out is still cut off there, and `errors` now says so.
+
+- 3179efc: Two quick edits of one row of a `rowSource` could end with the older value on screen, and a refused edit could reach the server.
+
+  Both saves were sent at once, so their answers could come back in the other order, and the last to come was drawn. And each was given the whole row with every change in it, so a change the server had just refused went along with the next one. Now the edits of one row are saved in the order they were made, each when the one before it has been answered, and each is given the row as last saved with only its own change in it. The first is still sent at once, and edits of different rows still do not wait for each other.
+
+  A change that is not saved yet now also stays on its row through a reload, a sort or a scroll far away and back, where the old value came back until the save was answered. `by` has to give each row a key of its own for this, as it always should: two rows with one key show each other's unsaved changes.
+
+- 3f3ed73: A `%` in the address that starts no escape, as in `/?utm=50%off`, left the app blank: decoding it threw before the first frame, whether or not the app had routes. The same went for a link inside the app, a fragment the router keeps its url in, and escapes that are not UTF-8. The router now keeps such a piece as it was written and decodes the rest, so `utm` reads `50%off`. A param or query value cut in the middle of an emoji no longer throws when the router writes it into a url: the half is written as `�`.
+- Updated dependencies [f47eeab]
+- Updated dependencies [849d5a9]
+- Updated dependencies [d52a793]
+- Updated dependencies [9de044c]
+- Updated dependencies [3f884f1]
+- Updated dependencies [bd865c8]
+- Updated dependencies [b96f959]
+- Updated dependencies [a16af9e]
+  - gesso-core@0.14.1
+
 ## 0.14.0
 
 ### Minor Changes

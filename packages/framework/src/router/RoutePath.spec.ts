@@ -45,6 +45,17 @@ describe('RoutePath', () => {
       });
     });
 
+    it.each([
+      ['/tag/50%', '50%'],
+      ['/tag/50%off', '50%off'],
+      ['/tag/%', '%'],
+      ['/tag/a%20b%', 'a b%'],
+      ['/tag/caf%C3', 'caf%C3'],
+      ['/tag/%E0%A4%A', '%E0%A4%A']
+    ])('gives a param what it can of %s, rather than throwing', (url, name) => {
+      expect(matchPattern(parsePattern('/tag/:name'), pathSegments(url))).toEqual({ name });
+    });
+
     it('gives a rest everything left, including nothing', () => {
       const files = parsePattern('/files/*');
       expect(matchPattern(files, pathSegments('/files/a/b/c'))).toEqual({ rest: 'a/b/c' });
@@ -64,6 +75,11 @@ describe('RoutePath', () => {
     it('names the param it was not given', () => {
       expect(() => buildPath('/mail/:id')).toThrow(/needs a 'id' param/);
     });
+
+    it('links to a param cut in the middle of an emoji, which no url can hold', () => {
+      expect(buildPath('/tag/:name', { name: 'hi \u{1F600}'.slice(0, 4) })).toBe('/tag/hi%20%EF%BF%BD');
+      expect(buildPath('/tag/:name', { name: 'hi \u{1F600}' })).toBe('/tag/hi%20%F0%9F%98%80');
+    });
   });
 
   describe('urls', () => {
@@ -82,6 +98,45 @@ describe('RoutePath', () => {
       const url = formatUrl('/team/web/list', { status: 'todo,done', at: 'u1@x:y/z', q: 'a&b=c+d #e' });
       expect(url).toBe('/team/web/list?status=todo,done&at=u1@x:y/z&q=a%26b%3Dc%2Bd%20%23e');
       expect(parseUrl(url).query).toEqual({ status: 'todo,done', at: 'u1@x:y/z', q: 'a&b=c+d #e' });
+    });
+
+    it.each([
+      ['/?utm=50%off', { utm: '50%off' }],
+      ['/?q=100%', { q: '100%' }],
+      ['/?100%=q', { '100%': 'q' }],
+      ['/?q=%', { q: '%' }],
+      ['/?q=%zz%20%41', { q: '%zz A' }],
+      ['/?q=%%32%35', { q: '%25' }],
+      // An address written in Latin-1, as old pages and mailers do: %E9 is not UTF-8.
+      ['/?q=caf%E9+noir&page=2', { q: 'caf%E9 noir', page: '2' }],
+      ['/?q=%F0%9F%98%80%F0%9F', { q: '\u{1F600}%F0%9F' }],
+      ['/?a=1&b=5%&c=%C3%A9', { a: '1', b: '5%', c: '\u00e9' }]
+    ])('reads %s, keeping as written what is not an escape', (url, query) => {
+      expect(parseUrl(url)).toEqual({ path: '/', query });
+    });
+
+    it('writes a stray % as a url that parses to the same thing from then on', () => {
+      const { path, query } = parseUrl('/?utm=50%off');
+      const settled = formatUrl(path, query);
+      expect(settled).toBe('/?utm=50%25off');
+      expect(parseUrl(settled).query).toEqual({ utm: '50%off' });
+    });
+
+    it('never throws on an address, and settles in one step, whatever is in it', () => {
+      const pieces = ['%', '%2', '%20', '%25', '%C3', '%A9', '%E9', '%F0%9F%98%80', '%80', '%zz', '+', '&', '='];
+      pieces.push('?', '/', 'a', 'f0', '\u00e9', '\u{1F600}', '\uD83D', '\uDE00');
+      // A small generator with a fixed seed, so a failure is the same failure again.
+      let seed = 7;
+      const next = (below: number): number => (seed = (seed * 48271) % 2147483647) % below;
+      const pattern = parsePattern('/:one/*');
+      for (let round = 0; round < 5000; round++) {
+        const url = `/${Array.from({ length: next(12) }, () => pieces[next(pieces.length)]).join('')}`;
+        const { path, query } = parseUrl(url);
+        matchPattern(pattern, pathSegments(path));
+        const settled = formatUrl(path, query);
+        const again = parseUrl(settled);
+        expect(formatUrl(again.path, again.query), url).toBe(settled);
+      }
     });
 
     it('round-trips through formatUrl', () => {

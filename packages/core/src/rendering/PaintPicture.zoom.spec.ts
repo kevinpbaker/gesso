@@ -214,6 +214,18 @@ describe('painted pictures under a zoom', () => {
     frame();
     expect(lastBitmap()).toMatchObject({ width: 120, height: 24 });
   });
+
+  it('covers its box to the pixel from far out, however wide the box is', () => {
+    // A board's outlines, painted as one across 60000 of its px, seen at 1.6%: 1920 device pixels at 2x. Its scale to a
+    // 256th was 8/256, and the picture, copied at its own size, ended 45 device pixels short of its box.
+    set(picture, 'width', 60000);
+    set(picture, 'height', 24000);
+    zoom(0.016);
+    frame();
+    const [draw] = callsOf(context, 'drawImage');
+    expect(draw!.args.slice(1)).toEqual([0, 0, 1920, 768]);
+    expect(lastBitmap()).toMatchObject({ width: 1920, height: 768 });
+  });
 });
 
 describe('the zoomed picture budget', () => {
@@ -298,8 +310,16 @@ describe('pictureScale', () => {
     expect(pictureScale({ a: 2.625, b: 0, c: 0, d: 2.625 }, 2.625)).toBe(2.625);
   });
 
-  it('is the device scale times the zoom, to a 256th, so a zoom is one scale and not a rounding error', () => {
-    expect(pictureScale({ a: 1.1 * 2, b: 0, c: 0, d: 1.1 * 2 }, 2)).toBe(Math.round(2.2 * 256) / 256);
+  it('is the device scale times the zoom, one scale for a zoom and not a rounding error', () => {
+    const scale = pictureScale({ a: 1.1 * 2, b: 0, c: 0, d: 1.1 * 2 }, 2);
+    expect(pictureScale({ a: 2.2 + 1e-9, b: 0, c: 0, d: 2.2 - 1e-9 }, 2)).toBe(scale);
+    expect(scale).toBeCloseTo(2.2, 4);
+  });
+
+  it('is as true from far out as close up', () => {
+    for (const zoom of [0.01, 0.0324, 0.11, 0.7, 3.3]) {
+      expect(Math.abs(pictureScale({ a: zoom, b: 0, c: 0, d: zoom }, 2) / zoom - 1)).toBeLessThan(2 ** -16);
+    }
   });
 
   it('is the larger axis of a rotated or stretched transform', () => {

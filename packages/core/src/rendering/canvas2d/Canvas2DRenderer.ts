@@ -465,7 +465,9 @@ export class Canvas2DRenderer implements UiRenderer {
    * (\`setMotionLift\`), which it cannot from inside a layer and so draws
    * here. A layer's walk compares it before and after, and refuses the
    * layer if it moved, so the next frame draws the container directly and
-   * the node goes to the page.
+   * the node goes to the page. A surface met there is counted too: its box
+   * is a hole in the canvas at its place on the screen, and a layer has
+   * neither.
    */
   private liftsInLayers = 0;
   /** The ancestors of the nodes lifted to the page that \`liftChangedFrame\` dirtied. */
@@ -818,6 +820,12 @@ export class Canvas2DRenderer implements UiRenderer {
    * edges, old and new, and between them, not the whole of its inside.
    */
   private fills = new WeakMap<UiNode, PlainFill>();
+  /**
+   * The boxes that painted only their border when they last changed: a
+   * change to one paints the strips along its edges. A box that has only
+   * now let go of its fill has it on the tiles still, inside the strips.
+   */
+  private rings = new WeakSet<UiNode>();
   /**
    * Such nodes moving, by where they were before they began, in content
    * units: their tiles are painted again, once, on the first frame they
@@ -1298,8 +1306,9 @@ export class Canvas2DRenderer implements UiRenderer {
         candidates.delete(node);
         continue;
       }
-      if (this.holdsPageLift(node)) {
-        // Its walk would draw the lift into it, and let go of it on the page mid-push: built once it has landed.
+      if (this.holdsPageLift(node) || this.holdsSurface(node)) {
+        // Its walk would draw the lift into it, and let go of it on the page mid-push: built once it has landed. One
+        // with a surface in it would be refused as soon as it was built.
         continue;
       }
       if (clock() >= deadline) {
@@ -1393,6 +1402,18 @@ export class Canvas2DRenderer implements UiRenderer {
   private holdsPageLift(container: UiNode): boolean {
     for (const sent of this.pageLifts.values()) {
       for (let at = sent.node.parent; at !== null; at = at.parent) {
+        if (at === container) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Whether a surface the page shows lies inside \`container\`, which a scroll layer cannot hold (\`liftsInLayers\`). */
+  private holdsSurface(container: UiNode): boolean {
+    for (const { owner } of this.surfaceContents.values()) {
+      for (let at = owner.parent; at !== null; at = at.parent) {
         if (at === container) {
           return true;
         }
@@ -2192,12 +2213,18 @@ export class Canvas2DRenderer implements UiRenderer {
     const surface = surfaceIdOf(node);
     // Nor in a tile: a view in the content of one that stops being a surface this frame is painted into its last tiles
     // too, where its box is a place in the tile, not on the screen.
-    const opensSurface =
+    const mayOpenSurface =
       surface !== undefined &&
       this.rasters !== null &&
       !this.tileMode &&
       this.rasterDepth === 0 &&
       this.groupDepth === 0;
+    // Nor in a scroll layer, for the same reason: its content is drawn into the layer for this frame, and the layer is
+    // refused, so the next frame draws the container directly and opens it.
+    const opensSurface = mayOpenSurface && this.layerDepth === 0;
+    if (mayOpenSurface && !opensSurface) {
+      this.liftsInLayers++;
+    }
     if (opensSurface) {
       this.openSurface(draw, node, rec, paint, surface);
     } else if (
@@ -3073,6 +3100,7 @@ export class Canvas2DRenderer implements UiRenderer {
       if (changed === 'all') {
         // Painted whole from what they are now, whatever was seen of them before.
         this.fills = new WeakMap();
+        this.rings = new WeakSet();
       }
       this.releaseTileHolds(id);
       const cuts = this.cutsDue.get(id);
@@ -3262,6 +3290,7 @@ export class Canvas2DRenderer implements UiRenderer {
     const changed = this.tilesStale ? 'all' : this.contentChanges(node, context, true);
     if (changed === 'all') {
       this.fills = new WeakMap();
+      this.rings = new WeakSet();
       this.dropTiles(set);
     }
     this.relevel(id, set, camera);
@@ -4277,10 +4306,14 @@ export class Canvas2DRenderer implements UiRenderer {
     if (m === undefined || m.b !== 0 || m.c !== 0 || paint.hasTransform) {
       return true;
     }
-    const left = m.a * (filled ? rec.extentMinX : rec.x) + m.e;
-    const top = m.d * (filled ? rec.extentMinY : rec.y) + m.f;
-    const right = m.a * (filled ? rec.extentMaxX : rec.x + rec.width) + m.e;
-    const bottom = m.d * (filled ? rec.extentMaxY : rec.y + rec.height) + m.f;
+    // From the tile's corner, which is drawn `TILE_MARGIN` in from the canvas's: measured from the canvas's, what
+    // painted only on a tile's last pixels painted nothing, and the tile stayed blank.
+    const x = m.e - TILE_MARGIN;
+    const y = m.f - TILE_MARGIN;
+    const left = m.a * (filled ? rec.extentMinX : rec.x) + x;
+    const top = m.d * (filled ? rec.extentMinY : rec.y) + y;
+    const right = m.a * (filled ? rec.extentMaxX : rec.x + rec.width) + x;
+    const bottom = m.d * (filled ? rec.extentMaxY : rec.y + rec.height) + y;
     if (right < 0 || bottom < 0 || left > TILE || top > TILE) {
       return false;
     }
@@ -4349,7 +4382,7 @@ export class Canvas2DRenderer implements UiRenderer {
           this.pushChange(rects, node, was, from);
         }
         if (is !== undefined) {
-          this.pushChange(rects, node, is, layout.recordFor(node));
+          this.pushChange(rects, node, is, layout.recordFor(node), from.added === true);
         }
       }
     }
@@ -4540,15 +4573,25 @@ export class Canvas2DRenderer implements UiRenderer {
    * A changed node's rect in content units, as the tiles take it: a box
    * that paints only its border (a hover outline) as the strips along its
    * edges, since inside them it paints nothing, there or where it was.
+   * Whole the first time it is seen to paint no more than that, for what
+   * it painted inside before, unless it was `added` this frame.
    */
   private pushChange(
     rects: ContentRect[],
     node: UiNode,
     rect: ContentRect,
-    own: { extentMinX: number; extentMaxX: number } | undefined
+    own: { extentMinX: number; extentMaxX: number } | undefined,
+    added = false
   ): void {
     const border = own === undefined ? null : borderOnly(node);
     if (border === null) {
+      this.rings.delete(node);
+      rects.push(rect);
+      return;
+    }
+    const was = added || this.rings.has(node);
+    this.rings.add(node);
+    if (!was) {
       rects.push(rect);
       return;
     }
@@ -6934,6 +6977,10 @@ export class Canvas2DRenderer implements UiRenderer {
     const liftedBefore = this.liftedPass.length;
     const liftsBefore = this.liftsInLayers;
     if (layer === undefined) {
+      if (this.holdsSurface(node)) {
+        // Refused once built, and built again some frames of scrolling later, for as long as the surface is in it.
+        return false;
+      }
       if (!layers.wants(node)) {
         if (rec.contentHeight > rec.height + 0.5 || rec.contentWidth > rec.width + 0.5) {
           this.layerCandidates.set(node, { placement, rec });

@@ -5,6 +5,7 @@ import { AgentActivityToast, Button } from 'gesso-components';
 import {
   AgentActivityService,
   channel,
+  describeChannel,
   Each,
   internalState,
   type ComponentContext,
@@ -40,6 +41,24 @@ export interface SupportCommands {
 /** Juniper's support inbox: the conversations with customers, newest first. */
 export const Support = channel<SupportView, SupportCommands>('support', { conversations: [] });
 // #endregion contract
+
+// What gesso-vite-plugin writes for an application from the contract above; this site is not built with it.
+describeChannel(Support, {
+  description: "Juniper's support inbox: the conversations with customers, newest first.",
+  view: { type: 'object', properties: { conversations: { type: 'array' } }, required: ['conversations'] },
+  commands: {
+    assign: {
+      description: 'Gives a conversation to a member of the team.',
+      parameters: ['id', 'memberId'],
+      input: {
+        type: 'object',
+        properties: { id: { type: 'string' }, memberId: { type: 'string' } },
+        required: ['id', 'memberId'],
+        additionalProperties: false
+      }
+    }
+  }
+});
 
 /** The inbox's data, held where the application layer runs. */
 export function supportSource() {
@@ -78,7 +97,7 @@ export async function handClassQuestionsToTheLead(surface: AgentSurfaceLike): Pr
   const read = await surface.call('support_view', {}, ASSISTANT);
   const inbox = read.structuredContent as unknown as SupportView;
   for (const row of inbox.conversations.filter(entry => entry.tags.includes('Classes'))) {
-    await surface.call('support_assign', { arguments: [row.id, STUDIO_LEAD.id] }, ASSISTANT);
+    await surface.call('support_assign', { id: row.id, memberId: STUDIO_LEAD.id }, ASSISTANT);
   }
 }
 // #endregion assistant

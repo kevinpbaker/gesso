@@ -180,6 +180,12 @@ describe('surfaceLive', () => {
       }));
   }
 
+  /** Whether a frame sent the content tile at a corner, in the content's units, with something painted on it. */
+  function paintedAt(x: number, y: number): boolean {
+    const layers = renderer.takeSurfaceUpdate(engine)?.layers ?? [];
+    return layers.some(layer => layer.live !== true && layer.x === x && layer.y === y && layer.bitmap !== undefined);
+  }
+
   function filled(calls: RecordedCall[], color: string): boolean {
     return calls.some(call => call.name === 'set:fillStyle' && String(call.args[0]).toLowerCase() === color);
   }
@@ -206,6 +212,33 @@ describe('surfaceLive', () => {
     replayDisplayList(page as unknown as CanvasRenderingContext2D, ops, [1, 0, 0, 1, 0, 0]);
     return page.calls;
   }
+
+  it("sends a tile that an outline's top edge alone reaches, on its last pixels", () => {
+    // Two pixels a unit: a tile is 128 units, and the outline's top edge is on the last unit of the tile at 128,0.
+    const outline = box('edge', null);
+    for (const [name, value] of Object.entries({ left: 140, top: 127, borderWidth: 1 })) {
+      outline.setProperty(name, value);
+    }
+    outline.setProperty('borderColor', '#00ff00');
+    const content = graph.getNode('content')!;
+    graph.appendChild(content, outline);
+    graph.markDirty(content, DirtyFlags.Children);
+    frame();
+    expect(paintedAt(128, 0)).toBe(true);
+  });
+
+  it("sends a tile that a ring's edge crosses in its last pixels", () => {
+    const ring = box('ring', null);
+    for (const [name, value] of Object.entries({ left: 100, top: -20, width: 180, height: 148, borderWidth: 1 })) {
+      ring.setProperty(name, value);
+    }
+    ring.setProperty('borderColor', '#00ff00');
+    const content = graph.getNode('content')!;
+    graph.appendChild(content, ring);
+    graph.markDirty(content, DirtyFlags.Children);
+    frame();
+    expect(paintedAt(128, 0)).toBe(true);
+  });
 
   it('clears a live label that hung below the frame that clips its subtree, once it moves', () => {
     const clip = graph.createNode('clip', UiNodeType.Box);
@@ -527,6 +560,38 @@ describe('surfaceLive', () => {
     expect(tiles.length).toBeGreaterThan(0);
     expect(tiles.every(tile => tile.live)).toBe(true);
     expect(tiles.some(tile => filled(tile.calls, '#0f0'))).toBe(true);
+  });
+
+  it('paints the whole of a box again as it lets go of its fill and keeps its border', () => {
+    // The tint of a status behind a section of a board: past the view on every side, so its edges are on no tile here.
+    const wash = box('wash', '#00ff00');
+    for (const [name, value] of Object.entries({ left: -100, top: -100, width: 600, height: 600, zIndex: -1 })) {
+      wash.setProperty(name, value);
+    }
+    wash.setProperty('borderWidth', 2);
+    wash.setProperty('borderColor', '#445566');
+    const content = graph.getNode('content')!;
+    graph.appendChild(content, wash);
+    graph.markDirty(content, DirtyFlags.Children);
+    frame();
+    expect(sent().some(tile => !tile.live && filled(tile.calls, '#0f0'))).toBe(true);
+    // The first layout after it is painted from nothing.
+    graph.updateProperty('wash', 'left', -99, DirtyFlags.Layout);
+    frame();
+    sent();
+    for (const id of ['once', 'twice']) {
+      graph.updateProperty('wash', 'backgroundColor', undefined, DirtyFlags.Paint);
+      graph.updateProperty('wash', 'left', id === 'once' ? -101 : -102, DirtyFlags.Layout);
+      frame();
+      expect(paintedAt(0, 0), id).toBe(true);
+      // A border alone from here: moved, only its edges are painted again.
+      graph.updateProperty('wash', 'left', -103, DirtyFlags.Layout);
+      frame();
+      expect(paintedAt(0, 0), id).toBe(false);
+      graph.updateProperty('wash', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+      frame();
+      expect(sent().some(tile => !tile.live && filled(tile.calls, '#0f0'))).toBe(true);
+    }
   });
 
   it('makes no live tiles where the live subtrees paint nothing, and lets them go once they stop', () => {

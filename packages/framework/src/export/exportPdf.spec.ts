@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { Box, Column, Text } from 'gesso-core';
+import type { VectorItem, VectorScene } from 'gesso-core/export';
 import { exportPages } from './exportPages';
 import { exportPdf } from './exportPdf';
-import { layoutPages } from './layoutPages';
+import { layoutPages, type PageNumber } from './layoutPages';
 
 /**
  * A component laid out on paper, without a canvas: sizes, and what is on
@@ -11,6 +12,21 @@ import { layoutPages } from './layoutPages';
  */
 const rows = (count: number) => Column(...Array.from({ length: count }, (_, i) => Text({ text: `Row ${i + 1}` })));
 const words = (svg: string): string[] => [...svg.matchAll(/>([^<>]+)<\/text>/g)].map(match => match[1]!);
+
+/** Each line on a page, and where on the paper it is. */
+function linesOn(page: VectorScene): { text: string; top: number; bottom: number }[] {
+  const walk = (items: readonly VectorItem[], down: number): { text: string; top: number; bottom: number }[] =>
+    items.flatMap(item => {
+      if (item.kind === 'group') {
+        return walk(item.items, down + item.matrix[5]);
+      }
+      const base = item.kind === 'text' ? item.y + item.matrix[5] + down : 0;
+      return item.kind === 'text'
+        ? [{ text: item.text, top: base - item.style.size * 0.8, bottom: base + item.style.size * 0.22 }]
+        : [];
+    });
+  return walk(page.items, 0);
+}
 
 describe('exportPages', () => {
   it('puts every row on a page once, with the page counted at its foot', async () => {
@@ -54,6 +70,42 @@ describe('layoutPages', () => {
       width: 200
     });
     expect(pages.map(page => [page.width, page.height])).toEqual([[200, 5000]]);
+  });
+
+  it.each(['header', 'footer'] as const)('leaves room for the tallest %s, whichever page it is on', async part => {
+    // Nothing on the first page and more on each after it, as a running total or a "continued" has.
+    const growing = ({ number }: PageNumber) =>
+      Box({ height: number === 1 ? 0 : 30 + number, backgroundColor: '#0000ff' });
+    const { pages } = await layoutPages(rows(200), { page: { width: 400, height: 500 }, margin: 0, [part]: growing });
+    expect(pages.length).toBeGreaterThan(5);
+    const said: string[] = [];
+    pages.forEach((page, i) => {
+      const tall = i === 0 ? 0 : 31 + i;
+      const [from, to] = part === 'header' ? [tall, 500] : [0, 500 - tall];
+      for (const { text, top, bottom } of linesOn(page)) {
+        said.push(text);
+        expect(top, `${text} on page ${i + 1}`).toBeGreaterThanOrEqual(from - 0.5);
+        expect(bottom, `${text} on page ${i + 1}`).toBeLessThanOrEqual(to + 0.5);
+      }
+    });
+    expect(said).toEqual(Array.from({ length: 200 }, (_, i) => `Row ${i + 1}`));
+  });
+
+  it('leaves room for a header that grows on the one page of a drawing', async () => {
+    const header = ({ count }: PageNumber) => Box({ height: count * 20, backgroundColor: '#0000ff' });
+    const { pages } = await layoutPages([rows(1), rows(1)], { page: 'content', width: 200, header });
+    expect(pages.map(page => Math.round(linesOn(page)[0]!.top) >= 40)).toEqual([true, true]);
+    expect(pages[0]!.height).toBeGreaterThanOrEqual(56);
+  });
+
+  it('says so when a document is too tall to lay out whole', async () => {
+    const long = Column(
+      ...Array.from({ length: 3 }, (_, i) => Column({ height: 400_000 }, Text({ text: `Part ${i + 1}` })))
+    );
+    const { errors, pages } = await layoutPages(long, { page: { width: 400, height: 40_000 }, margin: 0 });
+    expect(errors).toEqual([expect.stringContaining('taller than 1,000,000')]);
+    expect(pages.flatMap(linesOn).map(line => line.text)).toEqual(['Part 1', 'Part 2', 'Part 3']);
+    expect((await layoutPages(rows(3), {})).errors).toEqual([]);
   });
 
   it('says so when nothing is left of the page', async () => {

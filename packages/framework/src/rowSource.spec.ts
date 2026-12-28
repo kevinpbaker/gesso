@@ -429,10 +429,235 @@ describe('rowSource, editing', () => {
     void rows.edit(3, { city: 'Lima' }, save);
     rows.sortBy({ column: 'id', direction: 'ascending' });
     await settle();
-    expect(rows.row(3)?.city).toBe('Regina');
+    // Not saved yet, and still what the person typed.
+    expect(rows.row(3)?.city).toBe('Lima');
     await out[0]!.accept();
     // The order just loaded was read without the change in it.
     expect(starts(asked)).toEqual([0]);
+  });
+
+  it('saves the edits of one row in the order they were made, each when the one before is answered', async () => {
+    const { rows, settle } = held(100);
+    await settle();
+    const { out, save } = saves();
+    const cities: string[] = [];
+    rows.revision.subscribe(() => cities.push(rows.row(3)!.city));
+    const done = ['A', 'B', 'C'].map(city => rows.edit(3, { city }, save));
+    void rows.edit(4, { city: 'elsewhere' }, save);
+    // The first of each row, and nothing that would race it.
+    expect(out.map(({ row }) => [row.id, row.city])).toEqual([
+      [3, 'A'],
+      [4, 'elsewhere']
+    ]);
+    expect(rows.saving.value).toBe(4);
+    cities.length = 0;
+    await out[0]!.accept();
+    await out[2]!.accept({ id: 3, city: 'b', total: 10 });
+    await out[3]!.accept();
+    // An answer to an older edit is never drawn over a newer one.
+    expect(new Set(cities)).toEqual(new Set(['C']));
+    expect(await Promise.all(done)).toEqual([true, true, true]);
+    expect(rows.row(3)).toEqual({ id: 3, city: 'C', total: 10 });
+    expect(rows.saving.value).toBe(1);
+  });
+
+  it('leaves a refused change out of the row the next edit saves', async () => {
+    const { rows, settle } = held(100);
+    await settle();
+    const { out, save } = saves();
+    const first = rows.edit(3, { city: 'Lima' }, save);
+    const second = rows.edit(3, { total: 5 }, save);
+    await out[0]!.refuse();
+    expect(await first).toBe(false);
+    expect(out[1]!.row).toEqual({ id: 3, city: 'Regina', total: 5 });
+    await out[1]!.accept();
+    expect(await second).toBe(true);
+    expect(rows.row(3)).toEqual({ id: 3, city: 'Regina', total: 5 });
+    expect(rows.error.value).toBe('No.');
+  });
+
+  it('builds the next save on what the last one answered', async () => {
+    const { rows, settle } = held(100);
+    await settle();
+    const { out, save } = saves();
+    void rows.edit(3, { city: 'lima' }, save);
+    void rows.edit(3, { total: 5 }, save);
+    await out[0]!.accept({ id: 3, city: 'Lima', total: 99 });
+    expect(rows.row(3)).toEqual({ id: 3, city: 'Lima', total: 5 });
+    expect(out[1]!.row).toEqual({ id: 3, city: 'Lima', total: 5 });
+  });
+
+  it('goes on to the next edit after a save that throws straight away', async () => {
+    const { rows, settle } = held(100);
+    await settle();
+    const { out, save } = saves();
+    const first = rows.edit(3, { city: 'Lima' }, () => {
+      throw new Error('Offline.');
+    });
+    const second = rows.edit(3, { total: 5 }, save);
+    expect(await first).toBe(false);
+    await landed();
+    await out[0]!.accept();
+    expect(await second).toBe(true);
+    expect(rows.row(3)).toEqual({ id: 3, city: 'Regina', total: 5 });
+  });
+
+  it('keeps an unsaved change on its row when the rows are read again and it has moved', async () => {
+    const { rows, settle, become } = held(100);
+    rows.open().show(0, 9);
+    await settle();
+    const { out, save } = saves();
+    void rows.edit(3, { city: 'Lima' }, save);
+    void rows.edit(3, { total: 5 }, save);
+    // Somebody put a row in above, and gave this one another total.
+    become([
+      { id: 500, city: 'new', total: 1 },
+      ...orders(100).map(row => (row.id === 3 ? { ...row, total: 50 } : row))
+    ]);
+    rows.reload();
+    await settle();
+    expect(rows.row(3)).toEqual({ id: 2, city: 'Kyoto', total: 74 });
+    expect(rows.row(4)).toEqual({ id: 3, city: 'Lima', total: 5 });
+    await out[0]!.accept();
+    expect(rows.row(4)).toEqual({ id: 3, city: 'Lima', total: 5 });
+    expect(out[1]!.row).toEqual({ id: 3, city: 'Lima', total: 5 });
+    await out[1]!.refuse();
+    expect(rows.row(4)).toEqual({ id: 3, city: 'Lima', total: 50 });
+  });
+
+  it('drops an answer read before a save that lands after it', async () => {
+    const { rows, asked, settle, become } = held(1000, { keep: 10 });
+    const view = rows.open();
+    view.show(0, 9);
+    await settle();
+    const { out, save } = saves();
+    void rows.edit(3, { city: 'Lima' }, save);
+    // Scrolled away until the page is let go, and back, which reads it again.
+    view.show(500, 509);
+    await settle();
+    expect(rows.row(3)).toBeUndefined();
+    view.show(0, 9);
+    const old = asked.splice(0);
+    expect(starts(old)).toContain(0);
+    await out[0]!.accept();
+    for (const late of old) {
+      await late.answer();
+    }
+    expect(rows.row(3)?.city).not.toBe('Regina');
+    become(orders(1000).map(row => (row.id === 3 ? { ...row, city: 'Lima' } : row)));
+    await settle();
+    expect(rows.row(3)?.city).toBe('Lima');
+    expect(rows.loading.value).toBe(false);
+  });
+
+  it('follows a row whose key an edit changes', async () => {
+    const { rows, settle } = held(100);
+    await settle();
+    const { out, save } = saves();
+    void rows.edit(3, { id: 700 }, save);
+    void rows.edit(3, { city: 'Lima' }, save);
+    await out[0]!.accept();
+    expect(rows.row(3)).toEqual({ id: 700, city: 'Lima', total: 10 });
+    await out[1]!.accept();
+    expect(out[1]!.row).toEqual({ id: 700, city: 'Lima', total: 10 });
+    expect(rows.row(3)).toEqual({ id: 700, city: 'Lima', total: 10 });
+    expect(rows.saving.value).toBe(0);
+  });
+
+  it('ends with what the server has, whatever order its answers and refusals come in', async () => {
+    const answers = async (): Promise<void> => {
+      for (let turn = 0; turn < 12; turn++) {
+        await Promise.resolve();
+      }
+    };
+    // A small generator with a fixed seed, so a failure is the same failure again.
+    let seed = 3;
+    const next = (below: number): number => (seed = (seed * 48271) % 2147483647) % below;
+    for (let round = 0; round < 40; round++) {
+      let server = orders(60);
+      const page = pagesOf<Order, string>(() => server);
+      /** Everything on its way there or back; each goes one step when it is picked. */
+      const air: (() => void)[] = [];
+      const rows = rowSource<Order, string>({
+        load: query =>
+          new Promise(resolve =>
+            air.push(() => {
+              const answer = page(query);
+              air.push(() => resolve(answer));
+            })
+          ),
+        by: order => order.id,
+        filter: '',
+        pageSize: 10,
+        keep: 20
+      });
+      rows.error.subscribe(() => {});
+      const view = rows.open();
+      view.show(0, 12);
+      /** Saves the whole row, as an app over a REST service does. */
+      const save = (row: Order): Promise<Order | boolean> =>
+        new Promise((resolve, reject) =>
+          air.push(() => {
+            if (next(4) === 0) {
+              air.push(() => (next(2) === 0 ? resolve(false) : reject(new Error('No.'))));
+              return;
+            }
+            server = server.map(held => (held.id === row.id ? row : held));
+            const answer = next(2) === 0 ? true : row;
+            air.push(() => resolve(answer));
+          })
+        );
+      /** What each cell should come to: the last change to it that was saved. */
+      const expected = new Map(orders(60).map(row => [row.id, { ...row }]));
+      const settledInOrder: Promise<void>[] = [];
+      for (let step = 0; step < 60; step++) {
+        const what = next(10);
+        if (what < 5) {
+          const index = next(13);
+          const row = rows.row(index);
+          if (row !== undefined) {
+            const change = next(2) === 0 ? { city: `city ${step}` } : { total: 1000 + step };
+            const saved = rows.edit(index, change, save);
+            settledInOrder.push(
+              saved.then(kept => {
+                if (kept) {
+                  Object.assign(expected.get(row.id)!, change);
+                }
+              })
+            );
+            // Drawn at once, over everything before it.
+            expect(rows.row(index)).toMatchObject(change);
+          }
+        } else if (what === 5) {
+          rows.reload();
+        } else if (what === 6) {
+          rows.sortBy(next(2) === 0 ? null : { column: 'id', direction: 'descending' });
+        } else if (what === 7) {
+          view.show(next(4) * 10, next(4) * 10 + 12);
+        }
+        for (let picked = next(4); picked > 0 && air.length > 0; picked--) {
+          air.splice(next(air.length), 1)[0]!();
+          await answers();
+        }
+      }
+      rows.sortBy(null);
+      view.show(0, 12);
+      while (air.length > 0) {
+        air.splice(next(air.length), 1)[0]!();
+        await answers();
+      }
+      await Promise.all(settledInOrder);
+      expect(server, `round ${round}`).toEqual([...expected.values()]);
+      for (let index = 0; index < 60; index++) {
+        const drawn = rows.row(index);
+        if (drawn !== undefined) {
+          expect(drawn, `round ${round}, row ${index}`).toEqual(server[index]);
+        }
+      }
+      expect(rows.row(0)).toBeDefined();
+      expect(rows.saving.value).toBe(0);
+      expect(rows.loading.value).toBe(false);
+    }
   });
 
   it('will not change a row that is not loaded', async () => {

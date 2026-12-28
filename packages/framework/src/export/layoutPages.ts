@@ -1,7 +1,7 @@
 import { groupAt, paginate, stretchOf, type EncodedImage, type VectorItem, type VectorScene } from 'gesso-core/export';
 
 import type { FrameworkChild } from '../ComponentElement';
-import { settleScene, type ExportOptions, type ExportReport, type SettledScene } from './settleScene';
+import { MAX_HEIGHT, settleScene, type ExportOptions, type ExportReport, type SettledScene } from './settleScene';
 
 /** A sheet of paper by name, or its size in CSS pixels, of which there are 96 to the inch. */
 export type PageSize = 'A3' | 'A4' | 'A5' | 'Letter' | 'Legal' | { readonly width: number; readonly height: number };
@@ -96,31 +96,45 @@ export async function layoutPages(
     header === undefined ? null : settle(header(every)),
     footer === undefined ? null : settle(footer(every))
   ]);
-  const room =
-    paper === null ? Infinity : (paper.height - edge.top - edge.bottom) / scale - heightOf(head) - heightOf(foot);
-  if (!(room > 0)) {
-    throw new Error('The margins, the header and the footer leave no room on the page.');
+  /** Lays out what goes on every page once it is known how many there are. */
+  const cut = async (above: number, below: number) => {
+    const room = paper === null ? Infinity : (paper.height - edge.top - edge.bottom) / scale - above - below;
+    if (!(room > 0)) {
+      throw new Error('The margins, the header and the footer leave no room on the page.');
+    }
+    const stretches = bodies.flatMap(({ scene }) =>
+      (room === Infinity ? [{ top: 0, bottom: scene.height }] : paginate(scene, room)).map(stretch => ({
+        scene,
+        stretch
+      }))
+    );
+    const count = stretches.length;
+    const numbered = (make: typeof header): Promise<(SettledScene | null)[]> =>
+      Promise.all(stretches.map(async (_, i) => (make === undefined ? null : settle(make({ number: i + 1, count })))));
+    const [heads, feet] = await Promise.all([numbered(header), numbered(footer)]);
+    return { above, below, stretches, heads, feet };
+  };
+  // One page's header can be taller than another's, and the pages are only known once there is room for it.
+  // Each time round leaves more room than the last, so it ends, if with an error that there is none.
+  let laid = await cut(heightOf(head), heightOf(foot));
+  for (;;) {
+    const above = Math.max(laid.above, ...laid.heads.map(heightOf));
+    const below = Math.max(laid.below, ...laid.feet.map(heightOf));
+    if (above === laid.above && below === laid.below) {
+      break;
+    }
+    laid = await cut(above, below);
   }
-
-  const stretches = bodies.flatMap(({ scene }) =>
-    (room === Infinity ? [{ top: 0, bottom: scene.height }] : paginate(scene, room)).map(stretch => ({
-      scene,
-      stretch
-    }))
-  );
-  const count = stretches.length;
-  const numbered = (make: typeof header): Promise<SettledScene | null>[] =>
-    stretches.map(async (_, i) => (make === undefined ? null : settle(make({ number: i + 1, count }))));
-  const [heads, feet] = await Promise.all([Promise.all(numbered(header)), Promise.all(numbered(footer))]);
+  const { above, below, stretches, heads, feet } = laid;
 
   const pages = stretches.map(({ scene, stretch }, i): VectorScene => {
     const bodyHeight = stretch.bottom - stretch.top;
-    const height = paper?.height ?? (heightOf(head) + bodyHeight + heightOf(foot)) * scale + edge.top + edge.bottom;
+    const height = paper?.height ?? (above + bodyHeight + below) * scale + edge.top + edge.bottom;
     const pageWidth = paper?.width ?? width * scale + edge.left + edge.right;
     const place = (item: VectorItem, top: number): VectorItem =>
       groupAt([item], [scale, 0, 0, scale, edge.left, top], { left: 0, top: 0, right: pageWidth, bottom: height });
     const whole = ({ scene: drawn }: SettledScene): VectorItem => stretchOf(drawn, { top: 0, bottom: drawn.height });
-    const items = [place(stretchOf(scene, stretch), edge.top + heightOf(head) * scale)];
+    const items = [place(stretchOf(scene, stretch), edge.top + above * scale)];
     if (heads[i] != null) {
       items.unshift(place(whole(heads[i]), edge.top));
     }
@@ -135,7 +149,14 @@ export async function layoutPages(
   return {
     pages,
     images: new Map(settled.flatMap(one => [...one.images])),
-    errors: all('errors'),
+    errors: [
+      ...all('errors'),
+      ...(bodies.some(body => body.clipped)
+        ? [
+            `The document is taller than ${MAX_HEIGHT.toLocaleString('en')} pixels, and what is below that is not in it. Give it in parts, as a list.`
+          ]
+        : [])
+    ],
     unloaded: all('unloaded'),
     failed: all('failed')
   };

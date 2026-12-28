@@ -60,9 +60,10 @@ export function toggleMark(text: string, start: number, end: number, mark: Mark)
     };
   }
   // Leading and trailing spaces stay outside the markers, or
-  // `** bold**` would not read as bold at all.
-  const lead = /^\s*/.exec(inner)![0].length;
-  const trail = inner.length === lead ? 0 : /\s*$/.exec(inner)![0].length;
+  // `** bold**` would not read as bold at all. Code reads with them, so
+  // it takes the range as it is, and marks again just what it unmarked.
+  const lead = mark === 'code' ? 0 : /^\s*/.exec(inner)![0].length;
+  const trail = mark === 'code' || inner.length === lead ? 0 : /\s*$/.exec(inner)![0].length;
   const from = start + lead;
   const to = end - trail;
   return {

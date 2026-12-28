@@ -29,7 +29,7 @@ console.log(
 
 It listens on `127.0.0.1:7310`, or on the next free port of the nine after it, and refuses any request that carries an `Origin`, which is how a web page the person has open would reach it. It answers only requests addressed to the loopback names, so a rebinding DNS name cannot reach it either.
 
-`messageBoxConfirm` puts a `@confirm` command to the person in the operating system's own dialog: the question, its detail and the agent that asks, with Decline as the first and default button, so Enter and Escape both decline. Without `confirm`, such a command is refused.
+`messageBoxConfirm` puts a `@confirm` command to the person in the operating system's own dialog: the question, its detail and the agent that asks, with Decline as the first and default button, so Enter and Escape both decline. Without `confirm`, such a command is refused. While the person is being asked, a window's screen tools take no action, so a `confirm` of your own that asks in a window is answered by the person too.
 
 Pass the channels in rather than letting the server read them from the app, because the per-window ones are about a window an agent does not have. `serveDesktopAgent` also takes `mcpHandler`'s `prompts` and `around` ([serving agents](/structure/agents-serving)).
 

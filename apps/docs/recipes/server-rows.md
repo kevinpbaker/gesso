@@ -60,6 +60,8 @@ Over a database, write `page` as a query: the filter is the `WHERE`, the sort is
 
 `edit` draws the change at once and then saves it. When the save rejects or answers `false`, the change is taken back. When it answers with a row, as `recount` does, that row is drawn, so a value the server corrects is the one on screen. `saving` counts the edits still on their way.
 
+Edits of one row are saved one at a time, in the order they were made, so the last one typed is the one that stays. The next save starts when the one before it is answered, from the row as it then is: a change that was refused is not in it. Give a save that might never be answered a timeout, since the edits after it in that row wait for it. Edits of different rows do not wait for each other.
+
 An edited row stays where it is, also when its new value sorts elsewhere. Call `reload()` to put it in its place.
 
 While a cell is being edited, a sort, a filter or a reload that has loaded waits for the editor to close, so what is typed is saved to the row it was typed on.

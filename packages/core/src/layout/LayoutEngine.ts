@@ -1580,10 +1580,14 @@ export class LayoutEngine {
           // Where it paints now, for its ancestors' culling: no layout runs to tell them.
           this.growExtentUp(node);
         }
+        // One whose transform was taken away is asked too: its bounds are
+        // still carried out through the transform it had.
         // A `hitSlop` is the other thing a hit test reads off the node,
         // and its bounds grow with it (`SubtreeBounds`), scroll container or not.
+        const had = rec.placedTransformKnown ? rec.placedTransform : undefined;
         if (
           (typeof transform === 'object' && transform !== null) ||
+          (typeof had === 'object' && had !== null) ||
           !rec.scrollable ||
           node.properties.get('hitSlop') !== undefined
         ) {
@@ -3697,7 +3701,7 @@ export class LayoutEngine {
     for (const item of items) {
       const outer = item.hypotheticalMain + item.marginMainStart + item.marginMainEnd;
       const candidate = current.length === 0 ? outer : used + config.gapMain + outer;
-      if (current.length > 0 && candidate > availableMain) {
+      if (current.length > 0 && candidate > availableMain + FREE_SPACE_TOLERANCE) {
         lines.push({ items: current, cross: 0, crossStart: 0 });
         current = [item];
         used = outer;

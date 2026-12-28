@@ -269,9 +269,11 @@ declare function writePdf(pages: readonly VectorScene[], options?: WritePdfOptio
 interface PageStretch {
   readonly top: number;
   readonly bottom: number;
+  readonly held?: number;
+  readonly shown?: number;
 }
 declare function paginate(scene: VectorScene, height: number): PageStretch[];
-declare function stretchOf(scene: VectorScene, { top, bottom }: PageStretch): VectorItem;
+declare function stretchOf(scene: VectorScene, stretch: PageStretch): VectorItem;
 declare function groupAt(items: readonly VectorItem[], matrix: VectorMatrix, bounds: VectorBounds): VectorItem;
 export {
   blankCanvas,
@@ -4579,6 +4581,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly layersHeldInTiles;
   private readonly layersOnly;
   private fills;
+  private rings;
   private readonly layerMovesDue;
   private boundsWidth;
   private boundsHeight;
@@ -4595,6 +4598,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private buildLayerAhead;
   private fillBands;
   private holdsPageLift;
+  private holdsSurface;
   private bandFor;
   private lastContext;
   private lastRenderAt;

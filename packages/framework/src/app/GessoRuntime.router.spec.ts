@@ -9,6 +9,7 @@ import { RouterOutlet } from '../router/RouterOutlet';
 import { RouterService } from '../router/RouterService';
 import type { ShellRequest } from './ShellService';
 import { mountRuntime } from './RuntimeTestUtils';
+import { createShellHistory, type HistoryWindow } from './shellHistory';
 
 /**
  * Routing end to end: the outlet, the nesting, and the one thing that
@@ -262,5 +263,63 @@ describe('GessoRuntime route titles', () => {
     router.navigate('/thread/8/raw');
 
     expect(titles(requests)).toEqual(['Message 7', 'Inbox', 'Threads']);
+  });
+});
+
+describe('GessoRuntime at an address with a stray %', () => {
+  it('starts an app that has no routes', () => {
+    const mounted = mountRuntime(createComponent(HomeScreen), { url: '/?utm=50%off' });
+    expect(texts(mounted.runtime.debugRoot())).toEqual(['Home']);
+    expect(mounted.runtime.services.get(RouterService).url.value).toBe('/?utm=50%25off');
+  });
+
+  it.each([
+    ['/?utm=50%off', ['App', 'Home']],
+    ['/mail/50%', ['App', 'Mail', 'Message 50%']],
+    ['/50%/nowhere', ['App', 'Not found']]
+  ])('shows the screen %s names', (url, shown) => {
+    const { runtime } = mountRuntime(createComponent(AppRoot), { routes: ROUTES, url });
+    expect(texts(runtime.debugRoot())).toEqual(shown);
+  });
+
+  it('starts from the page: the path, and a fragment the app keeps its url in', () => {
+    const page = (location: { pathname: string; search: string; hash: string }): HistoryWindow => ({
+      location,
+      history: { pushState() {}, replaceState() {}, back() {}, forward() {} },
+      addEventListener() {},
+      removeEventListener() {}
+    });
+    const inPath = createShellHistory({}, page({ pathname: '/mail/5%', search: '?q=%', hash: '#%' }));
+    const inHash = createShellHistory({ mode: 'hash' }, page({ pathname: '/', search: '?q=%', hash: '#/mail/5%?q=%' }));
+    for (const history of [inPath, inHash]) {
+      const { runtime } = mountRuntime(createComponent(AppRoot), { routes: ROUTES, url: history.url });
+      expect(texts(runtime.debugRoot())).toEqual(['App', 'Mail', 'Message 5%']);
+      expect(runtime.services.get(RouterService).match.value!.query).toEqual({ q: '%' });
+    }
+  });
+
+  it('follows a link, a typed address and a guard that carries one', () => {
+    const { runtime, router, frame, requests } = mount();
+    router.navigate('/mail/50%?utm=5%');
+    frame();
+    expect(texts(runtime.debugRoot())).toEqual(['App', 'Mail', 'Message 50%']);
+    runtime.setUrl('/mail/60%');
+    frame();
+    expect(texts(runtime.debugRoot())).toEqual(['App', 'Mail', 'Message 60%']);
+    runtime.setUrl('/settings?utm=5%');
+    frame();
+    expect(texts(runtime.debugRoot())).toEqual(['App', 'Sign in']);
+    expect(requests).toEqual([
+      { type: 'history', action: 'push', url: '/mail/50%?utm=5%25' },
+      { type: 'history', action: 'replace', url: '/sign-in' }
+    ]);
+  });
+
+  it('goes to a search for half an emoji, as cutting a text to a length leaves', () => {
+    const { runtime, router, frame } = mount();
+    router.go(Home, { query: { q: 'ok \u{1F600}'.slice(0, 4) } });
+    frame();
+    expect(texts(runtime.debugRoot())).toEqual(['App', 'Home']);
+    expect(router.url.value).toBe('/?q=ok%20%EF%BF%BD');
   });
 });

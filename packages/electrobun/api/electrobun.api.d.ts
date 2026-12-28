@@ -267,6 +267,7 @@ declare function followDisplayRate(ffi: BunFfi, platform?: string): Promise<numb
 declare function drawAtDisplayRate(view: number | bigint | null, ffi: BunFfi, platform?: string): string | null;
 declare function keepWebView2Running(ffi: BunFfi, platform?: string, env?: Record<string, string | undefined>): string | null;
 declare function webview2Arguments(base?: string): string;
+declare function replaceFile(path: string, contents: string | Uint8Array): Promise<void>;
 type TrayMenuItem = {
   readonly type: 'divider';
 } | {
@@ -540,6 +541,7 @@ export {
   readSystemColorScheme,
   rememberSession,
   rememberWindows,
+  replaceFile,
   serveDesktopAgent,
   showAppearance,
   showBadge,

@@ -1,5 +1,29 @@
 # gesso-components
 
+## 0.14.1
+
+### Patch Changes
+
+- 142b664: Undo in `CodeEditor` could delete or scramble the text, in two ways:
+
+  - Text with Windows line breaks put in through `edit()`, the find bar, a completion or a browser's correction was counted by two characters for each break, where the document has one. Undo then took that many characters too many: `a\r\nb\r\nc\r\n` put in before `keep1` and taken back left `p1`. The carets after it were as far out.
+  - Tab with several carets put the later ones in the wrong place, some past the end of the text, and undoing what was typed next scrambled the lines. Each caret now lands after its own spaces, and two on one line both reach a tab stop.
+
+- 6d34a84: `RichTextEditor`: inline code made plain and then code again is what it was, also with a space at its edge. The space was left outside the marks, and code of only spaces became an empty pair after them. Code made from a selection now holds the spaces selected with it; bold, italic and strikethrough still leave them out, since they don't read as marked with a space at their edge.
+- Updated dependencies [ab79459]
+- Updated dependencies [f47eeab]
+- Updated dependencies [849d5a9]
+- Updated dependencies [3179efc]
+- Updated dependencies [d52a793]
+- Updated dependencies [9de044c]
+- Updated dependencies [3f3ed73]
+- Updated dependencies [3f884f1]
+- Updated dependencies [bd865c8]
+- Updated dependencies [b96f959]
+- Updated dependencies [a16af9e]
+  - gesso-framework@0.14.1
+  - gesso-core@0.14.1
+
 ## 0.14.0
 
 ### Minor Changes

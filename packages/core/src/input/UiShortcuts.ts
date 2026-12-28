@@ -480,6 +480,11 @@ function sameStep(want: UiShortcutStep, got: UiShortcutStep): boolean {
   if (want.key !== got.key && !shiftedDigit(want, got) && !shiftedSymbol(want, got) && !optionKey(want, got)) {
     return false;
   }
+  if (want.shift && !got.shift && /^[0-9]$/.test(want.key)) {
+    // `Shift+2` names the key with Shift held, so a bare 2 is another
+    // press: an application can give the two different commands.
+    return false;
+  }
   if (isSymbol(want.key)) {
     // A character, not a key: `?` is Shift+/ on a US keyboard, Shift+ß
     // on a German one and Shift+, on a French one, and AltGr on others.

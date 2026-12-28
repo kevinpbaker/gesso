@@ -1,5 +1,26 @@
 # gesso-core
 
+## 0.14.1
+
+### Patch Changes
+
+- f47eeab: `exportPdf` and `exportPages` could leave out part of a document without saying so. The rest of a picture, a chart or a gradient taller than a page was dropped when anything followed it: a picture of 2,500 pixels with a caption under it lost about 1,500 of them. Now everything drawn is on a page.
+
+  Also in where pages are cut:
+
+  - Two columns whose lines are at different heights could leave the first page almost empty and cut lines of text in half. Each line now goes whole on the page it fits on.
+  - A header or footer that is taller on a later page than on the first was drawn over the body. The body now has the room the tallest one leaves, on every page.
+  - A page with nothing on it is left out.
+  - A document taller than the 1,000,000 pixels that are laid out is still cut off there, and `errors` now says so.
+
+- 849d5a9: A `paint` or `path` in a view zoomed far out is drawn where it belongs. Below about 10%, a picture as wide as a board was made at a scale rounded to a 256th and copied at its own size, so all of it but its corner was a little up and to the left: 45 pixels at the far end of a 60000 px board at 1.6%.
+- d52a793: A scroll container whose `transform` was taken away kept being hit tested where the transform had drawn it. A press where it stood again passed through it and everything in it, until something laid it out again. Its subtree bounds are now filled in again, as those of any other node are.
+- 9de044c: A shortcut written with Shift and a digit, as `Shift+2`, no longer runs on the digit pressed without Shift. An application can now give `2` and `Shift+2` two commands: before, the one with the higher priority took both presses.
+- 3f884f1: A scroll view that the page scrolls, inside one that the render worker scrolls, turned into a hole a moment after it opened. The outer view's scroll layer was prepared between frames, and its walk sent the page the inner view's place in the layer as its place on the screen. A scroll view that holds such a view now gets no scroll layer, and a view met in a layer's walk is drawn there and opened by the next frame.
+- bd865c8: A border that reached only the last four pixels of a surface's tile was not drawn there. A tile is drawn four pixels in from its canvas's edge, and whether anything paints on it was measured from the canvas's edge, so the tile was let go as blank. An outline in an app that draws its marks over a page-panned board lost its top edge or part of its sides, by where the board stood.
+- b96f959: A box on a surface that lets go of its background and keeps a border is painted again whole. Only the strips along its edges were, so its old colour stayed inside them until something else painted there.
+- a16af9e: A wrapping row exactly as wide as its items, gaps and padding keeps them on one line. Rounding could leave it short by some 1e-14, and the last item then got a line of its own, below the row's height.
+
 ## 0.14.0
 
 ### Minor Changes

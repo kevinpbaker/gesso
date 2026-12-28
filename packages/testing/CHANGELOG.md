@@ -1,5 +1,23 @@
 # gesso-testing
 
+## 0.14.1
+
+### Patch Changes
+
+- Updated dependencies [ab79459]
+- Updated dependencies [f47eeab]
+- Updated dependencies [849d5a9]
+- Updated dependencies [3179efc]
+- Updated dependencies [d52a793]
+- Updated dependencies [9de044c]
+- Updated dependencies [3f3ed73]
+- Updated dependencies [3f884f1]
+- Updated dependencies [bd865c8]
+- Updated dependencies [b96f959]
+- Updated dependencies [a16af9e]
+  - gesso-framework@0.14.1
+  - gesso-core@0.14.1
+
 ## 0.14.0
 
 ### Patch Changes

@@ -3473,6 +3473,9 @@ interface ApplicationAgentParts {
   readonly ui: () => UiHost | undefined;
   readonly tools?: () => readonly AgentToolDefinition[];
   readonly confirm?: () => AgentConfirmAsk | undefined;
+  readonly questions?: {
+    open: number;
+  };
   readonly activity?: () => AgentActivitySink | undefined;
   readonly problem?: () => string | undefined;
   readonly note?: () => AgentNote | undefined;
@@ -3818,6 +3821,7 @@ declare class GessoAppBuilder {
   private readonly serviceRegistrations;
   private readonly agentTools;
   private agentConfirm;
+  private readonly agentQuestions;
   private frameListener;
   private inspectListener;
   private devtoolsListener;
@@ -4944,6 +4948,7 @@ declare class RenderWorkerApp {
   private loadModule;
   private readonly agentTools;
   private agentConfirm;
+  private readonly agentQuestions;
   private errorsNote;
   private loadAgentTools;
   private agentNote;
@@ -6445,6 +6450,7 @@ interface UiSurfaceOptions {
   quietMs?: number;
   settleMs?: number;
   confirm?: (request: AgentConfirmation) => AgentConfirmResult;
+  asking?: () => boolean;
   problem?: () => string | undefined;
 }
 declare const SCREEN_TOOL_NAMES: readonly string[];
