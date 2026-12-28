@@ -193,8 +193,11 @@ const WORKER_BUDGET = 256_000;
  * over, to 301.6.
  * Lowered to 298 with `WORKER_BUDGET` when the SVG reader and painter
  * came to load on demand (2026-12-25), which took it from 301.8 to 293.4.
+ * Raised to 298.5 alone for small fixes that landed together (2026-12-28):
+ * number keys beside unkeyed siblings and a layer back in the flow took it
+ * from 297.9 to 298.2, and a zoom that draws no canvas took it to 298.3.
  */
-const INSTALLED_WORKER_BUDGET = 298_000;
+const INSTALLED_WORKER_BUDGET = 298_500;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string
