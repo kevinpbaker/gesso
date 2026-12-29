@@ -281,4 +281,16 @@ describe('what a menu is drawn on', () => {
     expect(themed.getProperty('backgroundColor')).toBe('background');
     expect(themed.getProperty('boxShadows')).toBe('medium');
   });
+
+  it('writes a shortcut in the muted ink, and in the disabled one only on a row that is off', () => {
+    mount({
+      searchable: false,
+      items: [
+        { value: 'copy', label: 'Copy', shortcut: '⌘C' },
+        { value: 'paste', label: 'Paste', shortcut: '⌘V', disabled: true }
+      ]
+    });
+    expect(ui.getByText('⌘C').getProperty('color')).toBe('textMuted');
+    expect(ui.getByText('⌘V').getProperty('color')).toBe('controlForegroundDisabled');
+  });
 });

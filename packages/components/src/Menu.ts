@@ -749,7 +749,8 @@ function row(
       : [
           Text({
             text: trailing,
-            color: 'controlForegroundDisabled',
+            // Quieter than its label, and to be read: only a row that is off has it in the disabled ink.
+            color: item.disabled === true ? 'controlForegroundDisabled' : 'textMuted',
             selectable: false,
             flexShrink: 0,
             ...(compact ? { textStyle: 'bodySmall' } : {})
