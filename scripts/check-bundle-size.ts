@@ -196,8 +196,11 @@ const WORKER_BUDGET = 256_000;
  * Raised to 298.5 alone for small fixes that landed together (2026-12-28):
  * number keys beside unkeyed siblings and a layer back in the flow took it
  * from 297.9 to 298.2, and a zoom that draws no canvas took it to 298.3.
+ * Raised to 299.5 alone when Mockz's round 18 landed together (2026-12-29):
+ * spaces that take a step by its name, Tab going on from what has the
+ * keyboard, and ten smaller fixes took it from 297.9 to 299.1.
  */
-const INSTALLED_WORKER_BUDGET = 298_500;
+const INSTALLED_WORKER_BUDGET = 299_500;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string
