@@ -4,8 +4,9 @@ import { BehaviorSubject } from 'rxjs';
 import { createComponent, FocusService, OverlayService } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
-import type { UiNode } from 'gesso-core';
+import { Box, lightTheme, withThemeExtension, type UiNode } from 'gesso-core';
 import { Menu, type MenuItem } from './Menu';
+import { controlTokens } from './tokens';
 
 const LABELS: readonly MenuItem[] = [
   { value: 'bug', label: 'Bug', checked: true },
@@ -255,5 +256,29 @@ describe('a Menu with tags', () => {
     const shortcut = ui.getLayout(ui.getByText('⌘P'));
     expect(long!.x).toBeGreaterThan(shortcut.x + shortcut.width);
     expect(ui.getByRole('menuitem', { name: 'Export' })).toBeDefined();
+  });
+});
+
+describe('what a menu is drawn on', () => {
+  it('takes its ground and its shadow from the theme, and is surface with none otherwise', () => {
+    mount({ searchable: false });
+    const plain = ui.getByRole('menu', { name: 'Labels' });
+    expect(plain.getProperty('backgroundColor')).toBe('surface');
+    expect(plain.getProperty('boxShadows')).toEqual([]);
+    ui.unmount();
+    const theme = withThemeExtension(lightTheme, controlTokens, {
+      ...controlTokens.defaults,
+      menu: { background: 'background', shadow: 'medium' }
+    });
+    const open = new BehaviorSubject(false);
+    ui = renderTest(
+      Box({ theme }, createComponent(Menu, { open, at: { x: 20, y: 20 }, label: 'Labels', items: LABELS })),
+      { width: 500, height: 500 }
+    );
+    open.next(true);
+    ui.frame();
+    const themed = ui.getByRole('menu', { name: 'Labels' });
+    expect(themed.getProperty('backgroundColor')).toBe('background');
+    expect(themed.getProperty('boxShadows')).toBe('medium');
   });
 });

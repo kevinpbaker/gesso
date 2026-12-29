@@ -5,6 +5,7 @@ import {
   input,
   type ComponentContext,
   type Inputs,
+  themeTokenCell,
   FocusService,
   ScrollService
 } from 'gesso-framework';
@@ -29,6 +30,7 @@ import { CONTROL_FOCUS_RING, CONTROL_INTERACTION, keymap, menuBadge } from './in
 import { useOverlay, type OverlayPlacement } from './overlay';
 import { anchoredMotion, overlayMotion } from './overlayMotion';
 import { orWord, wordsFor } from './messages';
+import { controlTokens } from './tokens';
 
 export interface MenuItem {
   readonly value: string;
@@ -165,6 +167,7 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
   const focus = ctx.inject(FocusService);
   const scroll = ctx.inject(ScrollService);
   const overlay = useOverlay(ctx, 'menu');
+  const tokens = themeTokenCell(controlTokens);
   /** The side of its anchor it opens on, which it grows out of. */
   const opensOn = (): 'top' | 'bottom' | 'left' | 'right' => {
     const side = (placement.value ?? 'bottom-start').split('-')[0];
@@ -498,12 +501,13 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
           frame = node;
           trap();
         },
-        modifiers: moves.modifiers(),
+        modifiers: [tokens.modifier, ...moves.modifiers()],
         focusable: true,
         minWidth: 160,
         maxHeight: inputs.maxHeight,
         padding: 4,
-        backgroundColor: 'surface',
+        backgroundColor: tokens.select(t => t.menu.background),
+        boxShadows: tokens.select(t => t.menu.shadow),
         borderColor: 'border',
         borderWidth: 1,
         borderRadius: 8,

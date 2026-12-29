@@ -186,6 +186,9 @@ export interface TooltipArgs extends TooltipModifierOptions {
   readonly overlay: OverlayHandle;
 }
 
+/** The keys that close what is open, and give focus back to what opened it. */
+const CLOSING_KEYS: ReadonlySet<string> = new Set(['Escape', 'Enter', ' ']);
+
 const tooltipKind = defineModifier<TooltipArgs>({
   name: 'tooltip',
   attach(host, args) {
@@ -250,8 +253,20 @@ const tooltipKind = defineModifier<TooltipArgs>({
     // leaving a player opened from a toolbar button took two presses.
     let held = false;
     let shownByKey = false;
+    // Focus given back is not focus moved here. An Escape or an Enter that
+    // closes a menu, a popover or a dialog puts focus on what opened it,
+    // as visible as the key was, and the tooltip then stood over the page
+    // and took the next Escape for itself. So focus that arrives by one of
+    // those keys opens nothing; a Tab, an arrow or code on its own does.
+    let closingKey = false;
+    host.onRoot(UiEventType.KeyDown, event => {
+      closingKey = CLOSING_KEYS.has((event as UiKeyboardEvent).key);
+    });
+    host.onRoot(UiEventType.PointerDown, () => {
+      closingKey = false;
+    });
     host.onFocusChange(focused => {
-      if (focused && host.isFocusVisible()) {
+      if (focused && host.isFocusVisible() && (held || !closingKey)) {
         shownByKey = held && !current.overlay.isOpen();
         show();
       } else if (!focused) {
