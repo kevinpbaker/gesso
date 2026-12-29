@@ -216,7 +216,7 @@ describe("an application's own agent tools", () => {
     });
     expect(seen[0]).toEqual({ text: 'Hi', at: { x: 1 }, status: null });
     const missing = await surface.call('comment_add', { text: 'Hi', at: null });
-    expect(JSON.stringify(missing)).toContain('input.at must be an object');
+    expect(JSON.stringify(missing)).toContain('input.at must be an object, not null. Its fields are x');
     await surface.call('comment_add', {
       text: 'Hi',
       at: { x: 1 },
