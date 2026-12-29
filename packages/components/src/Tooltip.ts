@@ -143,6 +143,15 @@ export interface TooltipModifierOptions {
   placement?: OverlayPlacement;
   /** Milliseconds the pointer must rest before it opens. */
   delay?: number;
+  /**
+   * Whether the Escape that closes it goes on to the page as well.
+   * Default `false`: one Escape closes one thing, the tooltip. `true`
+   * for an application where Escape always means something more, such as
+   * an editor that puts a tool down, stops a preview or closes a menu
+   * with it: there, a tooltip under the resting pointer took the key,
+   * and the first press did nothing the person had asked for.
+   */
+  sharesEscape?: boolean;
 }
 
 /**
@@ -276,7 +285,7 @@ const tooltipKind = defineModifier<TooltipArgs>({
     });
     // Escape closes it, as the component's does: see `escapeCloses`.
     host.onRoot(UiEventType.KeyDown, event => {
-      const spend = !shownByKey;
+      const spend = !shownByKey && current.sharesEscape !== true;
       shownByKey = false;
       closeOnEscape(event, () => current.overlay.isOpen() && openedOn.get(current.overlay) === host.node, hide, spend);
     });

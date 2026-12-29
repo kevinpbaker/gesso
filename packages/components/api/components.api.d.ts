@@ -1599,6 +1599,7 @@ interface TooltipModifierOptions {
   text: string | (() => string);
   placement?: OverlayPlacement;
   delay?: number;
+  sharesEscape?: boolean;
 }
 declare function tooltip(ctx: ComponentContext, options: TooltipModifierOptions): UiModifier<TooltipArgs>;
 interface TooltipArgs extends TooltipModifierOptions {
