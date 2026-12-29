@@ -82,6 +82,18 @@ export interface ColorPickerProps {
   value?: string;
   /** Told the colour on every move: `#rrggbb`, or always `#rrggbbaa` with `alpha`. */
   onChange?: (color: string) => void;
+  /**
+   * Told what the field holds when Enter is pressed in it, and the colour
+   * that is, or null when it is not one (`#zz`): what holds the picker
+   * takes the colour, or says why it cannot. Without it, Enter does
+   * nothing.
+   */
+  onSubmit?: (text: string, color: string | null) => void;
+  /**
+   * Told what the field holds as it is typed, a colour or not. `onChange`
+   * is told only the colours, so a field left at `#zz` is known here alone.
+   */
+  onInput?: (text: string) => void;
   /** What the picker is called, for a screen reader. */
   label?: string;
   /** The square's width; the bar and the field follow it. Read once, when the picker is built. */
@@ -234,6 +246,7 @@ export function ColorPicker(inputs: Inputs<ColorPickerProps>, _ctx: ComponentCon
     // The field keeps what was typed: "#1a2" is a colour on the way to
     // "#1a2b3c", and writing it back as "#11aa22" would wreck the typing.
     draft.next(event.value);
+    inputs.onInput?.value?.(event.value);
     const parsed = parse(event.value);
     if (parsed !== null) {
       const normal = write(parsed.solid, parsed.opacity);
@@ -245,6 +258,18 @@ export function ColorPicker(inputs: Inputs<ColorPickerProps>, _ctx: ComponentCon
       reported = normal;
       inputs.onChange.value?.(normal);
     }
+  };
+
+  const submitted = (event: UiKeyboardEvent): void => {
+    const submit = inputs.onSubmit?.value;
+    // Enter that takes an input method's word is that word's.
+    if (event.key !== 'Enter' || submit === undefined) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const parsed = parse(draft.value);
+    submit(draft.value, parsed === null ? null : write(parsed.solid, parsed.opacity));
   };
 
   const marker = (left: number, top: number): UiChild =>
@@ -429,7 +454,8 @@ export function ColorPicker(inputs: Inputs<ColorPickerProps>, _ctx: ComponentCon
         padding: 5,
         role: 'textbox',
         label: `${label.value} as hex`,
-        onInput: typed
+        onInput: typed,
+        onKeyDown: submitted
       })
     )
   );

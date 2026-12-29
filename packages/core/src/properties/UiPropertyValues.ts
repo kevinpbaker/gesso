@@ -1,5 +1,7 @@
 import type { UiColorName } from '../environment/UiColors';
 import type { UiShapeName } from '../environment/UiShapes';
+import type { UiSpacingName } from '../environment/UiSpacing';
+import type { UiLength } from '../layout/UiLength';
 import type { UiColor } from './UiColor';
 import type { UiBorderRadius } from './UiBorderRadius';
 
@@ -245,3 +247,18 @@ export type UiColorValue = UiColor | UiThemeColorName | (string & {});
  * `UiShapeExtensions`.
  */
 export type UiBorderRadiusValue = UiBorderRadius | number | UiShapeName;
+
+/**
+ * What `gap` and the paddings accept: a number of pixels, or a step of
+ * the theme's spacing scale (`'medium'`), resolved as the element is
+ * laid out (`resolveSpacingValue`).
+ *
+ * Closed, as `UiBorderRadiusValue` is: a space has no other literal
+ * spelling, so a string that is not a step should not compile. An
+ * application with steps of its own declares them through
+ * `UiSpacingExtensions`.
+ */
+export type UiSpacingValue = number | UiSpacingName;
+
+/** What the margins accept: a length (`auto` and a percentage included), or a step of the theme's spacing scale. */
+export type UiMarginValue = UiLength | UiSpacingName;

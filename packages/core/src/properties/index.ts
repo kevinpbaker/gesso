@@ -11,6 +11,7 @@ export * from './UiPropertyResolver';
 export * from './UiPropertyValues';
 export * from './UiSemantics';
 export * from './UiTextStyle';
+export { resolveSpacingValue } from './UiThemeSpacing';
 export * from './UiTransform';
 export * from './UiVisualState';
 export { isVideoSurface, videoFrameSize, type UiVideoSurface } from './UiVideo';

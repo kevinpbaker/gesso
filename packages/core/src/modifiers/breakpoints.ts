@@ -1,4 +1,6 @@
 import { bandOf, type UiContainerSizeSource } from '../environment/UiContainerSize';
+import { UiEnvironmentKeys } from '../environment/UiEnvironmentKeys';
+import { spacingIn } from '../properties/UiThemeSpacing';
 import { defineModifier } from './UiModifier';
 
 export interface SizeContainerArgs {
@@ -42,8 +44,9 @@ export const sizeContainer = defineModifier<SizeContainerArgs>({
         return;
       }
       const inset = (name: string, axis: string): number => {
-        const side = host.get<number | undefined>(name);
-        return typeof side === 'number' ? side : (host.get<number | undefined>(axis) ?? 0);
+        // A step of the theme's spacing by its name is as many pixels as the layout gave it.
+        const side = host.get(name) ?? host.get(axis);
+        return spacingIn(host.environment(UiEnvironmentKeys.theme), side) ?? 0;
       };
       const horizontal = inset('paddingLeft', 'paddingX') + inset('paddingRight', 'paddingX');
       const vertical = inset('paddingTop', 'paddingY') + inset('paddingBottom', 'paddingY');

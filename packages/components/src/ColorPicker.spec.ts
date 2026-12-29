@@ -257,6 +257,38 @@ describe('ColorPicker with alpha', () => {
   });
 });
 
+describe('a colour typed in the picker and taken with Enter', () => {
+  it('gives the text and the colour it is, null when it is none', () => {
+    const taken: [string, string | null][] = [];
+    const typed: string[] = [];
+    const ui = renderTest(
+      createComponent(ColorPicker, {
+        value: '#ff0000',
+        alpha: true,
+        label: 'Fill',
+        onSubmit: (text: string, color: string | null) => taken.push([text, color]),
+        onInput: (text: string) => typed.push(text)
+      }),
+      { width: 400, height: 400 }
+    );
+    ui.frame();
+    const field = ui.getByRole('textbox', { name: 'Fill as hex' });
+    const type = (text: string) => {
+      ui.fireEvent.focus(field);
+      ui.fireEvent.press('a', { ctrl: true });
+      ui.fireEvent.type(text);
+      ui.fireEvent.keyDown('Enter');
+    };
+    type('#36c');
+    type('#zz');
+    expect(taken).toEqual([
+      ['#36c', '#3366ccff'],
+      ['#zz', null]
+    ]);
+    expect(typed.at(-1)).toBe('#zz');
+  });
+});
+
 describe('a palette with somewhere to go for a custom colour', () => {
   it('offers it at the foot, and hands over when it is chosen', () => {
     const open = new BehaviorSubject(true);

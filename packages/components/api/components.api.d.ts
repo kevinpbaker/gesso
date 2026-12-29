@@ -1244,6 +1244,8 @@ declare function hexOfHsv({ h, s, v }: Hsv): string;
 interface ColorPickerProps {
   value?: string;
   onChange?: (color: string) => void;
+  onSubmit?: (text: string, color: string | null) => void;
+  onInput?: (text: string) => void;
   label?: string;
   width?: number;
   alpha?: boolean;
