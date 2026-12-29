@@ -6100,6 +6100,7 @@ declare class GessoRuntime {
   private readonly unheardBuildFailures;
   private framesFailed;
   private readonly holdable;
+  private readonly holdTold;
   private readonly hiddenHolds;
   private readonly holdHiders;
   private holdTravel;
@@ -6301,6 +6302,7 @@ declare class GessoRuntime {
   private warnLayoutPasses;
   private hiddenBy;
   private updateHolds;
+  private judgeHolds;
   private startHoldSlack;
   private scrollTravel;
   private judgeHold;

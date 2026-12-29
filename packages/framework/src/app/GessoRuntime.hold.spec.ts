@@ -7,6 +7,7 @@ import {
   Text,
   type ImageResolver,
   type UiHoldState,
+  type UiHoldUnseen,
   type UiImage,
   type UiNode,
   UiNodeType
@@ -223,6 +224,68 @@ describe('holdUnseen onChange', () => {
     const told: UiHoldState[] = [];
     mounted({ x: 5000, scale: 1 }, state => told.push(state), undefined, new BehaviorSubject(false));
     expect(told).toEqual(['away']);
+  });
+
+  /** A frame whose `holdUnseen` is written again, as a list built again writes it. */
+  function rebuilt(first: UiHoldUnseen, x = 0, shown?: BehaviorSubject<boolean>) {
+    const how = new BehaviorSubject<UiHoldUnseen>(first);
+    const transform = new BehaviorSubject({ translateX: x, translateY: 0 });
+    const mount = mountRuntime(
+      Box(
+        { width: 800, height: 600, overflow: 'hidden', position: 'relative' },
+        Box(
+          { position: 'absolute', left: 0, top: 0, transform, visible: shown ?? true },
+          Box({ label: 'frame', width: 390, height: 300, holdUnseen: how })
+        )
+      )
+    );
+    mount.frame();
+    mount.frame();
+    return { ...mount, how, transform };
+  }
+
+  it('tells another onChange in its place where it stands, once, on a frame that lays nothing out', () => {
+    const first: UiHoldState[] = [];
+    const next: UiHoldState[] = [];
+    const { how, transform, clock } = rebuilt({ hold: false, onChange: state => first.push(state) });
+    how.next({ hold: false, onChange: state => next.push(state) });
+    mountedFrame(clock);
+    mountedFrame(clock);
+    expect(first).toEqual(['seen']);
+    expect(next).toEqual(['seen']);
+    transform.next({ translateX: 5000, translateY: 0 });
+    mountedFrame(clock);
+    expect(first).toEqual(['seen']);
+    expect(next).toEqual(['seen', 'away']);
+  });
+
+  it('tells it once when where it stands changes on the same frame', () => {
+    const next: UiHoldState[] = [];
+    const { how, transform, clock } = rebuilt({ onChange: () => {} });
+    how.next({ onChange: state => next.push(state) });
+    transform.next({ translateX: 5000, translateY: 0 });
+    mountedFrame(clock);
+    expect(next).toEqual(['away']);
+  });
+
+  it('does not tell the same onChange again when only how it is held changes', () => {
+    const told: UiHoldState[] = [];
+    const onChange = (state: UiHoldState) => told.push(state);
+    const { how, clock } = rebuilt({ hold: false, onChange });
+    how.next({ hold: true, onChange });
+    mountedFrame(clock);
+    expect(told).toEqual(['seen']);
+  });
+
+  it('tells another onChange where it stood under a hidden node', () => {
+    const next: UiHoldState[] = [];
+    const shown = new BehaviorSubject(true);
+    const { how, clock } = rebuilt({ onChange: () => {} }, 5000, shown);
+    shown.next(false);
+    mountedFrame(clock);
+    how.next({ onChange: state => next.push(state) });
+    mountedFrame(clock);
+    expect(next).toEqual(['away']);
   });
 
   it('reports a throw and goes on', () => {
