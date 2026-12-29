@@ -1056,6 +1056,8 @@ export class RenderWorkerApp {
     if (runtime !== undefined && size !== null) {
       runtime.resize(size.width, size.height, size.dpr);
     }
+    // Before the cameras are reported: these are where the app has them, not the page.
+    runtime?.uiRescaled();
     for (const report of this.uiScale.cameraReports()) {
       surfaces.receive(report);
     }

@@ -59,6 +59,17 @@ export class SurfaceView {
     this.registry.send({ kind: 'configure', id: this.id, ...this.options });
   }
 
+  /**
+   * @internal Its options and its camera, sent as they are: for a page
+   * whose pixels are not the size they were (`UiScaleBoundary`). A set
+   * like any other, so a report from before it is dropped.
+   */
+  resend(): void {
+    this.registry.send({ kind: 'configure', id: this.id, ...this.options });
+    this.sets += 1;
+    this.registry.send({ kind: 'set', id: this.id, camera: this.current.value, seq: this.sets });
+  }
+
   /** Lets the page pan with the pointer just pressed, until it is let go: no step of it waits for this thread. */
   beginDrag(): void {
     this.registry.send({ kind: 'drag', id: this.id });

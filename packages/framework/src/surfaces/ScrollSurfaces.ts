@@ -204,6 +204,18 @@ export class ScrollSurfaces {
     return kept;
   }
 
+  /**
+   * The interface is drawn at another size (`ShellService.setUiScale`): the
+   * page is told each view's camera and its limits again, which are in the
+   * page's pixels there. A board's camera is the page's and stays; these are
+   * part of the interface, and their rows were drawn at the size before.
+   */
+  uiRescaled(): void {
+    for (const synced of this.synced.values()) {
+      synced.view.resend();
+    }
+  }
+
   /** The surface scroll containers in step, by surface id. */
   nodes(): ReadonlyMap<string, UiNode> {
     const nodes = new Map<string, UiNode>();
