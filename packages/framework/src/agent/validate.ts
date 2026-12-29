@@ -50,7 +50,7 @@ export function validate(schema: JsonSchema, value: unknown, root: JsonSchema = 
   if (typeof type === 'string' && !hasType(value, type)) {
     // Text where an object or array belongs is JSON that would not parse (repairedArguments parses what does): say so.
     const asText = typeof value === 'string' && (type === 'object' || type === 'array') && /^\s*[[{]/.test(value);
-    return `${at} must be ${article(type)}, not ${describe(value)}.${asText ? ` Send the ${type} itself, not text, and as JSON: double quotes round every key and string, no stray brackets.` : ''}`;
+    return `${at} must be ${article(type)}, not ${describe(value)}.${asText ? ` Send the ${type} itself, not text, and as JSON: double quotes round every key and string, no stray brackets.` : fieldsSaid(schema, type)}`;
   }
   if (Array.isArray(value)) {
     return validateArray(schema, value, root, at);
@@ -59,6 +59,12 @@ export function validate(schema: JsonSchema, value: unknown, root: JsonSchema = 
     return validateObject(schema, value as Record<string, unknown>, root, at);
   }
   return null;
+}
+
+/** The fields of an object that something else was given for (`element: "Sign In"`): refused with its type alone, a caller had to look the tool up to know what to send. */
+function fieldsSaid(schema: JsonSchema, type: string): string {
+  const fields = type === 'object' ? Object.keys((schema.properties ?? {}) as Record<string, unknown>) : [];
+  return fields.length === 0 ? '' : ` Its fields are ${fields.join(', ')}.`;
 }
 
 function validateArray(schema: JsonSchema, value: readonly unknown[], root: JsonSchema, at: string): string | null {
