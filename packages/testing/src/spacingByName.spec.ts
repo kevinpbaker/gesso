@@ -84,6 +84,20 @@ describe('spaces named by a step of the theme', () => {
     expect(warn.mock.calls.filter(([said]) => String(said).includes("'mediun'"))).toHaveLength(1);
   });
 
+  it("say nothing of an auto margin, which is the layout's", () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ui = renderTest(
+      Column(
+        { width: 200, x: 'start' },
+        Box({ width: 10, height: 10, margin: 'auto', role: 'image', label: 'centered' })
+      ),
+      { width: 400, height: 300 }
+    );
+    ui.frame();
+    expect(ui.getLayout(ui.getByRole('image', { name: 'centered' })).x).toBe(95);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('refuse a margin that is neither a length nor a name', () => {
     expect(() => renderTest(Box({ margin: '10px' as never }), { width: 100, height: 100 })).toThrow('margin');
   });

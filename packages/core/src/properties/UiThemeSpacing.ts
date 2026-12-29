@@ -64,7 +64,8 @@ export function spacingIn(theme: UiTheme, value: unknown): number | undefined {
   }
   const scale = theme.spacing as unknown as Readonly<Record<string, number | undefined>>;
   const named = Object.prototype.hasOwnProperty.call(scale, value) ? scale[value] : undefined;
-  if (named === undefined) {
+  // A margin's `auto` is the layout's to work out, not a misspelled step.
+  if (named === undefined && value !== 'auto') {
     warnUnknownStep(value);
   }
   return named;
