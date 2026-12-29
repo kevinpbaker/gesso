@@ -1,3 +1,4 @@
+import type { UiShadowExtensions } from '../environment/UiShadows';
 import { colorValuesEqual } from './UiColor';
 import type { UiColorValue } from './UiPropertyValues';
 
@@ -21,8 +22,19 @@ export interface UiBoxShadow {
   readonly inset?: boolean;
 }
 
-/** A size on the theme's shadow scale (`UiTheme.shadows`), which `boxShadows` takes as a name. */
-export type UiShadowName = 'none' | 'extraSmall' | 'small' | 'medium' | 'large' | 'extraLarge';
+/**
+ * A shadow on the theme's scale (`UiTheme.shadows`), which `boxShadows`
+ * takes as a name: a stock size, or one an application declared through
+ * `UiShadowExtensions`.
+ */
+export type UiShadowName =
+  | 'none'
+  | 'extraSmall'
+  | 'small'
+  | 'medium'
+  | 'large'
+  | 'extraLarge'
+  | (keyof UiShadowExtensions & string);
 
 /**
  * What `boxShadows` holds: the shadows themselves, or a size on the

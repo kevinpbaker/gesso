@@ -36,4 +36,12 @@ describe('UiSpacing', () => {
     expect(spacingEqual(defaultSpacing, { ...defaultSpacing })).toBe(true);
     expect(spacingEqual(defaultSpacing, { ...defaultSpacing, huge: 40 })).toBe(false);
   });
+
+  it('scales and compares the steps an application added', () => {
+    const own = (gutter: number) => ({ ...defaultSpacing, gutter }) as typeof defaultSpacing;
+    expect((scaleSpacing(own(20), 0.75) as unknown as { gutter: number }).gutter).toBe(15);
+    expect(spacingEqual(own(20), own(20))).toBe(true);
+    expect(spacingEqual(own(20), own(24))).toBe(false);
+    expect(spacingEqual(own(20), defaultSpacing)).toBe(false);
+  });
 });

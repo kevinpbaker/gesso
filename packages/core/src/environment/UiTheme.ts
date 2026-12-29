@@ -1,8 +1,8 @@
 import type { UiThemeColors } from './UiColors';
 import type { UiThemeTypography } from './UiTypography';
 import type { UiThemeShapes } from './UiShapes';
-import type { UiShadows } from './UiShadows';
-import type { UiSpacing } from './UiSpacing';
+import type { UiThemeShadows } from './UiShadows';
+import type { UiThemeSpacing } from './UiSpacing';
 import type { UiDensity } from './UiDensity';
 import type { UiContrast } from './UiContrast';
 import type { UiThemeExtensions } from './UiThemeExtension';
@@ -41,8 +41,10 @@ export interface UiTheme {
   readonly typography: UiThemeTypography;
   /** The radius scale, with any steps declared through `UiShapeExtensions`. */
   readonly shapes: UiThemeShapes;
-  readonly shadows: UiShadows;
-  readonly spacing: UiSpacing;
+  /** The shadow scale, with any names declared through `UiShadowExtensions`. */
+  readonly shadows: UiThemeShadows;
+  /** The spacing scale, with any steps declared through `UiSpacingExtensions`. */
+  readonly spacing: UiThemeSpacing;
   readonly density: UiDensity;
   readonly contrast: UiContrast;
   readonly units: UiUnits;

@@ -47,6 +47,41 @@ export const spacingSteps: readonly (keyof UiSpacing)[] = [
 ] as const;
 
 /**
+ * Steps an application adds to the scale, declared by merging, as
+ * `UiShapeExtensions` adds a radius:
+ *
+ *   declare module 'gesso-core' {
+ *     interface UiSpacingExtensions {
+ *       readonly gutter: unknown;
+ *     }
+ *   }
+ *
+ * The value type is not used, only the key: what the theme carries is
+ * always a number. Declaring one makes `gap="gutter"` legal and
+ * `gap="guter"` a compile error.
+ */
+export interface UiSpacingExtensions {}
+
+/**
+ * A spacing scale as a theme carries it: every stock step, and each
+ * step an application declared through `UiSpacingExtensions`, optional
+ * for the reason `UiThemeTypography`'s roles are.
+ */
+export type UiThemeSpacing = UiSpacing & { readonly [K in keyof UiSpacingExtensions]?: number };
+
+/**
+ * A step of the scale, as an element names it: `gap="medium"`,
+ * `paddingX="large"`. Resolved as the element is laid out, against the
+ * theme it is under, so a changed step moves what names it.
+ */
+export type UiSpacingName = keyof UiSpacing | (keyof UiSpacingExtensions & string);
+
+/** Whether a value names a step of the supplied scale, one an application added included. */
+export function isSpacingName(value: unknown, scale: UiSpacing): value is UiSpacingName {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(scale, value);
+}
+
+/**
  * The same scale at a different density.
  *
  * Rounded to whole pixels, because a padding that lands on a half
@@ -54,23 +89,27 @@ export const spacingSteps: readonly (keyof UiSpacing)[] = [
  * differently at that point. `none` stays zero at every density: a gap
  * an application asked not to have is not a gap to shrink.
  */
-export function scaleSpacing(spacing: UiSpacing, factor: number): UiSpacing {
+export function scaleSpacing(spacing: UiThemeSpacing, factor: number): UiThemeSpacing {
   const scaled: Record<string, number> = {};
-  for (const step of spacingSteps) {
-    const value = spacing[step];
+  // Every step the scale has, an application's own with the stock ones.
+  for (const [step, value] of Object.entries(spacing as unknown as Readonly<Record<string, number>>)) {
     scaled[step] = value === 0 ? 0 : Math.max(1, Math.round(value * factor));
   }
-  return scaled as unknown as UiSpacing;
+  return scaled as unknown as UiThemeSpacing;
 }
 
 /**
  * Compares two spacing scales for equality.
+ *
+ * Every step either has, not the stock eight, for the reason
+ * `shapesEqual` does: an application's own step changing is a change.
  */
 export function spacingEqual(a: UiSpacing, b: UiSpacing): boolean {
-  for (const step of spacingSteps) {
-    if (a[step] !== b[step]) {
-      return false;
-    }
+  if (a === b) {
+    return true;
   }
-  return true;
+  const left = a as unknown as Readonly<Record<string, number | undefined>>;
+  const right = b as unknown as Readonly<Record<string, number | undefined>>;
+  const steps = Object.keys(left);
+  return steps.length === Object.keys(right).length && steps.every(step => left[step] === right[step]);
 }
