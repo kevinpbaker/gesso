@@ -87,6 +87,8 @@ export type UiInputMode = 'text' | 'numeric' | 'decimal' | 'email' | 'tel' | 'ur
  * laid out, `seen` included, and each time that changes, after the frame
  * that decided it is drawn: for an app that frees what it holds no one
  * can see and builds it again once someone can (see `keepPicture`).
+ * Another `onChange` given to the same node is told too, though where
+ * it stands did not change: it has not heard yet.
  */
 export type UiHoldUnseen =
   | true
