@@ -539,7 +539,23 @@ export class UiFocusManager {
       // A field of an editing group other than the one standing for it.
       index = focusables.findIndex(node => this.groupOf(node) === from);
     }
-    if (index === -1) {
+    let placed = index !== -1;
+    if (
+      !placed &&
+      this.focused !== null &&
+      this.isWithin(this.focused, this.scopeRoot) &&
+      this.withinScope(this.focused)
+    ) {
+      // Focus is on something that is no stop (`tabStop: false`, as a
+      // card that takes the keyboard as it opens): Tab goes on from where
+      // that is in the page, as a browser's does from `tabindex="-1"`,
+      // and not from the page's start.
+      const focused = this.focused;
+      const before = focusables.filter(node => precedes(node, focused)).length;
+      index = delta > 0 ? before - 1 : before;
+      placed = true;
+    }
+    if (!placed) {
       // Nothing focused, or focus sits outside the active scope: move
       // to the first (next) or last (previous).
       index = delta > 0 ? focusables.length - 1 : 0;
@@ -700,6 +716,34 @@ export class UiFocusManager {
     }
     return false;
   }
+}
+
+/** Whether `a` comes before `b` in document order; a node comes before what is in it. */
+function precedes(a: UiNode, b: UiNode): boolean {
+  const from = ancestry(a);
+  const to = ancestry(b);
+  let depth = 0;
+  while (depth < from.length && depth < to.length && from[depth] === to[depth]) {
+    depth += 1;
+  }
+  if (depth === from.length || depth === to.length) {
+    return from.length < to.length;
+  }
+  for (let next = from[depth]!.nextSibling; next !== null; next = next.nextSibling) {
+    if (next === to[depth]) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** A node's ancestors from the root down, and the node itself. */
+function ancestry(node: UiNode): UiNode[] {
+  const path: UiNode[] = [];
+  for (let at: UiNode | null = node; at !== null; at = at.parent) {
+    path.unshift(at);
+  }
+  return path;
 }
 
 /** Disabled or inert: nothing in it may hold focus. */
