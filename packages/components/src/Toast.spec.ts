@@ -71,6 +71,18 @@ describe('a toast with an action', () => {
     expect(capped.undo.x + capped.undo.width).toBeLessThan(capped.toast.x + capped.toast.width);
   });
 
+  it('keeps the action on one line beside a long message', () => {
+    const height = (message: string) => {
+      const ui = mount({ message, action: 'Make a copy', maxWidth: 420 });
+      return ui.getLayout(ui.getByRole('button', { name: 'Make a copy' }))!.height;
+    };
+    expect(
+      height(
+        'GitHub answers only 60 requests an hour from one network without a sign-in, and yours has used them for now.'
+      )
+    ).toBe(height('Saved'));
+  });
+
   it('has no action button without an action', () => {
     const ui = mount({ message: 'Saved' });
     expect(ui.getAllByRole('button').map(button => ui.getSemantics(button).label)).toEqual(['Dismiss']);
