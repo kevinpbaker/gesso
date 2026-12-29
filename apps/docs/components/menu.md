@@ -99,11 +99,35 @@ Declare the items once, outside the component body. `Menu` takes no layout props
 | `Escape` | Closes the menu without choosing                      |
 | `Right`  | Opens the highlighted item's submenu                  |
 | `Left`   | In a submenu, closes it                               |
+| A letter | The next item it starts, except in a searchable menu  |
 
 - **Focus:** the menu takes focus and traps it while open. The arrows move a highlight, not focus. Under `textDirection="rtl"`, Left opens a submenu and Right goes back.
+- **Other plain keys:** the menu keeps them, `Delete` and `Backspace` among them, so a shortcut of the page behind it does not run. A key held with Command, Control or Option goes on to the page.
 - **Screen reader:** the menu is a `menu` named by `label`, and each row a `menuitem` named by its label. Outside a searchable menu, nothing announces which row the arrows reached; a searchable menu's field names it as its `activeDescendant`.
 - **Placement:** the menu takes the side `placement` asks for, flips when it would overflow the viewport, and shifts to stay on screen. A menu taller than the room scrolls inside its frame.
 - **Small width:** a menu is at least 160 px wide, and the overlay layer shifts it along the edge to keep it on screen.
+
+## Rows of your own
+
+`controlTokens.menu.row` gives every menu under a theme your application's own rows: their height, their text, where the labels start, and the colors of the highlighted one. Without it, rows are drawn as `compact` says.
+
+```ts
+const theme = withThemeExtension(lightTheme, controlTokens, {
+  ...controlTokens.defaults,
+  menu: {
+    background: 'background',
+    shadow: 'medium',
+    row: {
+      height: 30,
+      textStyle: 'label',
+      fontWeight: 600,
+      labelStart: 30,
+      highlighted: 'selectionBackground',
+      highlightedForeground: 'selectionForeground'
+    }
+  }
+});
+```
 
 ## When to use something else
 
