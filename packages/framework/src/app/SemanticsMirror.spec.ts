@@ -712,6 +712,14 @@ describe('SemanticsMirror', () => {
     ]);
   });
 
+  it('follows the canvas as the window resizes, an event whose target is the window and no node', () => {
+    const { doc, canvas, container } = setup();
+    canvas.getBoundingClientRect = () => ({ left: 8, top: 4, width: 640, height: 480 }) as DOMRect;
+    const resize = doc.defaultView.addEventListener.mock.calls.find(([type]) => type === 'resize')![1];
+    resize({ target: doc.defaultView });
+    expect([container.style.left, container.style.width, container.style.height]).toEqual(['8px', '640px', '480px']);
+  });
+
   describe('scroll containers', () => {
     const list = (rows: number, scrollY = 0): Partial<UiSemanticsUpdate> => ({
       patches: [

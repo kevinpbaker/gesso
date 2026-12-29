@@ -1617,6 +1617,11 @@ export class GessoRuntime {
     }
   }
 
+  /** @internal The interface is drawn at another UI scale: the views the page scrolls are told it (`ScrollSurfaces`). */
+  uiRescaled(): void {
+    this.scrollSurfaces.uiRescaled();
+  }
+
   /**
    * Resizes the surface and schedules a repaint.
    *

@@ -19,6 +19,7 @@ export {
   type ButtonTokens,
   type ControlRadiusTokens,
   type ControlTokens,
+  type MenuTokens,
   chartTokens,
   type ChartTokens
 } from './tokens';

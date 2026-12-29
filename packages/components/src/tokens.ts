@@ -2,6 +2,7 @@ import {
   defaultSpacing,
   defineThemeExtension,
   TOUCH_TARGET,
+  type UiBoxShadows,
   type UiThemeExtension,
   type UiTypographyRole
 } from 'gesso-core';
@@ -112,10 +113,19 @@ export interface ButtonTokens {
   readonly pressedOpacity: number;
 }
 
+/** What a menu's list is drawn on: `Menu`'s own box, a context menu's and a submenu's. */
+export interface MenuTokens {
+  /** A palette name. `surface`; a theme whose page is that colour too names another, so its menus stand off it. */
+  readonly background: string;
+  /** The shadow under it, by its name in the theme, or `[]` for none. */
+  readonly shadow: UiBoxShadows;
+}
+
 export interface ControlTokens {
   readonly radius: ControlRadiusTokens;
   readonly button: ButtonTokens;
   readonly field: FieldTokens;
+  readonly menu: MenuTokens;
 }
 
 /**
@@ -230,7 +240,8 @@ function tokensEqual(a: unknown, b: unknown): boolean {
 const DEFAULTS: ControlTokens = {
   radius: { field: 6, checkbox: 4, scroller: 6, sheet: 12 },
   button: { sizes: SIZES, paint: PAINT, hoveredOpacity: 0.88, pressedOpacity: 0.76 },
-  field: { minHeight: 32 }
+  field: { minHeight: 32 },
+  menu: { background: 'surface', shadow: [] }
 };
 
 /**

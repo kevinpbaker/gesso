@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { Box, Row, type CanvasHost } from 'gesso-core';
+import { Box, Column, Row, ScrollView, type CanvasHost } from 'gesso-core';
 import { RenderWorkerApp } from './renderRoot';
 import { createComponent } from '../../createComponent';
 import type { ComponentContext, Inputs } from '../../FunctionComponent';
@@ -115,5 +115,32 @@ describe('RenderWorkerApp UI scale', () => {
     // At half, the left box is 50 page pixels wide: 75 is in the right one.
     click(75, 20);
     expect(pressed).toEqual(['right', 'right']);
+  });
+
+  it('draws a list the page scrolls at the new scale too, where it was scrolled to', () => {
+    function App(_inputs: Inputs<{}>, ctx: ComponentContext) {
+      shell = ctx.inject(ShellService);
+      return ScrollView(
+        { width: 200, height: 200, surface: 'rows' },
+        Column({ width: 200, surfaceContent: true }, Box({ width: 200, height: 2000 }))
+      );
+    }
+    let shell: ShellService | null = null;
+    const { host, sent, send } = fakeWorkerGlobal();
+    new RenderWorkerApp(createComponent(App), host);
+    send({ type: 'init', canvas: mockCanvas() as unknown as OffscreenCanvas, width: 400, height: 300, dpr: 2 });
+    // Drawn at once, as the first frame here waits for the screen's.
+    send({ type: 'resize', width: 400, height: 300, dpr: 2 });
+    const commands = () =>
+      sent.flatMap(m => (m.type === 'surfaceCommand' && m.command.id === 'rows' ? [m.command] : []));
+    const seq = commands().reduce((last, each) => (each.kind === 'set' ? each.seq : last), 0);
+    send({ type: 'surfaceCamera', id: 'rows', camera: { x: 0, y: -300, scale: 1 }, moving: false, seq });
+
+    const before = commands().length;
+    shell!.setUiScale(1.5);
+    const after = commands().slice(before);
+    // A page whose limits stay at 1 holds the camera there, whatever it is set to.
+    expect(after.filter(each => each.kind === 'configure').at(-1)).toMatchObject({ minScale: 1.5, maxScale: 1.5 });
+    expect(after.filter(each => each.kind === 'set').at(-1)).toMatchObject({ camera: { x: 0, y: -450, scale: 1.5 } });
   });
 });

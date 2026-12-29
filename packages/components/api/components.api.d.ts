@@ -15,6 +15,7 @@ import {
   PaintSurface,
   Reactive,
   UiBorderRadiusValue,
+  UiBoxShadows,
   UiChild,
   UiColorValue,
   UiCursor,
@@ -120,10 +121,15 @@ interface ButtonTokens {
   readonly hoveredOpacity: number;
   readonly pressedOpacity: number;
 }
+interface MenuTokens {
+  readonly background: string;
+  readonly shadow: UiBoxShadows;
+}
 interface ControlTokens {
   readonly radius: ControlRadiusTokens;
   readonly button: ButtonTokens;
   readonly field: FieldTokens;
+  readonly menu: MenuTokens;
 }
 declare const controlTokens: UiThemeExtension<ControlTokens>;
 interface ChartTokens {
@@ -1593,6 +1599,7 @@ interface TooltipModifierOptions {
   text: string | (() => string);
   placement?: OverlayPlacement;
   delay?: number;
+  sharesEscape?: boolean;
 }
 declare function tooltip(ctx: ComponentContext, options: TooltipModifierOptions): UiModifier<TooltipArgs>;
 interface TooltipArgs extends TooltipModifierOptions {
@@ -2760,6 +2767,7 @@ export {
   type MenuBarSubmenu,
   type MenuItem,
   type MenuProps,
+  type MenuTokens,
   type MeterOptimum,
   type MeterProps,
   type NativeInputProps,

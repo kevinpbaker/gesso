@@ -419,6 +419,7 @@ function someTheme(pick: (limit: number) => number): UiTheme {
   return withThemeExtension(pick(2) === 0 ? lightTheme : darkTheme, controlTokens, {
     radius: { ...base.radius, field: pick(4), checkbox: pick(4), scroller: pick(4), sheet: pick(20) },
     field: { minHeight: 30 + pick(5) },
+    menu: base.menu,
     button: {
       ...base.button,
       hoveredOpacity: 0.5 + pick(4) / 10,
