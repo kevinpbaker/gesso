@@ -243,6 +243,8 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
             color: 'primary',
             role: 'button',
             label: action,
+            // Its words stay on one line: beside a long message it gave up its own width, and "Sign in" stood on two.
+            flexShrink: 0,
             onClick: act
           }),
         () => Row({ width: 0 })
