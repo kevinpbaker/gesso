@@ -710,6 +710,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private softDue: number | undefined = undefined;
   /** Whether the tile being walked drew a picture stretched, its zoom not settled (`paintPicture`). */
   private tileSoft = false;
+  /** Whether the tile being walked is painted again because its zoom has settled (`resharpen`). */
+  private tileSettled = false;
   /** The soonest a surface's zoom rests, and its layers and tiles are drawn at its scale (\`keptScale\`), for \`nextRepaint\`. */
   private restDue: number | undefined = undefined;
   /** Walking for a tile: rasterized subtrees shown as layers are cut out, and nothing goes to the frame. */
@@ -3995,7 +3997,10 @@ export class Canvas2DRenderer implements UiRenderer {
       return;
     }
     this.tileSoft = false;
+    this.tileSettled = tile.settled === true;
+    tile.settled = undefined;
     const bitmap = this.drawTile(content, camera, context, level, tile.ix, tile.iy, live);
+    this.tileSettled = false;
     if (!floor) {
       this.noteSoft(tile, context);
     }
@@ -4066,6 +4071,7 @@ export class Canvas2DRenderer implements UiRenderer {
       return;
     }
     const pending = this.pendingSurfaces();
+    const wasSoft = tile.softUntil;
     this.tileSoft = false;
     for (const dirty of parts) {
       const part = tilePart(dirty);
@@ -4086,6 +4092,11 @@ export class Canvas2DRenderer implements UiRenderer {
       }
     }
     this.noteSoft(tile, context);
+    if (tile.softUntil === undefined && wasSoft !== undefined) {
+      // The rest of the tile is as soft as it was.
+      tile.softUntil = wasSoft;
+      this.softDue = Math.min(this.softDue ?? Infinity, wasSoft);
+    }
   }
 
   /**
@@ -4121,14 +4132,17 @@ export class Canvas2DRenderer implements UiRenderer {
       set.scaleSince = now;
     }
     const held = (set.scaleSince ?? now) + PICTURE_SETTLE_MS;
+    let marked = 0;
     for (const tile of set.tiles.values()) {
       if (tile.softUntil === undefined) {
         continue;
       }
       tile.softUntil = Math.max(tile.softUntil, held);
-      if (now >= tile.softUntil) {
+      if (now >= tile.softUntil && marked < SHARPENED_A_FRAME) {
         tile.softUntil = undefined;
         tile.stale = true;
+        tile.settled = true;
+        marked++;
       } else {
         this.softDue = Math.min(this.softDue ?? Infinity, tile.softUntil);
       }
@@ -6537,9 +6551,17 @@ export class Canvas2DRenderer implements UiRenderer {
    */
   protected scaledFor(ctx: Canvas2DContext, source: ImageBitmap, width: number, height: number): ImageBitmap {
     const transform = ctx.getTransform?.();
-    const scaleX = transform === undefined ? this.surface.dpr : Math.hypot(transform.a, transform.b);
-    const scaleY = transform === undefined ? this.surface.dpr : Math.hypot(transform.c, transform.d);
-    return this.scaledImages.resolve(source, width * scaleX, height * scaleY);
+    const w = width * (transform === undefined ? this.surface.dpr : Math.hypot(transform.a, transform.b));
+    const h = height * (transform === undefined ? this.surface.dpr : Math.hypot(transform.c, transform.d));
+    // In a kept subtree the scale has settled already, as for a painter (`paintPicture`), and it is drawn there once.
+    const settled = this.tileSettled || this.rasterDepth > 0;
+    const drawn = this.scaledImages.resolve(source, w, h, settled);
+    if (this.tileMode && !settled && drawn === source && (source.width > 2 * w || source.height > 2 * h)) {
+      // Drawn straight from a source over twice its size, its lines break into black specks. A tile is painted once
+      // and kept, so the second draw that would have earned a copy never came: it is painted again once the zoom rests.
+      this.tileSoft = true;
+    }
+    return drawn;
   }
 
   /**
@@ -7791,6 +7813,8 @@ const PAINT_AHEAD = 4;
 const SCROLL_AHEAD_VIEWS = 1;
 /** As many, while the camera holds still and old tiles still show. */
 const PAINT_WHILE_REPLACING = 24;
+/** How many tiles a frame paints again for the soft pictures in them, once a zoom rests: each may shrink several from their whole size. */
+const SHARPENED_A_FRAME = 4;
 const PAINT_WHILE_MOVING_MS = 8;
 
 /** What a tile set paints this frame: a tile, and the live subtrees it is painted from (null for the content). */

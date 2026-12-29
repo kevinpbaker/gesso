@@ -4338,6 +4338,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private floorDue;
   private softDue;
   private tileSoft;
+  private tileSettled;
   private restDue;
   private tileMode;
   private tileInk;

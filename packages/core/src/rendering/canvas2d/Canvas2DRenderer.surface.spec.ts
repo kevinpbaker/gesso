@@ -1013,6 +1013,44 @@ describe('surfaceLive', () => {
     }
   });
 
+  it('paints a tile again with a picture shrunk past half, copied at its size, once the zoom rests', () => {
+    const picture = { width: 800, height: 400, close: () => {} } as unknown as ImageBitmap;
+    const node = graph.createNode('photo', UiNodeType.Box);
+    node.setProperty('position', 'absolute');
+    node.setProperty('left', 10);
+    node.setProperty('top', 60);
+    node.setProperty('width', 40);
+    node.setProperty('height', 20);
+    node.setProperty('image', picture);
+    const content = graph.getNode('content')!;
+    graph.appendChild(content, node);
+    graph.markDirty(content, DirtyFlags.Children);
+    let clock = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const drawnFrom = () =>
+      sent()
+        .filter(tile => !tile.live)
+        .flatMap(tile => tile.calls.filter(call => call.name === 'drawImage').map(call => call.args[0] === picture));
+    frame(clock);
+    sent();
+    // About a sixth of its 800 by 400: a plain draw leaves out most of its pixels. A zoom between two of the tiles'
+    // levels, so the tile is the first to ask for the picture at its size, and it is painted once.
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 3.3, scaleY: 3.3 }, DirtyFlags.Transform);
+    clock += 10;
+    frame(clock);
+    expect(drawnFrom()).toContain(true);
+    expect(renderer.nextRepaint()).toBeDefined();
+    clock += PICTURE_SETTLE_MS;
+    frame(clock);
+    const again = drawnFrom();
+    expect(again.length).toBeGreaterThan(0);
+    expect(again).not.toContain(true);
+    // Then none waits.
+    clock += PICTURE_SETTLE_MS;
+    frame(clock);
+    expect(sent().filter(tile => !tile.live)).toEqual([]);
+  });
+
   it('paints again only the tiles a picture turned in depth reaches, once it has settled', () => {
     const pictures = new FakePaintCanvases();
     paintPictures.setCanvasFactory(pictures.create);
