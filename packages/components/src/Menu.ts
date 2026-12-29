@@ -7,7 +7,8 @@ import {
   type Inputs,
   themeTokenCell,
   FocusService,
-  ScrollService
+  ScrollService,
+  type ThemeTokenCell
 } from 'gesso-framework';
 import {
   autoFocus,
@@ -21,16 +22,18 @@ import {
   type MotionStateInput,
   type UiChild,
   type UiElement,
+  type UiFontWeight,
   type UiKeyboardEvent,
   type UiNode,
-  type UiTextChangeEvent
+  type UiTextChangeEvent,
+  type UiTypographyRole
 } from 'gesso-core';
 import { fuzzyMatch, matchSpans } from './fuzzy';
 import { CONTROL_FOCUS_RING, CONTROL_INTERACTION, keymap, menuBadge } from './internals';
 import { useOverlay, type OverlayPlacement } from './overlay';
 import { anchoredMotion, overlayMotion } from './overlayMotion';
 import { orWord, wordsFor } from './messages';
-import { controlTokens } from './tokens';
+import { controlTokens, type ControlTokens, type MenuRowTokens } from './tokens';
 
 export interface MenuItem {
   readonly value: string;
@@ -271,6 +274,8 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
   const close = (): void => {
     if (overlay.isOpen() && !moves.leaving) {
       release();
+      // On its way out it takes no press, and an application that asks which menus are open hears it is none.
+      overlay.leave(true);
       moves.leave(() => overlay.hide());
     }
   };
@@ -282,6 +287,34 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
   };
 
   const step = (delta: number): void => moveTo(seek(active.value + delta, delta));
+
+  /**
+   * A character typed in a menu with no search field: the next item
+   * whose label starts with it, round to the first, as a system's menus
+   * do. The key is the menu's whether an item starts with it or not:
+   * the menu holds the keyboard, and an application's shortcut for a
+   * bare letter, or for Delete, would act on the page behind it.
+   */
+  const typed = (event: UiKeyboardEvent): void => {
+    const { alt, ctrl, meta } = event.modifiers;
+    if (event.defaultPrevented || alt || ctrl || meta) return;
+    const character = [...event.key].length === 1 && event.key !== ' ';
+    if (!character && event.key !== 'Backspace' && event.key !== 'Delete') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!character) return;
+    const items = listedItems();
+    const wanted = event.key.toLowerCase();
+    for (let moved = 1; moved <= items.length; moved += 1) {
+      const index = (active.value + moved + items.length) % items.length;
+      const item = items[index];
+      if (item.disabled !== true && item.label.toLowerCase().startsWith(wanted)) {
+        if (sub.value !== null) sub.next(null);
+        moveTo(index);
+        return;
+      }
+    }
+  };
 
   /** The pointer on an item: the highlight follows it, as the keys move it, and its submenu opens (another's closes). */
   const pointAt = (index: number): void => {
@@ -488,7 +521,8 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
               compact,
               checks,
               entry.positions,
-              text === '' && !atFoot
+              text === '' && !atFoot,
+              tokens
             )
           ]
         : []
@@ -517,6 +551,7 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
           if (sideways(event)) return;
           if (searchable && query.value === '') ends(event);
           keys(event);
+          if (!searchable) typed(event);
         }
       },
       ...(searchable ? [field()] : []),
@@ -618,6 +653,7 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
   inputs.open.subscribe(isOpen => {
     if (isOpen === true && overlay.isOpen() && moves.leaving) {
       // Opened again while it was leaving: it turns round where it is.
+      overlay.leave(false);
       moves.turnBack();
       trap();
     } else if (isOpen === true && !overlay.isOpen()) {
@@ -676,21 +712,37 @@ function row(
   track: (index: number, node: UiNode, present: boolean) => void,
   compact: boolean,
   checks: boolean,
-  positions: readonly number[] = NO_POSITIONS,
-  rules = true
+  positions: readonly number[],
+  rules: boolean,
+  tokens: ThemeTokenCell<ControlTokens>
 ): UiElement {
   let mounted: UiNode | null = null;
   const nested = item.items !== undefined;
   const trailing = nested ? '›' : item.shortcut;
   const badge = item.badge ?? '';
+  /** A value of the theme's own rows (`MenuTokens.row`), or what the library draws without them. */
+  const drawn = <T>(own: (row: MenuRowTokens) => T, otherwise: T): Observable<T> =>
+    tokens.select(t => (t.menu.row === undefined ? otherwise : own(t.menu.row)));
+  const textStyle = drawn<UiTypographyRole | undefined>(own => own.textStyle, compact ? 'bodySmall' : undefined);
+  // Without rows of the theme's own the weight is the text style's: unset, which the property's type has no word for.
+  const fontWeight = drawn<UiFontWeight | undefined>(own => own.fontWeight, undefined) as Observable<UiFontWeight>;
+  const highlighted = (own: (row: MenuRowTokens) => string, otherwise: string, rest: string): Observable<string> =>
+    combineLatest([active, drawn(own, otherwise)]).pipe(map(([current, here]) => (current === index ? here : rest)));
   const color =
-    item.disabled === true ? 'controlForegroundDisabled' : item.danger === true ? 'danger' : 'controlForeground';
+    item.disabled === true
+      ? 'controlForegroundDisabled'
+      : item.danger === true
+        ? 'danger'
+        : highlighted(own => own.highlightedForeground, 'controlForeground', 'controlForeground');
   const text = Text({
     // What a search matched, drawn strong.
-    ...(positions.length === 0 ? { text: item.label, color } : { spans: matchSpans(item.label, positions, color) }),
+    ...(positions.length === 0
+      ? { text: item.label, color }
+      : { spans: matchSpans(item.label, positions, typeof color === 'string' ? color : 'controlForeground') }),
     selectable: false,
     flex: 1,
-    ...(compact ? { textStyle: 'bodySmall' } : {})
+    textStyle,
+    fontWeight
   });
   const command = Row(
     {
@@ -709,10 +761,14 @@ function row(
       flexShrink: 0,
       modifiers: [CONTROL_INTERACTION],
       cursor: 'pointer',
-      ...(compact ? { paddingLeft: 8, paddingRight: 8, paddingTop: 4, paddingBottom: 4 } : { padding: 8 }),
+      height: drawn<number | undefined>(own => own.height, undefined),
+      y: drawn<'center' | undefined>(() => 'center', undefined),
+      paddingLeft: checks ? 8 : drawn(own => own.labelStart, 8),
+      paddingRight: 8,
+      paddingY: drawn(() => 0, compact ? 4 : 8),
       borderRadius: 4,
       disabled: item.disabled === true,
-      backgroundColor: active.pipe(map(current => (current === index ? 'controlBackgroundHovered' : 'transparent'))),
+      backgroundColor: highlighted(own => own.highlighted, 'controlBackgroundHovered', 'transparent'),
       role: item.checked === undefined ? 'menuitem' : 'menuitemcheckbox',
       label: item.shortcut === undefined || nested ? item.label : `${item.label}, ${item.shortcut}`,
       ...(badge === '' ? {} : { description: badge }),
@@ -736,9 +792,10 @@ function row(
               text: item.checked === true ? '✓' : '',
               color: 'controlForeground',
               selectable: false,
-              width: 12,
+              // With the row's 8 before it and the gap of 6 after.
+              width: drawn(own => own.labelStart - 14, 12),
               flexShrink: 0,
-              ...(compact ? { textStyle: 'bodySmall' } : {})
+              textStyle
             }),
             text
           )
@@ -753,7 +810,8 @@ function row(
             color: item.disabled === true ? 'controlForegroundDisabled' : 'textMuted',
             selectable: false,
             flexShrink: 0,
-            ...(compact ? { textStyle: 'bodySmall' } : {})
+            textStyle,
+            fontWeight
           })
         ]),
     // The tag at the row's end, after the shortcut, so a menu's tags stand in one column at its edge.

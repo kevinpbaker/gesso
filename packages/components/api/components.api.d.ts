@@ -19,6 +19,7 @@ import {
   UiChild,
   UiColorValue,
   UiCursor,
+  UiFontWeight,
   UiInputMode,
   UiKeyboardEvent,
   UiLength,
@@ -124,6 +125,15 @@ interface ButtonTokens {
 interface MenuTokens {
   readonly background: string;
   readonly shadow: UiBoxShadows;
+  readonly row?: MenuRowTokens;
+}
+interface MenuRowTokens {
+  readonly height: number;
+  readonly textStyle: UiTypographyRole;
+  readonly fontWeight: UiFontWeight;
+  readonly labelStart: number;
+  readonly highlighted: string;
+  readonly highlightedForeground: string;
 }
 interface ControlTokens {
   readonly radius: ControlRadiusTokens;
@@ -2769,6 +2779,7 @@ export {
   type MenuBarSubmenu,
   type MenuItem,
   type MenuProps,
+  type MenuRowTokens,
   type MenuTokens,
   type MeterOptimum,
   type MeterProps,

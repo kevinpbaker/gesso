@@ -4,6 +4,7 @@ import {
   TOUCH_TARGET,
   type UiBoxShadows,
   type UiThemeExtension,
+  type UiFontWeight,
   type UiTypographyRole
 } from 'gesso-core';
 
@@ -119,6 +120,22 @@ export interface MenuTokens {
   readonly background: string;
   /** The shadow under it, by its name in the theme, or `[]` for none. */
   readonly shadow: UiBoxShadows;
+  /** Its rows, for an application whose own menus have a look of their own. Left out, they are as `compact` says. */
+  readonly row?: MenuRowTokens;
+}
+
+/** How a menu's rows are drawn, `compact` or not. */
+export interface MenuRowTokens {
+  readonly height: number;
+  readonly textStyle: UiTypographyRole;
+  /** Of the label, and of the shortcut at the row's end. */
+  readonly fontWeight: UiFontWeight;
+  /** Where every label starts, from the row's own edge: room for a check or a glyph, whether a row has one or not. */
+  readonly labelStart: number;
+  /** A palette name: the ground of the row the pointer or the keys are on. */
+  readonly highlighted: string;
+  /** A palette name: that row's label. */
+  readonly highlightedForeground: string;
 }
 
 export interface ControlTokens {

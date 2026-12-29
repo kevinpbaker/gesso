@@ -534,6 +534,8 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
     if (restore && focus.focused.value !== trigger) {
       focus.focus(trigger);
     }
+    // As a menu says it: open, for whoever asks, until it is asked to go.
+    overlay.leave(true);
     moves.leave(() => {
       overlay.hide();
       hiding = false;
@@ -548,6 +550,7 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
     const wanted = mounted && open.current() && !disabled.value;
     if (wanted && overlay.isOpen() && moves.leaving) {
       // Opened again while it was leaving: it turns round where it is.
+      overlay.leave(false);
       moves.turnBack();
       hiding = false;
     } else if (wanted && !overlay.isOpen()) {
