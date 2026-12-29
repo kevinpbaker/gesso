@@ -150,8 +150,10 @@ const SHELL_BUDGET = 21_000;
  * took it from 260.0 to 251.7. `svgPaint` and `parseSvg` still come from
  * the root barrel for code that wants them at once, and the package
  * build keeps them in a file of their own.
+ * Raised to 256.5 alone for pictures shrunk past half, smooth where they are
+ * painted once (2026-12-29): it stood within 0.1 of 256 before.
  */
-const WORKER_BUDGET = 256_000;
+const WORKER_BUDGET = 256_500;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed

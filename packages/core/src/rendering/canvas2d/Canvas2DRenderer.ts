@@ -6487,11 +6487,6 @@ export class Canvas2DRenderer implements UiRenderer {
     // converting each decoded frame once rather than on every draw.
     const still = video === undefined ? paint.image : undefined;
     const drawn = still === undefined || still === null ? source : this.scaledFor(ctx, still, rect.width, rect.height);
-    if (this.tileMode && drawn === still && this.skipsPixels(ctx, still, rect.width, rect.height)) {
-      // Drawn straight from a source many times its size, its lines break into black specks. A tile is painted once
-      // and kept, so the second draw that would have earned a copy never came: it is painted again once the zoom rests.
-      this.tileSoft = true;
-    }
     if (!overflows && !rounded) {
       ctx.drawImage(drawn, rect.x, rect.y, rect.width, rect.height);
       return;
@@ -6556,22 +6551,17 @@ export class Canvas2DRenderer implements UiRenderer {
    */
   protected scaledFor(ctx: Canvas2DContext, source: ImageBitmap, width: number, height: number): ImageBitmap {
     const transform = ctx.getTransform?.();
-    const scaleX = transform === undefined ? this.surface.dpr : Math.hypot(transform.a, transform.b);
-    const scaleY = transform === undefined ? this.surface.dpr : Math.hypot(transform.c, transform.d);
+    const w = width * (transform === undefined ? this.surface.dpr : Math.hypot(transform.a, transform.b));
+    const h = height * (transform === undefined ? this.surface.dpr : Math.hypot(transform.c, transform.d));
     // In a kept subtree the scale has settled already, as for a painter (`paintPicture`), and it is drawn there once.
-    return this.scaledImages.resolve(source, width * scaleX, height * scaleY, this.tileSettled || this.rasterDepth > 0);
-  }
-
-  /** Whether a picture drawn at this size is shrunk by more than half, past which a plain draw leaves out source pixels. */
-  private skipsPixels(ctx: Canvas2DContext, source: ImageBitmap, width: number, height: number): boolean {
-    if (this.tileSettled || this.rasterDepth > 0) {
-      // No copy could be made, now or later.
-      return false;
+    const settled = this.tileSettled || this.rasterDepth > 0;
+    const drawn = this.scaledImages.resolve(source, w, h, settled);
+    if (this.tileMode && !settled && drawn === source && (source.width > 2 * w || source.height > 2 * h)) {
+      // Drawn straight from a source over twice its size, its lines break into black specks. A tile is painted once
+      // and kept, so the second draw that would have earned a copy never came: it is painted again once the zoom rests.
+      this.tileSoft = true;
     }
-    const transform = ctx.getTransform?.();
-    const scaleX = transform === undefined ? this.surface.dpr : Math.hypot(transform.a, transform.b);
-    const scaleY = transform === undefined ? this.surface.dpr : Math.hypot(transform.c, transform.d);
-    return source.width > 2 * width * scaleX || source.height > 2 * height * scaleY;
+    return drawn;
   }
 
   /**
