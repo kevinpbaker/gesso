@@ -126,8 +126,16 @@ export function ColorPicker(inputs: Inputs<ColorPickerProps>, _ctx: ComponentCon
   const opacity = new BehaviorSubject(start.opacity);
   /** The colour now, as it is reported, for the swatch; apart from the field's text, which may be on its way to one. */
   const color = new BehaviorSubject(write(start.solid, start.opacity));
+  // The field writes a colour the way it was given: in capitals unless it had
+  // small letters, and an opacity's two digits only when it is see-through.
+  let capitals = hasCapitals(inputs.value?.value ?? '');
+  const shown = (solid: string, opaque: number): string => {
+    const hex = write(solid, opaque);
+    const short = alpha && hex.endsWith('ff') ? solid : hex;
+    return capitals ? short.toUpperCase() : short;
+  };
   /** The field's text. */
-  const draft = new BehaviorSubject(color.value);
+  const draft = new BehaviorSubject(shown(start.solid, start.opacity));
   const square = new BehaviorSubject<LayoutBox>({ x: 0, y: 0, width: 0, height: 0 });
   const bar = new BehaviorSubject<LayoutBox>({ x: 0, y: 0, width: 0, height: 0 });
   const strip = new BehaviorSubject<LayoutBox>({ x: 0, y: 0, width: 0, height: 0 });
@@ -146,14 +154,16 @@ export function ColorPicker(inputs: Inputs<ColorPickerProps>, _ctx: ComponentCon
       hsv.next(hsvOfHex(parsed.solid));
       opacity.next(parsed.opacity);
       color.next(normal);
-      draft.next(normal);
+      capitals = hasCapitals(value);
+      draft.next(shown(parsed.solid, parsed.opacity));
     }
   });
 
   const report = (): void => {
-    const hex = write(hexOfHsv(hsv.value), opacity.value);
+    const solid = hexOfHsv(hsv.value);
+    const hex = write(solid, opacity.value);
     color.next(hex);
-    draft.next(hex);
+    draft.next(shown(solid, opacity.value));
     reported = hex;
     inputs.onChange.value?.(hex);
   };
@@ -486,6 +496,11 @@ function parseHexAlpha(text: string): Solid | null {
   const digits = (short ? [...match[1]].map(digit => digit + digit).join('') : match[1]).toLowerCase();
   const opacity = digits.length === 8 ? Number.parseInt(digits.slice(6), 16) / 255 : 1;
   return { solid: `#${digits.slice(0, 6)}`, opacity };
+}
+
+/** Whether a colour is written in capitals, `#2C4058`, or in digits alone, which go with both. */
+function hasCapitals(hex: string): boolean {
+  return hex !== '' && !/[a-f]/.test(hex);
 }
 
 /** An opacity, 0 to 1, as the two hex digits it takes at the end of `#rrggbbaa`. */
