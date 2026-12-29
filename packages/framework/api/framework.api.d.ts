@@ -5174,6 +5174,7 @@ declare class SurfaceView {
   get camera(): SurfaceCamera;
   set(camera: SurfaceCamera): void;
   configure(options: Partial<SurfaceOptions>): void;
+  resend(): void;
   beginDrag(): void;
   receive(camera: SurfaceCamera, moving: boolean, seq: number): boolean;
   replay(): SurfaceCommand[];
@@ -6127,6 +6128,7 @@ declare class GessoRuntime {
   private surfaceRestored;
   private requestRepaint;
   private fontsChanged;
+  uiRescaled(): void;
   resize(width: number, height: number, dpr?: number): void;
   onFrame(listener: ((metrics: FrameMetrics) => void) | null): void;
   noteInput(at: number | undefined): void;
