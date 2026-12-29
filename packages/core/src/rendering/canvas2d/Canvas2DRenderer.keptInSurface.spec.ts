@@ -26,7 +26,8 @@ describe('a rasterize node in a surface', () => {
     vi.unstubAllGlobals();
   });
 
-  it("cuts a rounded clip in its kept pixels as one that is seen, though the surface's walk is unseen", () => {
+  /** Draws a card in a kept column of a surface until its pixels are kept, a picture in it if given. */
+  function drawKept(image?: ImageBitmap): void {
     vi.stubGlobal(
       'OffscreenCanvas',
       class {
@@ -45,16 +46,6 @@ describe('a rasterize node in a surface', () => {
         }
       }
     );
-    const opened: { inRaster: boolean; unseen: boolean }[] = [];
-    const prototype = Canvas2DRenderer.prototype as unknown as {
-      openCovered(this: { rasterDepth: number; unseenDepth: number }, ...args: unknown[]): unknown;
-    };
-    const original = prototype.openCovered;
-    vi.spyOn(prototype, 'openCovered').mockImplementation(function (this: never, ...args: unknown[]) {
-      const renderer = this as { rasterDepth: number; unseenDepth: number };
-      opened.push({ inRaster: renderer.rasterDepth > 0, unseen: renderer.unseenDepth > 0 });
-      return original.apply(renderer, args);
-    });
     const graph = new UiGraph();
     const engine = new LayoutEngine(new CharacterCountTextMeasurer());
     const main = new RecordingCanvasContext({ transform: true });
@@ -84,6 +75,9 @@ describe('a rasterize node in a surface', () => {
     inside.setProperty('width', 200);
     inside.setProperty('height', 100);
     inside.setProperty('backgroundColor', '#2f6fb3');
+    if (image !== undefined) {
+      inside.setProperty('image', image);
+    }
     graph.appendChild(card, inside);
     graph.appendChild(kept, card);
     graph.appendChild(content, kept);
@@ -110,6 +104,38 @@ describe('a rasterize node in a surface', () => {
       renderer.takeSurfaceUpdate!(engine);
     }
     expect(rasters.keptFor(kept)).toBeDefined();
+  }
+
+  it("cuts a rounded clip in its kept pixels as one that is seen, though the surface's walk is unseen", () => {
+    const opened: { inRaster: boolean; unseen: boolean }[] = [];
+    const prototype = Canvas2DRenderer.prototype as unknown as {
+      openCovered(this: { rasterDepth: number; unseenDepth: number }, ...args: unknown[]): unknown;
+    };
+    const original = prototype.openCovered;
+    vi.spyOn(prototype, 'openCovered').mockImplementation(function (this: never, ...args: unknown[]) {
+      const renderer = this as { rasterDepth: number; unseenDepth: number };
+      opened.push({ inRaster: renderer.rasterDepth > 0, unseen: renderer.unseenDepth > 0 });
+      return original.apply(renderer, args);
+    });
+    drawKept();
     expect(opened).toContainEqual({ inRaster: true, unseen: false });
+  });
+
+  it('draws a picture far larger than its box from a copy at its size, though it is drawn there once', () => {
+    const picture = { width: 2000, height: 1000, close: () => {} } as unknown as ImageBitmap;
+    const drawn: boolean[] = [];
+    const prototype = Canvas2DRenderer.prototype as unknown as {
+      scaledFor(this: { rasterDepth: number }, ...args: unknown[]): unknown;
+    };
+    const original = prototype.scaledFor;
+    vi.spyOn(prototype, 'scaledFor').mockImplementation(function (this: never, ...args: unknown[]) {
+      const copy = original.apply(this, args);
+      if ((this as { rasterDepth: number }).rasterDepth > 0) {
+        drawn.push(copy !== picture);
+      }
+      return copy;
+    });
+    drawKept(picture);
+    expect(drawn[0]).toBe(true);
   });
 });

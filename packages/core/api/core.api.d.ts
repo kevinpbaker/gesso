@@ -4338,6 +4338,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private floorDue;
   private softDue;
   private tileSoft;
+  private tileSettled;
   private restDue;
   private tileMode;
   private tileInk;
@@ -4535,6 +4536,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private paintImage;
   protected paintPicture(ctx: Canvas2DContext, node: UiNode, rec: LayoutRecord, context: RenderContext): void;
   protected scaledFor(ctx: Canvas2DContext, source: ImageBitmap, width: number, height: number): ImageBitmap;
+  private skipsPixels;
   private paintBorder;
   private paintDashedRoundedBorder;
   private paintDashedSquareBorder;

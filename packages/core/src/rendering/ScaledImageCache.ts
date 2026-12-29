@@ -170,8 +170,13 @@ export class ScaledImageCache {
    * sizes came from. A copy is a resample of the same pixels, so the
    * picture is the same either way; only which of the two resamples
    * runs this frame differs.
+   *
+   * `settled` makes the copy at the first ask, as for a still: the size
+   * is known to hold, and it may not be asked for again (a tile painted
+   * once a zoom has come to rest, and then kept).
    */
-  resolve(source: ImageBitmap, width: number, height: number): ImageBitmap {
+  resolve(source: ImageBitmap, width: number, height: number, settled = false): ImageBitmap {
+    const framesBeforeCopy = settled ? 1 : this.framesBeforeCopy;
     if (!this.enabled) {
       return source;
     }
@@ -190,7 +195,7 @@ export class ScaledImageCache {
     if (entry === undefined) {
       entry = { source, bitmap: null, width: w, height: h, stable: 1 };
       this.insert(key, entry);
-      if (this.framesBeforeCopy > 1) {
+      if (framesBeforeCopy > 1) {
         return source;
       }
     } else {
@@ -204,7 +209,7 @@ export class ScaledImageCache {
       }
       entry.stable++;
     }
-    if (entry.stable < this.framesBeforeCopy) {
+    if (entry.stable < framesBeforeCopy) {
       return source;
     }
     const copy = this.copy(source, w, h);

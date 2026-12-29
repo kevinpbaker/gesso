@@ -73,6 +73,8 @@ export interface SurfaceTile {
    * the picture is made at the scale it lands at. Unset when it is sharp.
    */
   softUntil?: number;
+  /** Whether it is painted again for that, the zoom settled: its pictures are made at their size now, not at a second draw. */
+  settled?: boolean;
 }
 
 /** Where a surface's content node lies in layout, which its tiles' units start from. */
