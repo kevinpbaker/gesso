@@ -664,6 +664,18 @@ interface ScreenWay {
 /** The way out above the root: nothing moved, nothing transformed. */
 const UNMOVED: ScreenWay = { map: IDENTITY, transformed: false };
 
+/**
+ * The most a child may take on an axis it is not made to fill.
+ *
+ * Equal limits mean a forced size, so a container with no room left (its
+ * padding used up its height) told a centred child to be 0 high, and what
+ * the child held was lost. As in CSS it only has no room there, and runs
+ * over as it does with a pixel of room. The smallest number says so.
+ */
+function looseLimit(room: number): number {
+  return room === 0 ? Number.MIN_VALUE : room;
+}
+
 /** The ways out `LayoutEngine.screenBoxVia` has worked out in one pass, by node: `new Map()` to start one. */
 export type ScreenWays = Map<UiNode, ScreenWay>;
 
@@ -2881,9 +2893,9 @@ export class LayoutEngine {
         this.ask(
           cRec,
           alignX === CrossAxisAlignment.Stretch ? availableWidth : 0,
-          availableWidth,
+          alignX === CrossAxisAlignment.Stretch ? availableWidth : looseLimit(availableWidth),
           alignY === CrossAxisAlignment.Stretch ? availableHeight : 0,
-          availableHeight
+          alignY === CrossAxisAlignment.Stretch ? availableHeight : looseLimit(availableHeight)
         )
       );
       const x =
@@ -2995,7 +3007,13 @@ export class LayoutEngine {
       this.percentBase = { width: areaWidth, height: availableHeight };
       this.measure(
         placement.item,
-        this.ask(cRec, alignX === CrossAxisAlignment.Stretch ? width : 0, width, 0, Infinity)
+        this.ask(
+          cRec,
+          alignX === CrossAxisAlignment.Stretch ? width : 0,
+          alignX === CrossAxisAlignment.Stretch ? width : looseLimit(width),
+          0,
+          Infinity
+        )
       );
       const height = cRec.measuredHeight + cRec.marginTop + cRec.marginBottom;
       return { start: placement.rowStart, end: placement.rowEnd, contribution: { min: height, max: height } };
@@ -3675,8 +3693,8 @@ export class LayoutEngine {
     const mainMin = mainTight ?? 0;
     const mainMax = mainTight ?? Infinity;
     return row
-      ? this.ask(cRec, mainMin, mainMax, crossTight ? crossMax : 0, crossMax)
-      : this.ask(cRec, crossTight ? crossMax : 0, crossMax, mainMin, mainMax);
+      ? this.ask(cRec, mainMin, mainMax, crossTight ? crossMax : 0, crossTight ? crossMax : looseLimit(crossMax))
+      : this.ask(cRec, crossTight ? crossMax : 0, crossTight ? crossMax : looseLimit(crossMax), mainMin, mainMax);
   }
 
   /** What a stretched item is asked: its final main size, and its line's cross size less its margins. */
@@ -4125,9 +4143,9 @@ export class LayoutEngine {
     return this.ask(
       cRec,
       stretchX ? availableWidth : 0,
-      stretchX ? availableWidth : content.maxWidth,
+      stretchX ? availableWidth : looseLimit(content.maxWidth),
       stretchY ? availableHeight : 0,
-      stretchY ? availableHeight : content.maxHeight
+      stretchY ? availableHeight : looseLimit(content.maxHeight)
     );
   }
 
@@ -4180,9 +4198,10 @@ export class LayoutEngine {
       const crossTight = crossDefinite !== undefined && align === CrossAxisAlignment.Stretch && !explicitCross;
       const childMarginCross = vertical ? cRec.marginLeft + cRec.marginRight : cRec.marginTop + cRec.marginBottom;
       const crossLimit = Math.max(0, (vertical ? content.maxWidth : content.maxHeight) - childMarginCross);
+      const crossMost = crossTight ? crossLimit : looseLimit(crossLimit);
       const childBase = vertical
-        ? this.ask(cRec, crossTight ? crossLimit : 0, crossLimit, 0, Infinity)
-        : this.ask(cRec, 0, Infinity, crossTight ? crossLimit : 0, crossLimit);
+        ? this.ask(cRec, crossTight ? crossLimit : 0, crossMost, 0, Infinity)
+        : this.ask(cRec, 0, Infinity, crossTight ? crossLimit : 0, crossMost);
       cRec.contentMatters = contentMatters;
       this.measure(child, childBase);
       cRec.relayoutBoundary =
