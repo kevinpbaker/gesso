@@ -1155,6 +1155,8 @@ interface ToastProps {
   dismissible?: boolean;
   action?: string;
   onAction?: () => void;
+  secondAction?: string;
+  onSecondAction?: () => void;
   placement?: ToastPlacement;
   offset?: number;
   maxWidth?: number;

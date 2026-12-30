@@ -1,4 +1,4 @@
-import { distinctUntilChanged, map, skip } from 'rxjs';
+import { distinctUntilChanged, map, skip, type Observable } from 'rxjs';
 
 import { AnimationService, FocusService, input, show, type ComponentContext, type Inputs } from 'gesso-framework';
 import {
@@ -60,6 +60,13 @@ export interface ToastProps {
   action?: string;
   onAction?: () => void;
   /**
+   * A second button, after `action`: "Show", for where the thing the
+   * notice is about has gone. Pressing it calls `onSecondAction` and
+   * closes the toast.
+   */
+  secondAction?: string;
+  onSecondAction?: () => void;
+  /**
    * Which part of the bottom edge it's pinned to. `bottom-start` is the
    * corner a line of text starts from, and `bottom-end` the one it ends
    * at: the left and the right in left-to-right text, the other way
@@ -103,6 +110,7 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
   const duration = input(inputs.duration, 4000);
   const dismissible = input(inputs.dismissible, true);
   const action = input(inputs.action, '');
+  const secondAction = input(inputs.secondAction, '');
   const placement = input(inputs.placement, 'bottom-start');
   const offset = input(inputs.offset, 24);
   const swipeable = input(inputs.swipeToDismiss, false);
@@ -168,6 +176,11 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
     close();
   };
 
+  const actSecond = (): void => {
+    inputs.onSecondAction.value?.();
+    close();
+  };
+
   // A new notice in a toast that is up: its own whole duration.
   ctx.effect(message.pipe(distinctUntilChanged(), skip(1)), () => {
     if (overlay.isOpen()) start();
@@ -183,6 +196,30 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
     const rtl = placeholder !== null && resolveString(placeholder, 'textDirection') === 'rtl';
     return (placement.value === 'bottom-start') !== rtl ? 'left' : 'right';
   };
+
+  /** One of the notice's buttons, there while it has words. */
+  const actionButton = (words: Observable<string>, press: () => void): UiChild =>
+    show(
+      words.pipe(map(text => text !== '')),
+      () =>
+        Button({
+          text: words,
+          paddingLeft: 8,
+          paddingRight: 8,
+          paddingTop: 4,
+          paddingBottom: 4,
+          borderRadius: 4,
+          textStyle: 'body',
+          fontWeight: 600,
+          color: 'primary',
+          role: 'button',
+          label: words,
+          // Its words stay on one line: beside a long message it gave up its own width, and "Sign in" stood on two.
+          flexShrink: 0,
+          onClick: press
+        }),
+      () => Row({ width: 0 })
+    );
 
   const body = (): UiChild =>
     Row(
@@ -228,27 +265,8 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
       }),
       // An ordinary button, so it's a tab stop after the screen's own
       // controls, like the ✕ beside it.
-      show(
-        action.pipe(map(text => text !== '')),
-        () =>
-          Button({
-            text: action,
-            paddingLeft: 8,
-            paddingRight: 8,
-            paddingTop: 4,
-            paddingBottom: 4,
-            borderRadius: 4,
-            textStyle: 'body',
-            fontWeight: 600,
-            color: 'primary',
-            role: 'button',
-            label: action,
-            // Its words stay on one line: beside a long message it gave up its own width, and "Sign in" stood on two.
-            flexShrink: 0,
-            onClick: act
-          }),
-        () => Row({ width: 0 })
-      ),
+      actionButton(action, act),
+      actionButton(secondAction, actSecond),
       show(
         dismissible,
         () =>

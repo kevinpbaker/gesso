@@ -83,6 +83,21 @@ describe('a toast with an action', () => {
     ).toBe(height('Saved'));
   });
 
+  it('has a second action after the first, each running its own', () => {
+    const [undone, went] = [vi.fn(), vi.fn()];
+    const ui = mount({
+      message: 'Moved 3 issues to Done',
+      action: 'Undo',
+      onAction: undone,
+      secondAction: 'Show',
+      onSecondAction: went
+    });
+    expect(ui.getAllByRole('button')).toHaveLength(3);
+    ui.fireEvent.click(ui.getByRole('button', { name: 'Show' }))!;
+    expect(went).toHaveBeenCalledTimes(1);
+    expect(undone).not.toHaveBeenCalled();
+  });
+
   it('has no action button without an action', () => {
     const ui = mount({ message: 'Saved' });
     expect(ui.getAllByRole('button').map(button => ui.getSemantics(button).label)).toEqual(['Dismiss']);
