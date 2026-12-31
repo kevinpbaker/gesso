@@ -631,9 +631,12 @@ export class GessoRuntime {
   /** Animates a wheel scroll; see `SmoothScroller`. */
   private readonly smoothScroller: SmoothScroller;
   /** Scroll containers the page scrolls, as surfaces; see `ScrollSurfaces`. */
-  private readonly scrollSurfaces = new ScrollSurfaces(surfaces, node =>
-    this.graph.markDirty(node, DirtyFlags.Transform)
-  );
+  private readonly scrollSurfaces = new ScrollSurfaces(surfaces, (node, byHand) => {
+    if (byHand) {
+      this.services.get(ScrollService).noteByHand(node);
+    }
+    this.graph.markDirty(node, DirtyFlags.Transform);
+  });
   /** Overlays moving on the page's frame rather than this thread's; see \`MotionLifts\`. */
   private readonly motionLifts = new MotionLifts(node => this.graph.markDirty(node, DirtyFlags.Paint));
   /** Brings a container with a `scrollSnapType` to rest on a snap point; see `ScrollSnapper`. */
@@ -4552,6 +4555,7 @@ export class GessoRuntime {
         // Every scroll a person makes comes through here, and none the
         // application makes: a container that snaps waits to settle.
         this.scrollSnapper.scrolled(node);
+        this.services.get(ScrollService).noteByHand(node);
         if (behavior === 'smooth') {
           // The smooth path adds to where the container is *going*, so
           // it needs the effective offset only as a starting point.

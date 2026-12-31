@@ -39,7 +39,13 @@ interface Synced {
   seen: number;
   /** The scale the boxes above draw it at (\`scaleAbove\`), the camera's: its offsets are this many CSS pixels each. */
   scale: number;
+  /** How far it scrolls, and when that last got less: the page then moves it to the end there is. */
+  reach: { readonly x: number; readonly y: number };
+  shortAt: number;
 }
+
+/** How long after a container's content got shorter a move to its end is the page's, and no person's. */
+const SHORTENED_MS = 500;
 
 /**
  * Scroll containers that are surfaces: scrolled by the page, on its own
@@ -66,8 +72,11 @@ export class ScrollSurfaces {
 
   constructor(
     private readonly registry: SurfaceRegistry,
-    /** Asks for a frame for a container whose offset the page moved: a property write alone asks for none. */
-    private readonly scrolled: (node: UiNode) => void
+    /**
+     * Asks for a frame for a container whose offset the page moved: a
+     * property write alone asks for none. `byHand`: a person moved it.
+     */
+    private readonly scrolled: (node: UiNode, byHand: boolean) => void
   ) {}
 
   /**
@@ -106,7 +115,7 @@ export class ScrollSurfaces {
         // Scrolled from the right, its offsets run below zero: not a camera the page's bounds can say.
         const allow = shown && x.min >= 0 && !kept.has(node);
         if (allowOwnSurface(node, allow)) {
-          this.scrolled(node);
+          this.scrolled(node, false);
         }
       }
       const id = surfaceIdOf(node);
@@ -174,8 +183,9 @@ export class ScrollSurfaces {
         kept.add(node);
       }
     }
+    // A field of one line is not one: its text goes sideways, by the caret, and is often a few pixels taller than its box.
     for (const node of layout.textScrollContainers?.() ?? []) {
-      if (wheels(node)) {
+      if (node.getProperty('multiline') !== false && wheels(node)) {
         keep(node);
       }
     }
@@ -235,16 +245,29 @@ export class ScrollSurfaces {
 
   private start(node: UiNode, id: string, record: LayoutRecord, scale: number): Synced {
     const view = this.registry.view(id, cameraAt(record.scrollX, record.scrollY, scale));
+    let synced: Synced | undefined = undefined as Synced | undefined;
     const subscription = view.camera$.subscribe(camera => {
       // Written only when it moved: a camera this sent comes back through here too. In layout pixels, the camera's
       // over its scale, which no pinch changes (\`configure\`).
       const x = writeOffset(node, 'scrollX', offsetOf(camera.x, camera.scale));
       const y = writeOffset(node, 'scrollY', offsetOf(camera.y, camera.scale));
       if (x || y) {
-        this.scrolled(node);
+        // Content got shorter, and the page went to the end there is: no person did.
+        const { reach, shortAt } = synced ?? { reach: { x: 0, y: 0 }, shortAt: -Infinity };
+        const atEnd =
+          offsetOf(camera.x, camera.scale) >= reach.x - 1 && offsetOf(camera.y, camera.scale) >= reach.y - 1;
+        this.scrolled(node, !(atEnd && performance.now() - shortAt < SHORTENED_MS));
       }
     });
-    const synced: Synced = { view, subscription, configured: '', seen: this.pass, scale };
+    synced = {
+      view,
+      subscription,
+      configured: '',
+      seen: this.pass,
+      scale,
+      reach: { x: 0, y: 0 },
+      shortAt: -Infinity
+    };
     this.synced.set(node, synced);
     return synced;
   }
@@ -259,6 +282,10 @@ export class ScrollSurfaces {
       return;
     }
     synced.configured = key;
+    if (rangeX < synced.reach.x || rangeY < synced.reach.y) {
+      synced.shortAt = performance.now();
+    }
+    synced.reach = { x: rangeX, y: rangeY };
     synced.view.configure({
       gestures: 'camera',
       minScale: scale,

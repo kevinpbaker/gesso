@@ -4770,8 +4770,11 @@ interface HeldInPlace {
 declare class ScrollService {
   private scroller;
   private holder;
+  private readonly byHand;
   setScroller(scroller: ((node: UiNode, padding: number) => void) | null): void;
   setHolder(holder: ((held: HeldInPlace) => () => void) | null): void;
+  scrolledByHandAt(container: UiNode): number;
+  noteByHand(container: UiNode): void;
   scrollIntoView(node: UiNode, padding?: number): void;
   keepInPlace(node: UiNode, options?: KeepInPlaceOptions): () => void;
 }
