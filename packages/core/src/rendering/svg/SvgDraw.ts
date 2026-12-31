@@ -641,7 +641,8 @@ function ellipse(cx: number, cy: number, rx: number, ry: number): Shape | null {
   if (rx <= 0 || ry <= 0) {
     return null;
   }
-  const d = `M${cx - rx} ${cy}A${rx} ${ry} 0 1 0 ${cx + rx} ${cy}` + `A${rx} ${ry} 0 1 0 ${cx - rx} ${cy}Z`;
+  // From the right-most point and clockwise, as SVG says: where a dash starts and which way it runs.
+  const d = `M${cx + rx} ${cy}A${rx} ${ry} 0 1 1 ${cx - rx} ${cy}` + `A${rx} ${ry} 0 1 1 ${cx + rx} ${cy}Z`;
   return { trace: surface => surface.path(d) };
 }
 
