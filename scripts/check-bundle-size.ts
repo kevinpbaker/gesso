@@ -193,8 +193,13 @@ const WORKER_BUDGET = 256_000;
  * over, to 301.6.
  * Lowered to 298 with `WORKER_BUDGET` when the SVG reader and painter
  * came to load on demand (2026-12-25), which took it from 301.8 to 293.4.
+ * Raised to 299 when four faults of a view the page scrolls were mended
+ * (2026-12-30): a run of text drawn in one call where advances are
+ * rounded, a caret's blink painted as its own box, a node made
+ * `surfaceLive` where it stands, and what moves on the frame of a scroll.
+ * Together they took it from 298.2, already over, to 298.7.
  */
-const INSTALLED_WORKER_BUDGET = 298_000;
+const INSTALLED_WORKER_BUDGET = 299_000;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string
