@@ -106,6 +106,14 @@ export class EditableTextModel {
    * visible from here and blinks from here, so typing keeps it lit.
    */
   blinkOrigin = 0;
+  /**
+   * How many of the node's dirty marks (`UiNode.dirtyMarks`) were for
+   * the caret's blink alone (`UiEditingController.blinkCaret`). A
+   * renderer that keeps the field's pixels takes the two apart to tell
+   * a frame in which only the caret went on or off: then the caret's
+   * own box is all that has to be painted again.
+   */
+  caretMarks = 0;
   /** The last `value` the host synchronised in; see `UiEditable`. */
   syncedValue: string | undefined = undefined;
 

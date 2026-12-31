@@ -126,6 +126,17 @@ export class UiNode {
   public propertyVersion = 0;
 
   /**
+   * Counts the times the graph marked this node dirty, whatever for.
+   *
+   * Dirty flags say what kind of change a node had, not how many nor
+   * from whom: a caret's blink and a colour written on the same frame
+   * are both `Paint`. Something that knows how many of a node's marks
+   * were its own (`EditableTextModel.caretMarks`) can tell from this
+   * that the node had no others.
+   */
+  public dirtyMarks = 0;
+
+  /**
    * Values a modifier has written over the element's own.
    *
    * Null until the first modifier writes, so a tree without modifiers

@@ -504,6 +504,31 @@ describe('GessoRuntime editing', () => {
     expect(runtime.input.editing.nextCaretChange(1000)).toBeDefined();
   });
 
+  it('counts the marks of the caret’s blink as the caret’s own, and no other', () => {
+    vi.useFakeTimers();
+    try {
+      const { press, type, tick, find, model } = mount(Column(EditableText({ value: 'ab' })));
+      const field = find(UiNodeType.EditableText);
+      press(100, 5);
+      tick();
+      // What marked the field besides its caret: what a renderer that keeps its pixels compares.
+      const others = (): number => field.dirtyMarks - model().caretMarks;
+      const before = others();
+      const blinks = model().caretMarks;
+      for (let i = 0; i < 3; i++) {
+        vi.advanceTimersByTime(600);
+        tick();
+      }
+      expect(model().caretMarks).toBeGreaterThan(blinks);
+      expect(others()).toBe(before);
+      type('c');
+      tick();
+      expect(others()).toBeGreaterThan(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('moves focus on with Tab and shows the text cursor over a field', () => {
     const { runtime, press, key, find, tick } = mount(
       Column({ gap: 10 }, EditableText({ value: 'ab' }), Button({ width: 40, height: 20 }))

@@ -139,11 +139,28 @@ describe('linesInBand', () => {
     expect(linesInBand(lines, { top: 5000, height: 50 }, plain)).toEqual([]);
   });
 
-  it('keeps every line where what shows is unknown, where shadows reach further, and of a short text', () => {
+  it('keeps every line where what shows is unknown, and where shadows reach further', () => {
     const shadow = { offsetX: 0, offsetY: 400, blurRadius: 0, color: { r: 0, g: 0, b: 0, a: 1 } };
     expect(linesInBand(lines, null, plain)).toBe(lines);
     expect(linesInBand(lines, { top: 0, height: 10 }, { ...plain, textShadows: [shadow] })).toBe(lines);
-    const few = lines.slice(0, 5);
-    expect(linesInBand(few, { top: 0, height: 10 }, plain)).toBe(few);
+  });
+
+  it('leaves out the lines of a short text that do not reach the band', () => {
+    // A paragraph of ten lines lies across several tiles of a scrolled view: each drew all ten.
+    const few = lines.slice(0, 10);
+    expect(numbers(linesInBand(few, { top: 40, height: 10 }, plain))).toEqual([3, 5]);
+    expect(linesInBand(few, { top: 500, height: 10 }, plain)).toEqual([]);
+    expect(linesInBand(few, { top: 0, height: 100 }, plain)).toBe(few);
+  });
+
+  it('asks each line of a short text by its own box, whatever its height', () => {
+    const uneven = [
+      { y: 0, height: 10 },
+      { y: 10, height: 60 },
+      { y: 70, height: 10 },
+      { y: 80, height: 10 }
+    ] as unknown as TextLinePlacement[];
+    // The tall second line reaches a band the first line's height would put three lines down.
+    expect(linesInBand(uneven, { top: 45, height: 5 }, plain)).toEqual([uneven[1]]);
   });
 });

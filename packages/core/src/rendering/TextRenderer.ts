@@ -145,8 +145,8 @@ export interface TextBand {
   height: number;
 }
 
-/** A paragraph this short is drawn whole: finding what shows costs more than drawing the rest. */
-const DRAWN_WHOLE = 16;
+/** A paragraph up to this long has each line asked whether it reaches the band; a longer one works it out from the first line's place and height. */
+const ASKED_BY_LINE = 16;
 
 /**
  * The lines whose glyphs can reach a band, of a paragraph `placeLines`
@@ -158,13 +158,18 @@ const DRAWN_WHOLE = 16;
  * widened by the largest font in the paragraph and by `SPILL`. A
  * paragraph with shadows is drawn whole: they reach as far as their
  * offsets say.
+ *
+ * A short paragraph was once drawn whole too, as cheaper than finding
+ * what shows. On a frame it is; in a view kept as tiles, a paragraph of
+ * ten lines lies across eight of them, and each tile, or the strip of
+ * one a caret's blink paints again, drew all ten to keep three or one.
  */
 export function linesInBand(
   lines: readonly TextLinePlacement[],
   band: TextBand | null,
   state: Pick<PaintState, 'fontSize' | 'spans' | 'textShadows'>
 ): readonly TextLinePlacement[] {
-  if (band === null || lines.length <= DRAWN_WHOLE || !(lines[0].height > 0) || state.textShadows.length > 0) {
+  if (band === null || lines.length <= 1 || !(lines[0].height > 0) || state.textShadows.length > 0) {
     return lines;
   }
   let reach = state.fontSize;
@@ -172,9 +177,23 @@ export function linesInBand(
     reach = Math.max(reach, span.fontSize ?? 0);
   }
   reach += SPILL;
+  const top = band.top - reach;
+  const bottom = band.top + band.height + reach;
+  if (lines.length <= ASKED_BY_LINE) {
+    // Each by its own box, so nothing is taken for granted of their heights: the first that reaches and the last.
+    let first = 0;
+    while (first < lines.length && lines[first].y + lines[first].height <= top) {
+      first++;
+    }
+    let end = lines.length;
+    while (end > first && lines[end - 1].y >= bottom) {
+      end--;
+    }
+    return first === 0 && end === lines.length ? lines : lines.slice(first, end);
+  }
   const { y, height } = lines[0];
-  const first = Math.max(0, Math.floor((band.top - reach - y) / height));
-  const end = Math.min(lines.length, Math.ceil((band.top + band.height + reach - y) / height));
+  const first = Math.max(0, Math.floor((top - y) / height));
+  const end = Math.min(lines.length, Math.ceil((bottom - y) / height));
   return first === 0 && end === lines.length ? lines : lines.slice(first, Math.max(first, end));
 }
 

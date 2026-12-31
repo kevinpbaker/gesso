@@ -649,6 +649,7 @@ export class UiGraph {
   public layoutMarks = 0;
 
   public markDirty(node: UiNode, flags: DirtyFlags): void {
+    node.dirtyMarks++;
     if ((flags & LAYOUT_MARKS) !== 0) {
       this.layoutMarks++;
     }

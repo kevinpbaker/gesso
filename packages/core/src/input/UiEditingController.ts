@@ -1122,6 +1122,20 @@ export class UiEditingController {
   }
 
   /**
+   * The caret's blink came due: has the focused field painted again, and
+   * counts the mark as the caret's own, so a renderer can tell that
+   * nothing else of the field changed (`EditableTextModel.caretMarks`).
+   */
+  blinkCaret(): void {
+    const node = this.focusedEditable;
+    if (node === null) {
+      return;
+    }
+    editorFor(node).caretMarks++;
+    this.host.markDirty(node, DirtyFlags.Paint);
+  }
+
+  /**
    * When the focused caret next toggles, or undefined when nothing
    * blinks: no focused editable, a composition in progress (the caret
    * holds), or a hidden page.

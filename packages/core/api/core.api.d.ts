@@ -1675,6 +1675,7 @@ declare class EditableTextModel {
   focused: boolean;
   version: number;
   blinkOrigin: number;
+  caretMarks: number;
   syncedValue: string | undefined;
   notifiedAnchor: number;
   notifiedFocus: number;
@@ -2339,6 +2340,7 @@ declare class UiGraphBuilder {
   private elementKey;
   private collectChildren;
   private createNodeId;
+  private freePositionId;
   private createFragmentId;
   private createComponentAnchorId;
 }
@@ -3467,6 +3469,7 @@ declare class UiEditingController {
   pointerUp(): void;
   state(): EditingState | null;
   look(): EditingTextLook | null;
+  blinkCaret(): void;
   nextCaretChange(now: number): number | undefined;
   setVisible(visible: boolean): void;
   get caretEnabled(): boolean;
@@ -4331,6 +4334,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private readonly surfaceTiles;
   private readonly surfaceLiveTiles;
   private readonly surfaceFloors;
+  private readonly marksSeen;
   private readonly surfaceLiveRoots;
   private liveScanned;
   private readonly surfaceHoverRoots;
@@ -4484,6 +4488,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private cutOutLayer;
   private inks;
   private contentChanges;
+  private caretAlone;
   private liftedOverTiles;
   private tileLiftsOf;
   private movesOnlyLayers;
@@ -11097,6 +11102,7 @@ declare class UiNode {
   dirtyFlags: DirtyFlags;
   readonly properties: Map<string, unknown>;
   propertyVersion: number;
+  dirtyMarks: number;
   overrides: Map<NodeProperty, UiPropertyOverrides> | null;
   environment: UiEnvironment | null;
   environmentBase: UiEnvironment | null;

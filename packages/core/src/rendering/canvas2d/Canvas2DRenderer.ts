@@ -61,7 +61,7 @@ import {
 } from '../TextRenderer';
 import { EditableLayout } from '../../editing/EditableLayout';
 import { lineIndexForOffset } from '../../editing/TextGeometry';
-import { CARET_WIDTH, caretVisibleAt } from '../../editing/UiEditable';
+import { CARET_WIDTH, caretVisibleAt, editorOf } from '../../editing/UiEditable';
 import { paragraphGeometryFrom, selectionRectsIn } from '../../selection/TextSelectionGeometry';
 import {
   carryExtent,
@@ -656,6 +656,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private readonly surfaceLiveTiles = new Map<string, SurfaceTileSet>();
   /** A coarse copy of each surface's whole content, under its tiles (see `renderFloor`). */
   private readonly surfaceFloors = new Map<string, SurfaceFloor>();
+  /** Each field's dirty marks that were not its caret's blink, as of the last frame its tiles took its changes (`caretAlone`). */
+  private readonly marksSeen = new WeakMap<UiNode, number>();
   /** The \`surfaceLive\` subtrees under each surface's content, found again when its nodes come or go. */
   private readonly surfaceLiveRoots = new Map<string, { content: UiNode; roots: readonly UiNode[] }>();
   /** Nodes a walk for live subtrees has been through: a child put in since is one it has not. */
@@ -1785,6 +1787,14 @@ export class Canvas2DRenderer implements UiRenderer {
       return;
     }
     this.volatileDraws++;
+    if (this.unseenDepth > 0 && this.layerDepth === 0 && this.groupDepth === 0 && this.rasterDepth === 0) {
+      // In a surface's content, which the frame walks under a clip that lets nothing through: no pixel of the canvas
+      // follows the clock here, the page shows the content from its tiles. Noted, the box was drawn over on the next
+      // frame, which changed nothing, and a frame that draws on the canvas is copied whole to the page: a caret in a
+      // view the page scrolls sent the whole canvas after every blink and every key (700,000 pixels of a small
+      // window; a quarter of a keystroke's time in WebKitGTK).
+      return;
+    }
     const m = this.layerDepth > 0 || this.groupDepth > 0 || this.rasterDepth > 0 ? undefined : ctx.getTransform?.();
     if (m === undefined) {
       this.damage.noteVolatile(null);
@@ -3520,7 +3530,11 @@ export class Canvas2DRenderer implements UiRenderer {
    * that outruns the tiles shows the content blurred instead of holes
    * while they come in. Its level is the finest at which the content's extent takes at
    * most `FLOOR_TILES` tiles, so it is painted once and again only where
-   * something changes.
+   * something changes: the part of a tile a change reaches, as the view's
+   * tiles are, or the whole tile once the changes are most of it. A tile
+   * was painted whole for any change on it, and a floor tile of a long
+   * scrolled document is a thousand pixels of prose or many more: a caret
+   * blinking in one paragraph painted them all, 300 ms after every blink.
    *
    * Painted only while nothing else is, the camera still and the view's
    * tiles all in, for at most `FLOOR_PAINT_MS` a frame, and once the
@@ -3587,8 +3601,8 @@ export class Canvas2DRenderer implements UiRenderer {
           markTile(tile, rect, level, camera);
         }
       }
-      // Painted again whole: a floor tile is a blur that shows for a moment, not worth a part's walk.
-      if (tile.dirty !== null) {
+      // One the page holds no pixels of (it painted nothing) has no part to write into: painted whole.
+      if (tile.dirty !== null && tile.layerId === null) {
         tile.stale = true;
         tile.dirty = null;
       }
@@ -3602,7 +3616,7 @@ export class Canvas2DRenderer implements UiRenderer {
           tile = { ix, iy, layerId: null, stale: true, dirty: null };
           floor.tiles.set(key, tile);
         }
-        if (tile.stale) {
+        if (tile.stale || tile.dirty !== null) {
           todo.push(tile);
         }
       }
@@ -3634,7 +3648,11 @@ export class Canvas2DRenderer implements UiRenderer {
         this.tilesWanted = true;
         return;
       }
-      this.paintTile(id, node, context, level, tile, null, true);
+      if (tile.stale) {
+        this.paintTile(id, node, context, level, tile, null, true);
+      } else {
+        this.paintTilePart(id, node, context, level, tile, null, true);
+      }
     }
     this.dropFloorOutgoing(floor);
   }
@@ -4055,7 +4073,8 @@ export class Canvas2DRenderer implements UiRenderer {
     context: RenderContext,
     level: number,
     tile: SurfaceTile,
-    live: readonly UiNode[] | null
+    live: readonly UiNode[] | null,
+    floor = false
   ): void {
     const parts = tile.dirty!;
     tile.dirty = null;
@@ -4078,12 +4097,14 @@ export class Canvas2DRenderer implements UiRenderer {
           surface,
           bitmap,
           region: { x: part.x, y: part.y },
-          overlay: true,
+          ...(floor ? { floor: true } : { overlay: true }),
           ...(live === null ? {} : { live: true })
         });
       }
     }
-    this.noteSoft(tile, context);
+    if (!floor) {
+      this.noteSoft(tile, context);
+    }
   }
 
   /**
@@ -4414,13 +4435,64 @@ export class Canvas2DRenderer implements UiRenderer {
         return 'all';
       }
       if (rect !== undefined) {
-        this.pushChange(rects, node, rect, layout.recordFor(node));
+        // Only its caret went on or off: the caret's own box, where the node's would paint its every line again.
+        const caret = this.caretAlone(node, flags, context);
+        const blink = caret === null ? null : contentRect(node, content, layout, undefined, undefined, live, caret);
+        if (blink != null) {
+          rects.push(blink);
+        } else {
+          this.pushChange(rects, node, rect, layout.recordFor(node));
+        }
       }
     }
     if (!live) {
       this.settleLayerMoves(content, layout, deferred, rects);
     }
     return rects;
+  }
+
+  /**
+   * Where a focused field's caret is drawn, in the field's own layout
+   * units with a pixel around it, when the caret's blink is all that
+   * marked the field since its tiles were last brought up to date; null
+   * for anything else, the first time it is seen included.
+   *
+   * A blink marks the field `Paint`, as a colour written on it does, and
+   * its whole box was painted again on every tile under it: a paragraph
+   * of a manuscript is ten lines across four tiles, twice a second, and
+   * its floor after each. The field's marks are counted
+   * (`UiNode.dirtyMarks`) and the caret's own among them
+   * (`EditableTextModel.caretMarks`): while the rest stand where they
+   * stood, nothing else of it changed. Asked only of a node in the
+   * content whose tiles are being brought up to date, so the count kept
+   * is of what those tiles hold.
+   */
+  private caretAlone(node: UiNode, flags: DirtyFlags, context: RenderContext): ContentRect | null {
+    const model = editorOf(node);
+    if (model === undefined) {
+      return null;
+    }
+    const others = node.dirtyMarks - model.caretMarks;
+    const before = this.marksSeen.get(node);
+    this.marksSeen.set(node, others);
+    if (before !== others || (flags & ~DirtyFlags.Semantics) !== DirtyFlags.Paint || !model.focused) {
+      return null;
+    }
+    const rec = context.layout.recordFor(node);
+    const paint = paintStateOf(node);
+    if (rec === undefined || paint.editor !== model) {
+      return null;
+    }
+    // The box `paintContent` lays the field's text out in.
+    const box = {
+      x: rec.x + rec.paddingLeft - rec.scrollX,
+      y: rec.y + rec.paddingTop - rec.scrollY,
+      width: Math.max(0, rec.width - rec.paddingLeft - rec.paddingRight),
+      height: Math.max(0, rec.height - rec.paddingTop - rec.paddingBottom)
+    };
+    const caret = new EditableLayout(model, box, paint, context.text).caretRect();
+    const x = Math.round(caret.x);
+    return { left: x - 1, top: caret.y - 1, right: x + CARET_WIDTH + 1, bottom: caret.y + caret.height + 1 };
   }
 
   /**
@@ -8474,7 +8546,9 @@ function contentRect(
    * In a `surfaceLive` subtree: cut by what clips inside it alone, as it is painted (`placeLive`). Cut by the clips
    * above it too, a label that hangs below a frame was painted, and never cleared once it moved.
    */
-  live = false
+  live = false,
+  /** A part of the node, in the units its record is in, taken for its extent: where that part paints. */
+  part?: ContentRect
 ): ContentRect | null | undefined {
   const rec = layout.recordFor(node);
   if (rec === undefined && from === undefined) {
@@ -8489,12 +8563,15 @@ function contentRect(
     return undefined;
   }
   const own = from ?? rec!;
-  const rect = {
-    left: own.extentMinX - SPILL,
-    top: own.extentMinY - SPILL,
-    right: own.extentMaxX + SPILL,
-    bottom: own.extentMaxY + SPILL
-  };
+  const rect =
+    part !== undefined
+      ? { ...part }
+      : {
+          left: own.extentMinX - SPILL,
+          top: own.extentMinY - SPILL,
+          right: own.extentMaxX + SPILL,
+          bottom: own.extentMaxY + SPILL
+        };
   placeThrough(from === undefined ? node.properties.get('transform') : from.transform, own, rect);
   const start = from?.parent ?? node.parent;
   /** The outermost live node above this one: past it, nothing cuts. Null when the node is the subtree's own root. */

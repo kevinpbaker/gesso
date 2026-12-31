@@ -5741,10 +5741,7 @@ export class GessoRuntime {
     this.caretTimer = setTimeout(
       () => {
         this.caretTimer = null;
-        const focused = this.input.editing.focused;
-        if (focused !== null) {
-          this.graph.markDirty(focused, DirtyFlags.Paint);
-        }
+        this.input.editing.blinkCaret();
       },
       Math.max(16, next - now)
     );
