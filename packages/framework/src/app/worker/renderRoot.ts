@@ -1007,7 +1007,7 @@ export class RenderWorkerApp {
       case 'surfaceCamera':
         // A report from before the worker's last set is where that set put the camera, not a move of the page's.
         if (surfaces.receive(message)) {
-          runtime.surfaceMoving(message.id, message.moving);
+          runtime.surfaceMoving(message.id, message.moving, message.leads === true);
         }
         break;
       case 'surfaceReset':

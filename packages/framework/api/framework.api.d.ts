@@ -5108,6 +5108,7 @@ interface SurfaceOptions {
   readonly axis?: SurfaceAxis;
   readonly bounds?: SurfaceBounds | null;
   readonly scrollbars?: boolean;
+  readonly chains?: boolean;
 }
 interface SurfaceShellUpdate {
   readonly surfaces: readonly SurfaceBoxUpdate[];
@@ -5159,6 +5160,7 @@ interface SurfaceCameraMessage {
   readonly id: string;
   readonly camera: SurfaceCamera;
   readonly moving: boolean;
+  readonly leads?: true;
   readonly seq: number;
 }
 declare class SurfaceView {
@@ -6191,7 +6193,7 @@ declare class GessoRuntime {
   onPresent(listener: ((update: SurfaceRuntimeUpdate | null, canvasDrawn: boolean) => void) | null): void;
   private presentListener;
   surfaceReset(): void;
-  surfaceMoving(id: string, moving: boolean): void;
+  surfaceMoving(id: string, moving: boolean, leads?: boolean): void;
   private sendSurfaces;
   private surfacesShown;
   private coversSent;

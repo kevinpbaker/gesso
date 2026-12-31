@@ -2454,8 +2454,8 @@ export class GessoRuntime {
   }
 
   /** The page started or stopped moving a surface's camera; stopped, the surface is painted sharp at its scale. */
-  surfaceMoving(id: string, moving: boolean): void {
-    this.renderer.surfaceMoving?.(id, moving);
+  surfaceMoving(id: string, moving: boolean, leads = false): void {
+    this.renderer.surfaceMoving?.(id, moving, leads);
     if (!moving && this.root !== undefined) {
       this.graph.markDirty(this.root, DirtyFlags.Paint);
     }

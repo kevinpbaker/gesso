@@ -72,6 +72,13 @@ export interface SurfaceOptions {
    * move on the frame the content does. Absent, none.
    */
   readonly scrollbars?: boolean;
+  /**
+   * With `bounds`: something the surface is in takes the wheel too (a
+   * scroll box with room to scroll, a wheel listener), so one the camera
+   * has no more room for goes on to it. The browser's own scroll box
+   * cannot hand it on (`NativeScroll`), so the page moves this one.
+   */
+  readonly chains?: boolean;
 }
 
 /** One frame's change to the layers, as `SurfaceFrameUpdate` without its transfer list. */
@@ -159,6 +166,11 @@ export interface SurfaceCameraMessage {
   readonly id: string;
   readonly camera: SurfaceCamera;
   readonly moving: boolean;
+  /**
+   * With `moving`: the browser scrolls it (`NativeScroll`), and goes on
+   * while the page is stopped, so the worker paints its tiles ahead of it.
+   */
+  readonly leads?: true;
   /**
    * The last \`set\` the page applied to the camera before this (its \`seq\`), 0 before any. A report older than the
    * worker's last set says where a set it has since replaced put the camera: the worker drops it.

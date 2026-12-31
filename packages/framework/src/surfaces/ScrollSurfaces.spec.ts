@@ -162,6 +162,25 @@ describe('ScrollSurfaces', () => {
     }
     expect(of(id, 'configure').length).toBe(configured);
   });
+
+  it('says a list hands the wheel on from its end only where something it is in takes it', () => {
+    const chained = (wrap: (view: ReturnType<typeof ScrollView>) => ReturnType<typeof Box>): unknown => {
+      const id = `scroll-surface-${++ids}`;
+      const view = ScrollView(
+        { width: 800, height: 300, flexShrink: 0, surface: id },
+        Column({ width: 800, surfaceContent: true }, Box({ width: 800, height: 3000 }))
+      );
+      drain(mountRuntime(Box({ width: 800, height: 600 }, wrap(view))));
+      const last = of(id, 'configure').at(-1);
+      return last?.kind === 'configure' ? last.chains : 'none';
+    };
+    expect(chained(view => Box({}, view))).toBeUndefined();
+    expect(chained(view => Box({ onWheel: () => {} }, view))).toBe(true);
+    const tall = (height: number) => (view: ReturnType<typeof ScrollView>) =>
+      ScrollView({ width: 800, height: 600 }, Column({ width: 800 }, view, Box({ width: 800, height, flexShrink: 0 })));
+    expect(chained(tall(2000))).toBe(true);
+    expect(chained(tall(100))).toBeUndefined();
+  });
 });
 
 describe('pageScroll', () => {

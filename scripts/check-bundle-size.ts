@@ -201,8 +201,11 @@ const WORKER_BUDGET = 256_500;
  * Raised to 299.5 alone when Mockz's round 18 landed together (2026-12-29):
  * spaces that take a step by its name, Tab going on from what has the
  * keyboard, and ten smaller fixes took it from 297.9 to 299.1.
+ * Raised to 300 alone for lists the browser scrolls (2026-12-30): painting
+ * ahead of them as they move took it just past 299.5. What shows them is
+ * the page's, and in no worker.
  */
-const INSTALLED_WORKER_BUDGET = 299_500;
+const INSTALLED_WORKER_BUDGET = 300_000;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string

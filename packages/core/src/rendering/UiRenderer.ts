@@ -128,8 +128,10 @@ export interface UiRenderer {
   /**
    * Whether the page is moving a surface's camera: while it is, what
    * the surface shows is stretched rather than painted at each scale.
+   * `leads`: the browser scrolls it (`SurfaceCameraMessage.leads`), so
+   * its tiles are painted ahead of it while it moves too.
    */
-  surfaceMoving?(id: string, moving: boolean): void;
+  surfaceMoving?(id: string, moving: boolean, leads?: boolean): void;
   /** The page lost the layers it held; they are sent again. */
   surfaceReset?(): void;
   takeSurfaceUpdate?(layout: LayoutReader): SurfaceFrameUpdate | null;

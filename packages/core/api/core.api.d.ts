@@ -4348,6 +4348,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private tileGeometry;
   private drawingLive;
   private readonly surfacesMoving;
+  private readonly surfacesLed;
+  private readonly aheadFrom;
   private readonly clipStack;
   private readonly surfacesWalked;
   private surfaceOrder;
@@ -4488,7 +4490,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private fillChange;
   private dropLayer;
   surfaceReset(): void;
-  surfaceMoving(id: string, moving: boolean): void;
+  surfaceMoving(id: string, moving: boolean, leads?: boolean): void;
   private walkLiveLifts;
   private recordAtRest;
   protected liftToPage(node: UiNode, rec: LayoutRecord, lift: MotionLift, context: RenderContext, ctx: Canvas2DContext): boolean;
@@ -13176,7 +13178,7 @@ interface UiRenderer {
   pictureKept?(node: UiNode): boolean;
   pictureRevision?(): number | undefined;
   takeLostPictures?(): ReadonlySet<UiNode> | undefined;
-  surfaceMoving?(id: string, moving: boolean): void;
+  surfaceMoving?(id: string, moving: boolean, leads?: boolean): void;
   surfaceReset?(): void;
   takeSurfaceUpdate?(layout: LayoutReader): SurfaceFrameUpdate | null;
   readonly canvasDrawn?: boolean;

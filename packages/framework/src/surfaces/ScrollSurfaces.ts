@@ -93,7 +93,8 @@ export class ScrollSurfaces {
       }
       return scale;
     };
-    const kept = shown ? this.keptHere(layout, wheelListeners, scaleOf) : new Set<UiNode>();
+    const listening = new Set(wheelListeners);
+    const kept = shown ? this.keptHere(layout, listening, scaleOf) : new Set<UiNode>();
     for (const node of layout.scrollContainers()) {
       const record = layout.recordFor(node);
       if (record === undefined) {
@@ -116,7 +117,7 @@ export class ScrollSurfaces {
       const synced = this.synced.get(node) ?? this.start(node, id, record, scale);
       synced.seen = pass;
       synced.scale = scale;
-      this.configure(synced, record, x.max, y.max);
+      this.configure(synced, record, x.max, y.max, chains(node, layout, listening));
       const camera = synced.view.camera;
       if (
         camera.scale !== scale ||
@@ -248,12 +249,12 @@ export class ScrollSurfaces {
     return synced;
   }
 
-  private configure(synced: Synced, record: LayoutRecord, rangeX: number, rangeY: number): void {
+  private configure(synced: Synced, record: LayoutRecord, rangeX: number, rangeY: number, chained: boolean): void {
     const axis: SurfaceAxis = rangeX > 0 && rangeY > 0 ? 'both' : rangeX > 0 ? 'x' : 'y';
     const bounds: SurfaceBounds = { width: record.width + rangeX, height: record.height + rangeY };
     const scrollbars = !record.hidesScrollbars;
     const scale = synced.scale;
-    const key = `${axis}|${bounds.width}|${bounds.height}|${scrollbars}|${scale}`;
+    const key = `${axis}|${bounds.width}|${bounds.height}|${scrollbars}|${scale}|${chained}`;
     if (key === synced.configured) {
       return;
     }
@@ -265,7 +266,8 @@ export class ScrollSurfaces {
       dots: null,
       axis,
       bounds,
-      scrollbars
+      scrollbars,
+      ...(chained ? { chains: true } : {})
     });
   }
 }
@@ -279,6 +281,25 @@ function reachable(node: UiNode): boolean {
     }
   }
   return true;
+}
+
+/**
+ * Whether something a view is in takes the wheel its end leaves: a scroll
+ * box with room to scroll, or a listener. Not a listener on the root: that
+ * one watches the whole window (a field's list, which closes on a wheel),
+ * and hears nothing of a wheel the page takes as it is.
+ */
+function chains(view: UiNode, layout: ScrollSurfaceLayout, listening: ReadonlySet<UiNode>): boolean {
+  for (let at = view.parent; at !== null; at = at.parent) {
+    if (at.parent !== null && listening.has(at)) {
+      return true;
+    }
+    const record = layout.recordFor(at);
+    if (record?.scrollable === true && overflows(record)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Whether a laid-out box has room to scroll either way. */
