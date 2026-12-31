@@ -1,4 +1,19 @@
 import { LiftCanvas, type TileLanding } from './LiftCanvas';
+import { clippedBox } from './clippedBox';
+import {
+  layerCanvas,
+  NATIVE_FLOOR,
+  NATIVE_GROUND,
+  NATIVE_LAYER,
+  NATIVE_LIVE,
+  NATIVE_STICKY,
+  NATIVE_TILE,
+  NativeScroll,
+  placeLayer,
+  writePart,
+  writePixels
+} from './NativeScroll';
+import { nativeScrolls } from './nativeScrolls';
 import { parseColor } from './parseColor';
 import {
   replayDisplayList,
@@ -101,6 +116,25 @@ export class SurfaceHost {
   private dragging: { surface: HostSurface; x: number; y: number } | null = null;
   private pinch: { surface: HostSurface; scale: number } | null = null;
   private readonly detach: () => void;
+  /** Whether the browser scrolls the surfaces it can here; see `NativeScroll`. */
+  private readonly native = nativeScrolls();
+  /** Holds the scroll boxes, between the WebGL canvas and the lists; made with the first. */
+  private nativeHost: HTMLElement | null = null;
+  /** Where the pointer last was, in client pixels: a scroll box comes under it, or a cover over that, with no move. */
+  private pointerAt: { x: number; y: number } | null = null;
+  /** Hears the canvas made draggable (`attachDragOut`) or given another cursor. */
+  private canvasWatch: MutationObserver | null = null;
+  /** Moves handed on to the canvas from a scroll box, heard already as what they are a copy of. */
+  private forwarding = false;
+  /**
+   * Whether what the WebGL canvas shows changed since it was last drawn. A
+   * scroll box of the browser's scrolls with nothing to draw there, a
+   * board under it staying as it was, and WebKit has the page wait on the
+   * GPU for every frame that does draw.
+   */
+  private glStale = true;
+  /** While a picture is taken (`capture`): every surface is drawn on the WebGL canvas, which is read. */
+  private capturing = false;
 
   constructor(
     host: HTMLElement,
@@ -176,13 +210,31 @@ export class SurfaceHost {
       this.report();
     };
     const onMove = (event: PointerEvent): void => {
+      // A scroll box's copy for the canvas, of a move heard here already.
+      if (this.native && !event.isTrusted && this.forwarding) {
+        return;
+      }
+      this.pointerAt = { x: event.clientX, y: event.clientY };
+      this.aim();
       this.onDragMove(event);
       this.onHoverMove(event);
     };
-    const onUp = (): void => {
+    const onUp = (event: PointerEvent): void => {
       this.pressed = false;
       this.dragging = null;
+      this.pointerAt = { x: event.clientX, y: event.clientY };
+      this.aim();
     };
+    // Files dragged in from another program are the canvas's to take, and send no move.
+    const onDragEnter = (): void => {
+      this.pointerAt = null;
+      this.aim();
+    };
+    if (this.native) {
+      window.addEventListener('dragenter', onDragEnter, { capture: true });
+      this.canvasWatch = new MutationObserver(() => this.aim());
+      this.canvasWatch.observe(canvas, { attributes: true, attributeFilter: ['draggable', 'style'] });
+    }
     canvas.addEventListener('wheel', onWheel, {
       passive: false,
       capture: true
@@ -197,6 +249,8 @@ export class SurfaceHost {
     window.addEventListener('pointerup', onUp, { capture: true });
     window.addEventListener('pointercancel', onUp, { capture: true });
     this.detach = () => {
+      this.canvasWatch?.disconnect();
+      window.removeEventListener('dragenter', onDragEnter, { capture: true });
       this.glCanvas.removeEventListener('webglcontextlost', onLost);
       this.glCanvas.removeEventListener('webglcontextrestored', onRestored);
       canvas.removeEventListener('wheel', onWheel, { capture: true });
@@ -240,8 +294,12 @@ export class SurfaceHost {
     // them itself: a box kept from what it sent before it heard would take the wheel from the list it now scrolls.
     for (const box of this.gl === null ? [] : update.surfaces) {
       const surface = this.surfaceFor(box.id);
-      opened ||= surface.box === null;
+      const opens = surface.box === null;
+      opened ||= opens;
       surface.box = box;
+      if (opens) {
+        this.openNative(surface);
+      }
       // A box made smaller (a window made shorter) can leave a bounded content's end inside it.
       this.relimit(surface);
     }
@@ -268,7 +326,15 @@ export class SurfaceHost {
       this.liftCanvas.apply(update.lifts, update.liftsGone, update.liftOrder);
     }
     this.uploads.endUpdate();
-    this.requestDraw();
+    this.requestDraw(
+      update.surfaces.length > 0 ||
+        update.gone !== undefined ||
+        update.hidden !== undefined ||
+        update.order !== undefined ||
+        update.lifts !== undefined ||
+        update.liftsGone !== undefined
+    );
+    this.aim();
     return opened;
   }
 
@@ -371,6 +437,9 @@ export class SurfaceHost {
         textureWidth: 0,
         textureHeight: 0,
         mipmapped: false,
+        element: null,
+        around: null,
+        ground: null,
         empty: false,
         placed: false,
         tier: change.live === true ? LIVE : change.floor === true ? FLOOR : change.overlay === true ? TILE : LAYER,
@@ -379,7 +448,23 @@ export class SurfaceHost {
       };
       this.layers.set(change.id, layer);
       this.layerOrder = null;
+      const native = this.surfaces.get(change.surface)?.native ?? null;
+      if (native !== null) {
+        layer.element = layerCanvas();
+        native.content.appendChild(layer.element);
+        if (layer.tier === LAYER && !native.layered) {
+          native.layered = true;
+          this.placeAll(change.surface);
+        }
+      }
     }
+    this.glStale ||= this.surfaces.get(layer.surface)?.scrolls !== true;
+    this.place(layer, change);
+    this.placeNative(layer);
+  }
+
+  /** What a change says of a layer, in what this keeps of it. */
+  private place(layer: HostLayer, change: SurfaceShellUpdate['layers'][number]): void {
     if (change.opacity !== undefined) {
       layer.opacity = change.opacity;
     }
@@ -401,8 +486,7 @@ export class SurfaceHost {
     }
     if (layer.pending !== null && change.region === undefined) {
       // Whole pixels, or none, replace a picture still coming in bands.
-      this.gl?.deleteTexture(layer.pending.texture);
-      layer.pending = null;
+      this.dropPending(layer);
     }
     if (change.hidden === true) {
       layer.hidden = true;
@@ -425,6 +509,10 @@ export class SurfaceHost {
       layer.textureHeight = 0;
       layer.mipmapped = false;
       layer.empty = true;
+      if (layer.element !== null) {
+        layer.element.width = 1;
+        layer.element.height = 1;
+      }
     }
     if (change.bitmap !== undefined) {
       if (change.region === undefined) {
@@ -450,15 +538,22 @@ export class SurfaceHost {
       return;
     }
     if (band.y === 0) {
-      if (layer.pending !== null) {
-        gl.deleteTexture(layer.pending.texture);
+      this.dropPending(layer);
+      let texture: WebGLTexture | null = null;
+      let element: HTMLCanvasElement | null = null;
+      if (layer.element === null) {
+        texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, band.width, band.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        sampleOwnPixels(gl);
+      } else {
+        element = layerCanvas();
+        element.width = band.width;
+        element.height = band.height;
       }
-      const texture = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, band.width, band.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      sampleOwnPixels(gl);
       layer.pending = {
         texture,
+        element,
         width: band.width,
         height: band.height,
         place:
@@ -473,9 +568,13 @@ export class SurfaceHost {
       bitmap.close();
       return;
     }
-    gl.bindTexture(gl.TEXTURE_2D, pending.texture);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, band.y, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+    if (pending.element === null) {
+      gl.bindTexture(gl.TEXTURE_2D, pending.texture);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, band.y, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+    } else {
+      writePart(pending.element, bitmap, 0, band.y);
+    }
     bitmap.close();
     if (band.last) {
       if (layer.texture !== null) {
@@ -484,6 +583,10 @@ export class SurfaceHost {
       layer.texture = pending.texture;
       layer.textureWidth = pending.width;
       layer.textureHeight = pending.height;
+      if (pending.element !== null) {
+        layer.element!.replaceWith(pending.element);
+        layer.element = pending.element;
+      }
       layer.mipmapped = false;
       layer.pending = null;
       if (pending.place !== null) {
@@ -499,11 +602,21 @@ export class SurfaceHost {
     this.program = null;
     for (const layer of this.layers.values()) {
       layer.texture = null;
-      layer.textureWidth = 0;
-      layer.textureHeight = 0;
       layer.mipmapped = false;
-      layer.pending = null;
+      if (layer.element === null) {
+        layer.textureWidth = 0;
+        layer.textureHeight = 0;
+        layer.pending = null;
+      }
     }
+  }
+
+  /** Lets go of pixels coming in bands, which something newer replaces. */
+  private dropPending(layer: HostLayer): void {
+    if (layer.pending?.texture != null) {
+      this.gl?.deleteTexture(layer.pending.texture);
+    }
+    layer.pending = null;
   }
 
   private drop(id: number): void {
@@ -511,8 +624,11 @@ export class SurfaceHost {
     if (layer?.texture != null) {
       this.gl?.deleteTexture(layer.texture);
     }
-    if (layer?.pending != null) {
-      this.gl?.deleteTexture(layer.pending.texture);
+    if (layer !== undefined) {
+      this.glStale ||= this.surfaces.get(layer.surface)?.scrolls !== true;
+      this.dropPending(layer);
+      (layer.around ?? layer.element)?.remove();
+      layer.ground?.remove();
     }
     this.layers.delete(id);
     this.layerOrder = null;
@@ -565,6 +681,7 @@ export class SurfaceHost {
       this.frame = 0;
     }
     this.changed = false;
+    this.capturing = this.native;
     this.draw();
     this.pushOut();
     const gl = this.gl;
@@ -578,7 +695,12 @@ export class SurfaceHost {
     const sources = [glDrawn ? this.glCanvas : null, this.listsShown ? this.listCanvas : null].filter(
       (canvas): canvas is HTMLCanvasElement => canvas !== null && canvas.width > 0 && canvas.height > 0
     );
-    const bitmaps = await Promise.all(sources.map(canvas => createImageBitmap(canvas, sx, sy, sw, sh)));
+    const reading = sources.map(canvas => createImageBitmap(canvas, sx, sy, sw, sh));
+    if (this.capturing) {
+      this.capturing = false;
+      this.requestDraw();
+    }
+    const bitmaps = await Promise.all(reading);
     const out = new OffscreenCanvas(
       Math.max(1, Math.round(area.width * scale)),
       Math.max(1, Math.round(area.height * scale))
@@ -603,9 +725,242 @@ export class SurfaceHost {
     for (const surface of this.surfaces.values()) {
       pageTimers.clear(surface.stillTimer);
     }
+    for (const surface of this.surfaces.values()) {
+      surface.native?.dispose();
+    }
+    this.nativeHost?.remove();
     this.glCanvas.remove();
     this.listCanvas.remove();
     this.liftCanvas.dispose();
+  }
+
+  // -------------------------------------------------------------------------
+  // The browser's scroll boxes
+  // -------------------------------------------------------------------------
+
+  /**
+   * Gives a surface that opens a scroll box of the browser's
+   * (`NativeScroll`), where the browser moves one better than this does
+   * and the surface is a scroll box to begin with. Its layers' pixels are
+   * then kept in the box, whether or not it is shown there
+   * (`scrollsNatively`), so it can go between the two as it stands.
+   */
+  private openNative(surface: HostSurface): void {
+    if (
+      !this.native ||
+      surface.options.bounds == null ||
+      [...this.layers.values()].some(l => l.surface === surface.id)
+    ) {
+      return;
+    }
+    if (this.nativeHost === null) {
+      this.nativeHost = document.createElement('div');
+      this.nativeHost.style.cssText = this.glCanvas.style.cssText;
+      this.listCanvas.parentNode!.insertBefore(this.nativeHost, this.listCanvas);
+    }
+    const forward = (hand: () => void): void => {
+      this.forwarding = true;
+      hand();
+      this.forwarding = false;
+    };
+    surface.native = new NativeScroll(this.nativeHost, this.canvas, forward, () => this.onNativeScroll(surface));
+  }
+
+  /** Lets go of a surface's scroll box; what the worker has not dropped of its layers yet goes with it. */
+  private closeNative(surface: HostSurface): void {
+    if (surface.native === null) {
+      return;
+    }
+    surface.native.dispose();
+    surface.native = null;
+    surface.scrolls = false;
+    for (const [id, layer] of this.layers) {
+      if (layer.surface === surface.id) {
+        this.drop(id);
+      }
+    }
+  }
+
+  private onNativeScroll(surface: HostSurface): void {
+    if (surface.native === null || surface.box === null || !surface.scrolls) {
+      return;
+    }
+    const camera = surface.native.read(surface.camera, surface.box, surface.options);
+    if (camera !== surface.camera) {
+      // The browser's scroll is the newer: what is left of one this was moving would fight it.
+      surface.pan.reset();
+      surface.camera = camera;
+      this.moved(surface);
+    }
+  }
+
+  /** Whether this draws a surface on the WebGL canvas, now. */
+  private draws(surface: HostSurface): boolean {
+    return !surface.scrolls || this.capturing;
+  }
+
+  /**
+   * Whether a surface with a scroll box is shown in it: not one the wheel
+   * goes on from at its end (`SurfaceOptions.chains`), which a box of the
+   * browser's cannot hand on; nor one with something it cannot show as this
+   * does (a ground that shows what is under it, clips put askew, lists of
+   * its own, a sticky layer cut by a box in the content); nor one
+   * under a surface this draws, whose canvas is under every scroll box.
+   */
+  private scrollsNatively(surface: HostSurface, drawnOver: readonly HostSurface[]): boolean {
+    const { box, options, id } = surface;
+    if (
+      surface.native === null ||
+      box === null ||
+      options.bounds == null ||
+      options.gestures !== 'camera' ||
+      options.chains === true ||
+      options.dots !== null ||
+      zooms(options) ||
+      box.background === null ||
+      (parseColor(box.background)?.[3] ?? 0) < 1 ||
+      (box.clips ?? []).some(clip => clip.map !== undefined) ||
+      this.listOps.has(id) ||
+      this.listHoverOps.has(id)
+    ) {
+      return false;
+    }
+    for (const layer of this.layers.values()) {
+      if (layer.surface === id && layer.tier === STICKY && cutsSticky(layer)) {
+        return false;
+      }
+    }
+    const shown = clippedBox(box, box.clips);
+    return (
+      shown === null ||
+      !drawnOver.some(other => {
+        const over = clippedBox(other.box!, other.box!.clips);
+        return (
+          over !== null &&
+          over.x < shown.x + shown.width &&
+          shown.x < over.x + over.width &&
+          over.y < shown.y + shown.height &&
+          shown.y < over.y + over.height
+        );
+      })
+    );
+  }
+
+  /** Brings the scroll boxes up to date with their surfaces: which are shown, where, and scrolled to where. */
+  private showNative(dpr: number, wall: number): void {
+    if (this.nativeHost === null) {
+      return;
+    }
+    for (const id of this.hidden) {
+      this.surfaces.get(id)?.native?.show(false);
+    }
+    const order = this.surfacesInOrder();
+    const drawnOver: HostSurface[] = [];
+    let turned = false;
+    for (let rank = order.length - 1; rank >= 0; rank--) {
+      const surface = order[rank]!;
+      const scrolls = this.scrollsNatively(surface, drawnOver);
+      if (scrolls !== surface.scrolls) {
+        turned = true;
+        this.glStale = true;
+      }
+      const entered = scrolls && !surface.scrolls;
+      surface.scrolls = scrolls;
+      if (!scrolls) {
+        surface.native?.show(false);
+        if (surface.box !== null) {
+          drawnOver.push(surface);
+        }
+        continue;
+      }
+      const native = surface.native!;
+      const { scale } = surface.camera;
+      native.place(surface.box!, surface.options, scale, dpr, rank);
+      native.follow(surface.camera);
+      const placedAt = `${scale}|${dpr}`;
+      if (entered || placedAt !== surface.placedAt) {
+        surface.placedAt = placedAt;
+        this.placeAll(surface.id);
+      }
+      native.land(this.liftCanvas.landings(surface.id, wall), scale, dpr);
+    }
+    if (turned) {
+      this.aim();
+    }
+  }
+
+  /** Puts every layer's canvas of a surface in its place again. */
+  private placeAll(surface: string): void {
+    for (const layer of this.layers.values()) {
+      if (layer.surface === surface) {
+        this.placeNative(layer);
+      }
+    }
+  }
+
+  /** Puts a layer's canvas where the layer is in its surface's scroll box. */
+  private placeNative(layer: HostLayer): void {
+    const surface = this.surfaces.get(layer.surface);
+    if (layer.element === null || surface === undefined || surface.native === null) {
+      return;
+    }
+    if (layer.tier === STICKY && layer.around === null) {
+      const held = document.createElement('div');
+      layer.around = document.createElement('div');
+      layer.around.appendChild(held);
+      layer.element.replaceWith(layer.around);
+      held.appendChild(layer.element);
+    } else if (layer.tier !== STICKY && layer.around !== null) {
+      layer.around.replaceWith(layer.element);
+      layer.around = null;
+    }
+    const rank =
+      layer.tier === FLOOR
+        ? NATIVE_FLOOR
+        : layer.tier === STICKY
+          ? NATIVE_STICKY + layer.order
+          : layer.tier === LIVE
+            ? NATIVE_LIVE
+            : layer.tier === LAYER
+              ? NATIVE_LAYER + layer.order
+              : NATIVE_TILE;
+    const hidden = layer.hidden || !layer.placed || (layer.textureWidth === 0 && !layer.empty);
+    const dpr = window.devicePixelRatio || 1;
+    const { scale } = surface.camera;
+    const { layered, content } = surface.native;
+    const grounded = layer.tier === FLOOR || (layer.tier === TILE && !layered);
+    placeLayer(layer.element, { ...layer, hidden }, rank, scale, dpr, layer.around, grounded);
+    if (layer.tier === TILE && layered) {
+      if (layer.ground === null) {
+        layer.ground = document.createElement('div');
+        content.appendChild(layer.ground);
+      }
+      placeLayer(layer.ground, { ...layer, hidden }, NATIVE_GROUND, scale, dpr, null, true);
+    }
+  }
+
+  /**
+   * Has the app's canvas let the pointer through where the top thing under
+   * it is a scroll box, so the browser gives that the wheel; and take it
+   * everywhere else, under a press, and while something is to be dragged
+   * out of it. Before the wheel, not on it: which box a wheel moves is
+   * settled without asking the page.
+   */
+  private aim(): void {
+    if (this.nativeHost === null) {
+      return;
+    }
+    const at =
+      this.pointerAt === null || this.pressed || this.canvas.draggable
+        ? null
+        : this.surfaceAt(this.pointerAt.x, this.pointerAt.y);
+    const through = at?.surface.scrolls === true ? 'none' : '';
+    if (this.canvas.style.pointerEvents !== through) {
+      this.canvas.style.pointerEvents = through;
+    }
+    if (at?.surface.scrolls === true) {
+      at.surface.native!.pointAs(this.canvas.style.cursor);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -795,6 +1150,7 @@ export class SurfaceHost {
       return;
     }
     surface.box = null;
+    this.closeNative(surface);
     surface.pan.reset();
     surface.zoom.reset();
     surface.scrollbarsUntil = 0;
@@ -934,7 +1290,8 @@ export class SurfaceHost {
     cameraMoved(surface, this.post, pageTimers, camera => {
       const box = surface.box;
       const dpr = window.devicePixelRatio || 1;
-      if (box === null) {
+      // The browser scrolls by whole pixels of its own.
+      if (box === null || surface.scrolls) {
         return camera;
       }
       this.requestDraw();
@@ -949,7 +1306,7 @@ export class SurfaceHost {
         surface.options
       );
     });
-    this.requestDraw();
+    this.requestDraw(!surface.scrolls);
   }
 
   // -------------------------------------------------------------------------
@@ -976,7 +1333,9 @@ export class SurfaceHost {
         zoom: new PanResampler(),
         zoomAbout: { x: 0, y: 0 },
         wheelAt: -Infinity,
-        scrollbarsUntil: 0
+        scrollbarsUntil: 0,
+        native: null,
+        scrolls: false
       };
       this.surfaces.set(id, surface);
       this.ordered = null;
@@ -984,8 +1343,10 @@ export class SurfaceHost {
     return surface;
   }
 
-  private requestDraw(): void {
+  /** Asks for a frame; `stale` false where all that changed is in the browser's scroll boxes or on the lists. */
+  private requestDraw(stale = true): void {
     this.changed = true;
+    this.glStale ||= stale;
     this.requestFrame();
   }
 
@@ -1031,6 +1392,14 @@ export class SurfaceHost {
    */
   private upload(layer: HostLayer, bitmap: ImageBitmap): void {
     const gl = this.gl;
+    if (layer.element !== null) {
+      writePixels(layer.element, bitmap);
+      this.repaint(layer);
+      layer.textureWidth = bitmap.width;
+      layer.textureHeight = bitmap.height;
+      bitmap.close();
+      return;
+    }
     if (gl === null) {
       bitmap.close();
       return;
@@ -1117,6 +1486,13 @@ export class SurfaceHost {
    */
   private uploadPart(layer: HostLayer, bitmap: ImageBitmap, x: number, y: number): void {
     const gl = this.gl;
+    const element = layer.pending?.element ?? layer.element;
+    if (element !== null) {
+      writePart(element, bitmap, x, y);
+      this.repaint(layer);
+      bitmap.close();
+      return;
+    }
     const texture = layer.pending?.texture ?? layer.texture;
     if (gl === null || texture === null) {
       bitmap.close();
@@ -1129,6 +1505,15 @@ export class SurfaceHost {
       this.unmipmap(gl, layer);
     }
     bitmap.close();
+  }
+
+  /** A layer's texture is out of date with the pixels its canvas holds: made again when it is next drawn with WebGL. */
+  private repaint(layer: HostLayer): void {
+    if (layer.texture !== null) {
+      this.gl?.deleteTexture(layer.texture);
+      layer.texture = null;
+      layer.mipmapped = false;
+    }
   }
 
   /** Its mipmaps are out of date: until they are made again it is sampled from its own pixels, the texture bound. */
@@ -1169,11 +1554,12 @@ export class SurfaceHost {
   private drawSurfaces(wall: number): void {
     this.report();
     this.drain();
+    const dpr = window.devicePixelRatio || 1;
+    this.showNative(dpr, wall);
     this.liftCanvas.surfacesMoved(wall);
     if (this.uploads.pending) {
-      this.requestDraw();
+      this.requestDraw(false);
     }
-    const dpr = window.devicePixelRatio || 1;
     const width = Math.round(this.canvas.clientWidth * dpr);
     const height = Math.round(this.canvas.clientHeight * dpr);
     this.drawLists(dpr, width, height);
@@ -1182,6 +1568,16 @@ export class SurfaceHost {
     if (gl === null || gl.isContextLost()) {
       return;
     }
+    if (
+      this.native &&
+      !this.glStale &&
+      !this.capturing &&
+      this.glCanvas.width === width &&
+      this.glCanvas.height === height
+    ) {
+      return;
+    }
+    this.glStale = this.capturing;
     if (this.glCanvas.width !== width || this.glCanvas.height !== height) {
       this.glCanvas.width = width;
       this.glCanvas.height = height;
@@ -1199,7 +1595,7 @@ export class SurfaceHost {
     for (const surface of this.surfacesInOrder()) {
       const box = surface.box;
       const shown = box === null ? null : clippedBox(box, box.clips);
-      if (box === null || shown === null) {
+      if (box === null || shown === null || !this.draws(surface)) {
         continue;
       }
       // Every pixel a clip leaves any of, whole (\`CLIP_GLSL\`): the worker cleared the box through its clips smoothed,
@@ -1277,7 +1673,7 @@ export class SurfaceHost {
         !layer.hidden &&
         layer.opacity > 0 &&
         layer.placed &&
-        (layer.texture !== null || layer.empty) &&
+        (layer.texture !== null || layer.empty || (layer.element !== null && layer.textureWidth > 0)) &&
         layer.x + shiftX(layer) <= maxX &&
         layer.y + shiftY(layer) <= maxY &&
         layer.x + shiftX(layer) + layer.width >= minX &&
@@ -1383,6 +1779,13 @@ export class SurfaceHost {
 
   /** Draws a layer at the quad placed for it; one painted clear (\`empty\`) marks the stencil alone. */
   private drawLayer(gl: WebGL2RenderingContext, programs: Programs, layer: HostLayer, scale: number): void {
+    if (layer.texture === null && layer.element !== null && !layer.empty) {
+      layer.texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, layer.texture);
+      sampleOwnPixels(gl);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, layer.element);
+    }
     if (layer.texture !== null) {
       gl.bindTexture(gl.TEXTURE_2D, layer.texture);
       this.mipmapFor(gl, layer, scale);
@@ -1543,7 +1946,7 @@ export class SurfaceHost {
     ctx.restore();
     this.listsShown = true;
     // Drawn again on the frames it fades on, and once more to clear it.
-    this.requestDraw();
+    this.requestDraw(false);
   }
 }
 
@@ -1579,6 +1982,9 @@ function landingHostLayer(surface: string, texture: WebGLTexture): HostLayer {
     textureWidth: 0,
     textureHeight: 0,
     mipmapped: false,
+    element: null,
+    around: null,
+    ground: null,
     empty: false,
     tier: LIVE,
     stick: null,
@@ -1644,12 +2050,18 @@ interface HostSurface extends ReportedSurface {
   options: SurfaceOptions;
   /** Its wheel and drag pans, moved on the frames at the input's speed (see `PanResampler`). */
   readonly pan: PanResampler;
+  /** The browser's scroll box it is shown in, or can be; null for one this always draws. */
+  native: NativeScroll | null;
+  /** Whether it is shown in `native` now (`scrollsNatively`), rather than drawn on the WebGL canvas. */
+  scrolls: boolean;
   /** Its pinches and ctrl-wheels, in natural-log units of its scale, moved on the frames the same way. */
   readonly zoom: PanResampler;
   /** The point in its box the zoom is about: the newest zoom input's. */
   zoomAbout: { x: number; y: number };
   /** When it last took a wheel (see `takesWheel`); -Infinity once it left one to the worker. */
   wheelAt: number;
+  /** The scale and the display's its layers were last placed at in `native`. */
+  placedAt?: string;
   /** Until when its scrollbars show, on \`performance.now\`'s clock (\`SurfaceOptions.scrollbars\`). */
   scrollbarsUntil: number;
 }
@@ -1676,6 +2088,17 @@ interface HostLayer {
   textureHeight: number;
   /** Whether \`texture\`'s mipmaps hold its pixels as they are; see \`mipmapFor\`. */
   mipmapped: boolean;
+  /**
+   * The canvas that holds its pixels in its surface's scroll box
+   * (`NativeScroll`); null in a surface this draws. Its texture is then
+   * made from this when it is drawn all the same, and `textureWidth` is
+   * this one's.
+   */
+  element: HTMLCanvasElement | null;
+  /** The box a sticky one is held in; see `placeLayer`. */
+  around: HTMLElement | null;
+  /** Of a tile over layers: what hides the floor under it, which it cannot, being over the layers too. */
+  ground: HTMLElement | null;
   /** Painted clear: it has no texture, and draws only into the stencil (\`SurfaceLayerUpdate.empty\`). */
   empty: boolean;
   /**
@@ -1689,7 +2112,8 @@ interface HostLayer {
   stick: SurfaceStick | null;
   /** New pixels coming in bands, and the place they take, shown once the last band is in. */
   pending: {
-    texture: WebGLTexture;
+    texture: WebGLTexture | null;
+    element: HTMLCanvasElement | null;
     width: number;
     height: number;
     place: {
@@ -2038,23 +2462,21 @@ function setClips(gl: WebGL2RenderingContext, uniforms: ClipUniforms, clips: Rou
   }
 }
 
-/**
- * What of a surface's box its clips leave, as a rectangle in device
- * pixels, the scissor's: null when they leave none of it.
- */
-export function clippedBox(
-  box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
-  clips: readonly SurfaceClip[] | undefined
-): { x: number; y: number; width: number; height: number } | null {
-  let left = box.x;
-  let top = box.y;
-  let right = box.x + box.width;
-  let bottom = box.y + box.height;
-  for (const clip of clips ?? []) {
-    left = Math.max(left, clip.x);
-    top = Math.max(top, clip.y);
-    right = Math.min(right, clip.x + clip.width);
-    bottom = Math.min(bottom, clip.y + clip.height);
+/** Whether the boxes above a sticky layer cut into it anywhere it may be shifted to. */
+function cutsSticky(layer: HostLayer): boolean {
+  const { clip, stick } = layer;
+  if (clip === null) {
+    return false;
   }
-  return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+  const x = stick?.x ?? { min: 0, max: 0 };
+  const y = stick?.y ?? { min: 0, max: 0 };
+  return (
+    layer.x + x.min < clip.x - CLIP_SLACK ||
+    layer.y + y.min < clip.y - CLIP_SLACK ||
+    layer.x + layer.width + x.max > clip.x + clip.width + CLIP_SLACK ||
+    layer.y + layer.height + y.max > clip.y + clip.height + CLIP_SLACK
+  );
 }
+
+/** How far past its clip a layer may reach and not be cut: a rounding. */
+const CLIP_SLACK = 0.01;

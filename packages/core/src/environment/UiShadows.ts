@@ -27,15 +27,40 @@ export const defaultShadows: UiShadows = {
 } as const;
 
 /**
- * Compares two shadow scales for equality.
+ * Shadows an application adds to the scale, declared by merging, as
+ * `UiShapeExtensions` adds a radius:
+ *
+ *   declare module 'gesso-core' {
+ *     interface UiShadowExtensions {
+ *       readonly toast: unknown;
+ *     }
+ *   }
+ *
+ * The value type is not used, only the key. Declaring one makes
+ * `boxShadows="toast"` legal and a misspelling a compile error.
+ */
+export interface UiShadowExtensions {}
+
+/**
+ * A shadow scale as a theme carries it: every stock size, and each
+ * shadow an application declared through `UiShadowExtensions`,
+ * optional for the reason `UiThemeTypography`'s roles are.
+ */
+export type UiThemeShadows = UiShadows & { readonly [K in keyof UiShadowExtensions]?: readonly UiBoxShadow[] };
+
+/**
+ * Compares two shadow scales for equality: every shadow either has, an
+ * application's own included.
  */
 export function shadowsEqual(a: UiShadows, b: UiShadows): boolean {
+  if (a === b) {
+    return true;
+  }
+  const left = a as unknown as Readonly<Record<string, readonly UiBoxShadow[]>>;
+  const right = b as unknown as Readonly<Record<string, readonly UiBoxShadow[] | undefined>>;
+  const names = Object.keys(left);
   return (
-    boxShadowArraysEqual(a.none, b.none) &&
-    boxShadowArraysEqual(a.extraSmall, b.extraSmall) &&
-    boxShadowArraysEqual(a.small, b.small) &&
-    boxShadowArraysEqual(a.medium, b.medium) &&
-    boxShadowArraysEqual(a.large, b.large) &&
-    boxShadowArraysEqual(a.extraLarge, b.extraLarge)
+    names.length === Object.keys(right).length &&
+    names.every(name => right[name] !== undefined && boxShadowArraysEqual(left[name]!, right[name]))
   );
 }

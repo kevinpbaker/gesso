@@ -49,6 +49,9 @@ reports, as Undo does here. Pressing it calls `onAction` and closes the
 toast. The timer closing the toast does not call `onAction`, so a toast
 that times out has done nothing.
 
+`secondAction` puts one more after it, for the few notices that need two:
+`Undo`, and `Show` for where the thing went. A third belongs in a dialog.
+
 A keyboard reaches the action by Tab, after everything on the screen.
 Anything that matters should also work without the toast, such as
 Mod+Z for an undo. When the reader has to act, rather than may, use a
@@ -83,6 +86,8 @@ closes through `onClose`; short of that it springs back.
 | `dismissible`    | `boolean`                                    | `true`           | Shows the ✕ that closes it.                                                                |
 | `action`         | `string`                                     | `''`             | The text of a button that acts on the notice: `Undo`, `Retry`. None when empty.            |
 | `onAction`       | `() => void`                                 | none             | Called when the action is pressed. The toast then closes, through `onClose`.               |
+| `secondAction`   | `string`                                     | `''`             | The text of a second button, after `action`. None when empty.                              |
+| `onSecondAction` | `() => void`                                 | none             | Called when the second action is pressed. The toast then closes, through `onClose`.        |
 | `placement`      | `'bottom-start' \| 'bottom' \| 'bottom-end'` | `'bottom-start'` | Which part of the bottom edge it is pinned to. `start` follows reading direction.          |
 | `offset`         | `number`                                     | `24`             | Pixels between the toast and the viewport's edges.                                         |
 | `enter`          | `MotionStateInput \| null`                   | fade, rising 8   | How it comes in. `null` shows it at once. Read when it opens.                              |

@@ -8,6 +8,7 @@ import { FitGroups } from './FitGroups';
 import { fitFont, fittedLineHeight } from './FitText';
 import type { UiFontFields } from '../properties/UiTextFont';
 import type { UiBorderEdges } from '../properties/UiBorderStyle';
+import { resolveSpacingValue } from '../properties/UiThemeSpacing';
 import { editableSpansOf, resolvedSpansOf, textContentOf } from '../properties/UiTextStyle';
 import { defaultEditableTextWrap, editorFor, shownTextOf } from '../editing/UiEditable';
 import type { UiFrame } from '../scheduler/UiFrame';
@@ -662,6 +663,18 @@ interface ScreenWay {
 
 /** The way out above the root: nothing moved, nothing transformed. */
 const UNMOVED: ScreenWay = { map: IDENTITY, transformed: false };
+
+/**
+ * The most a child may take on an axis it is not made to fill.
+ *
+ * Equal limits mean a forced size, so a container with no room left (its
+ * padding used up its height) told a centred child to be 0 high, and what
+ * the child held was lost. As in CSS it only has no room there, and runs
+ * over as it does with a pixel of room. The smallest number says so.
+ */
+function looseLimit(room: number): number {
+  return room === 0 ? Number.MIN_VALUE : room;
+}
 
 /** The ways out `LayoutEngine.screenBoxVia` has worked out in one pass, by node: `new Map()` to start one. */
 export type ScreenWays = Map<UiNode, ScreenWay>;
@@ -2880,9 +2893,9 @@ export class LayoutEngine {
         this.ask(
           cRec,
           alignX === CrossAxisAlignment.Stretch ? availableWidth : 0,
-          availableWidth,
+          alignX === CrossAxisAlignment.Stretch ? availableWidth : looseLimit(availableWidth),
           alignY === CrossAxisAlignment.Stretch ? availableHeight : 0,
-          availableHeight
+          alignY === CrossAxisAlignment.Stretch ? availableHeight : looseLimit(availableHeight)
         )
       );
       const x =
@@ -2909,9 +2922,9 @@ export class LayoutEngine {
     const autoColumns = this.trackSize(node, 'autoColumns');
     const autoRows = this.trackSize(node, 'autoRows');
     const flow = node.properties.get('autoFlow') === 'column' ? 'column' : 'row';
-    const gap = this.numberProp(node, 'gap') ?? 0;
-    const columnGap = this.numberProp(node, 'columnGap') ?? gap;
-    const rowGap = this.numberProp(node, 'rowGap') ?? gap;
+    const gap = this.spaceProp(node, 'gap') ?? 0;
+    const columnGap = this.spaceProp(node, 'columnGap') ?? gap;
+    const rowGap = this.spaceProp(node, 'rowGap') ?? gap;
     // An automatic repeat (repeat('auto-fit', …)) counted out at the axis's definite size: GridLayout.ts.
     const columnList = autoRepeated(this.trackList(node, 'columns'), availableWidth, columnGap);
     const rowList = autoRepeated(this.trackList(node, 'rows'), availableHeight, rowGap);
@@ -2994,7 +3007,13 @@ export class LayoutEngine {
       this.percentBase = { width: areaWidth, height: availableHeight };
       this.measure(
         placement.item,
-        this.ask(cRec, alignX === CrossAxisAlignment.Stretch ? width : 0, width, 0, Infinity)
+        this.ask(
+          cRec,
+          alignX === CrossAxisAlignment.Stretch ? width : 0,
+          alignX === CrossAxisAlignment.Stretch ? width : looseLimit(width),
+          0,
+          Infinity
+        )
       );
       const height = cRec.measuredHeight + cRec.marginTop + cRec.marginBottom;
       return { start: placement.rowStart, end: placement.rowEnd, contribution: { min: height, max: height } };
@@ -3401,9 +3420,9 @@ export class LayoutEngine {
    */
   private flexConfig(node: UiNode, rec: LayoutRecord, direction: FlexDirection): FlexConfig {
     const row = direction === FlexDirection.Row;
-    const gap = this.numberProp(node, 'gap') ?? 0;
-    const rowGap = this.numberProp(node, 'rowGap') ?? gap;
-    const columnGap = this.numberProp(node, 'columnGap') ?? gap;
+    const gap = this.spaceProp(node, 'gap') ?? 0;
+    const rowGap = this.spaceProp(node, 'rowGap') ?? gap;
+    const columnGap = this.spaceProp(node, 'columnGap') ?? gap;
     const wrapValue = node.properties.get('flexWrap');
     const wrap = wrapValue === 'wrap' || wrapValue === 'wrap-reverse';
     const rawDirection = node.properties.get('direction');
@@ -3674,8 +3693,8 @@ export class LayoutEngine {
     const mainMin = mainTight ?? 0;
     const mainMax = mainTight ?? Infinity;
     return row
-      ? this.ask(cRec, mainMin, mainMax, crossTight ? crossMax : 0, crossMax)
-      : this.ask(cRec, crossTight ? crossMax : 0, crossMax, mainMin, mainMax);
+      ? this.ask(cRec, mainMin, mainMax, crossTight ? crossMax : 0, crossTight ? crossMax : looseLimit(crossMax))
+      : this.ask(cRec, crossTight ? crossMax : 0, crossTight ? crossMax : looseLimit(crossMax), mainMin, mainMax);
   }
 
   /** What a stretched item is asked: its final main size, and its line's cross size less its margins. */
@@ -4124,9 +4143,9 @@ export class LayoutEngine {
     return this.ask(
       cRec,
       stretchX ? availableWidth : 0,
-      stretchX ? availableWidth : content.maxWidth,
+      stretchX ? availableWidth : looseLimit(content.maxWidth),
       stretchY ? availableHeight : 0,
-      stretchY ? availableHeight : content.maxHeight
+      stretchY ? availableHeight : looseLimit(content.maxHeight)
     );
   }
 
@@ -4151,7 +4170,7 @@ export class LayoutEngine {
   private measureScroll(node: UiNode, rec: LayoutRecord, content: Constraints): Size {
     const direction = this.scrollDirection(node);
     const vertical = direction === FlexDirection.Column;
-    const gap = this.numberProp(node, 'gap') ?? 0;
+    const gap = this.spaceProp(node, 'gap') ?? 0;
     const paddingMain = vertical ? rec.paddingTop + rec.paddingBottom : rec.paddingLeft + rec.paddingRight;
     const paddingCross = vertical ? rec.paddingLeft + rec.paddingRight : rec.paddingTop + rec.paddingBottom;
     let mainTotal = 0;
@@ -4179,9 +4198,10 @@ export class LayoutEngine {
       const crossTight = crossDefinite !== undefined && align === CrossAxisAlignment.Stretch && !explicitCross;
       const childMarginCross = vertical ? cRec.marginLeft + cRec.marginRight : cRec.marginTop + cRec.marginBottom;
       const crossLimit = Math.max(0, (vertical ? content.maxWidth : content.maxHeight) - childMarginCross);
+      const crossMost = crossTight ? crossLimit : looseLimit(crossLimit);
       const childBase = vertical
-        ? this.ask(cRec, crossTight ? crossLimit : 0, crossLimit, 0, Infinity)
-        : this.ask(cRec, 0, Infinity, crossTight ? crossLimit : 0, crossLimit);
+        ? this.ask(cRec, crossTight ? crossLimit : 0, crossMost, 0, Infinity)
+        : this.ask(cRec, 0, Infinity, crossTight ? crossLimit : 0, crossMost);
       cRec.contentMatters = contentMatters;
       this.measure(child, childBase);
       cRec.relayoutBoundary =
@@ -4806,6 +4826,11 @@ export class LayoutEngine {
           this.absoluteBlocks.delete(child);
           continue;
         }
+        if (child.properties.get('position') !== 'absolute') {
+          // Back in the flow, where its parent placed it.
+          this.absoluteBlocks.delete(child);
+          continue;
+        }
         if (!resized.has(of)) {
           continue;
         }
@@ -5161,6 +5186,12 @@ export class LayoutEngine {
     const anchor = this.anchorOf.get(child);
     const anchorRec = anchor === undefined ? undefined : this.records.get(anchor);
     if (cRec === undefined || anchor === undefined || anchorRec === undefined) {
+      return;
+    }
+    if (child.properties.get('position') !== 'absolute') {
+      // Back in the flow, where its parent placed it.
+      this.anchoredNodes.delete(child);
+      this.trackAnchor(child, null);
       return;
     }
     const savedBase = this.percentBase;
@@ -6462,7 +6493,8 @@ export class LayoutEngine {
      * it reached, and a full pass reaches all of them: a sixth of a full
      * pass over the benchmark list, where nothing had changed since the
      * last. A node whose resolution read anything inherited (a logical
-     * edge or a scroll container's direction) or another node (a scroll
+     * edge, a step of the theme's spacing scale or a scroll container's
+     * direction) or another node (a scroll
      * leader) is resolved again every pass, as it always was; they are
      * few. The record keeps these fields across `reset()` for this.
      */
@@ -6509,10 +6541,11 @@ export class LayoutEngine {
     // none of them; four misses on a Map is what the check costs, the
     // same price `paddingX` added to each side.
     const leftIsStart = !hasLogicalSpacing(props) || this.startEdge(node) === 'left';
-    rec.paddingLeft = this.spacingProp(props, 'paddingLeft', leftIsStart ? 'paddingStart' : 'paddingEnd', 'paddingX');
-    rec.paddingRight = this.spacingProp(props, 'paddingRight', leftIsStart ? 'paddingEnd' : 'paddingStart', 'paddingX');
-    rec.paddingTop = this.spacingProp(props, 'paddingTop', undefined, 'paddingY');
-    rec.paddingBottom = this.spacingProp(props, 'paddingBottom', undefined, 'paddingY');
+    this.spaceNamed = false;
+    rec.paddingLeft = this.spacingProp(node, 'paddingLeft', leftIsStart ? 'paddingStart' : 'paddingEnd', 'paddingX');
+    rec.paddingRight = this.spacingProp(node, 'paddingRight', leftIsStart ? 'paddingEnd' : 'paddingStart', 'paddingX');
+    rec.paddingTop = this.spacingProp(node, 'paddingTop', undefined, 'paddingY');
+    rec.paddingBottom = this.spacingProp(node, 'paddingBottom', undefined, 'paddingY');
     if (props.get('reserveBorder') === true) {
       // `borderWidth` on every side, or the edge `borders()` draws on that side instead.
       const border = props.get('borderWidth');
@@ -6525,10 +6558,10 @@ export class LayoutEngine {
       rec.paddingTop += side(edges?.top);
       rec.paddingBottom += side(edges?.bottom);
     }
-    const marginLeft = this.marginProp(props, 'marginLeft', leftIsStart ? 'marginStart' : 'marginEnd', 'marginX');
-    const marginRight = this.marginProp(props, 'marginRight', leftIsStart ? 'marginEnd' : 'marginStart', 'marginX');
-    const marginTop = this.marginProp(props, 'marginTop', undefined, 'marginY');
-    const marginBottom = this.marginProp(props, 'marginBottom', undefined, 'marginY');
+    const marginLeft = this.marginProp(node, 'marginLeft', leftIsStart ? 'marginStart' : 'marginEnd', 'marginX');
+    const marginRight = this.marginProp(node, 'marginRight', leftIsStart ? 'marginEnd' : 'marginStart', 'marginX');
+    const marginTop = this.marginProp(node, 'marginTop', undefined, 'marginY');
+    const marginBottom = this.marginProp(node, 'marginBottom', undefined, 'marginY');
     rec.marginLeftAuto = marginLeft === 'auto';
     rec.marginRightAuto = marginRight === 'auto';
     rec.marginTopAuto = marginTop === 'auto';
@@ -6584,7 +6617,7 @@ export class LayoutEngine {
     const ratio = this.numberProp(node, 'aspectRatio');
     rec.aspectRatio = ratio !== undefined && ratio > 0 ? ratio : undefined;
     rec.propsFromNodeAlone =
-      !hasLogicalSpacing(props) && !rec.scrollable && !rec.textScrollbars && overflow !== 'hidden';
+      !hasLogicalSpacing(props) && !this.spaceNamed && !rec.scrollable && !rec.textScrollbars && overflow !== 'hidden';
   }
 
   /**
@@ -7126,6 +7159,21 @@ export class LayoutEngine {
     return this.liftedNodes;
   }
 
+  /** Whether a padding or margin read since this was cleared is a step's name, which another theme gives other pixels. */
+  private spaceNamed = false;
+
+  /** A padding or margin in pixels, noting one read from the theme: see `spaceNamed`. */
+  private spaceOf(node: UiNode, value: unknown): number | undefined {
+    this.spaceNamed ||= typeof value === 'string';
+    return resolveSpacingValue(node, value);
+  }
+
+  /** A gap: a number, or a step of the theme's spacing scale by its name. */
+  private spaceProp(node: UiNode, property: string): number | undefined {
+    const value = node.properties.get(property);
+    return value === undefined ? undefined : resolveSpacingValue(node, value);
+  }
+
   private numberProp(node: UiNode, property: string): number | undefined {
     const value = node.properties.get(property);
     if (typeof value === 'number' && Number.isFinite(value)) {
@@ -7204,12 +7252,8 @@ export class LayoutEngine {
    * A margin side: the side's own value, else the logical side that
    * resolved to it, else its axis, else the shorthand; may be auto.
    */
-  private marginProp(
-    props: ReadonlyMap<string, unknown>,
-    side: string,
-    logical: string | undefined,
-    axis: string
-  ): number | 'auto' {
+  private marginProp(node: UiNode, side: string, logical: string | undefined, axis: string): number | 'auto' {
+    const props = node.properties;
     const value =
       props.get(side) ??
       (logical !== undefined ? props.get(logical) : undefined) ??
@@ -7220,6 +7264,9 @@ export class LayoutEngine {
     }
     if (typeof value === 'number' && Number.isFinite(value)) {
       return value;
+    }
+    if (typeof value === 'string' && value !== 'auto') {
+      return this.spaceOf(node, value) ?? 0;
     }
     try {
       return resolveLength(value, undefined, side, true) ?? 0;
@@ -7269,29 +7316,25 @@ export class LayoutEngine {
    * costs a miss on a Map, and the horizontal sides are the only ones
    * that pay for the logical step at all.
    */
-  private spacingProp(
-    props: ReadonlyMap<string, unknown>,
-    side: string,
-    logical: string | undefined,
-    axis: string
-  ): number {
+  private spacingProp(node: UiNode, side: string, logical: string | undefined, axis: string): number {
+    const props = node.properties;
     const explicit = props.get(side);
     if (explicit !== undefined) {
-      return this.toNumber(explicit) ?? 0;
+      return this.spaceOf(node, explicit) ?? 0;
     }
     if (logical !== undefined) {
       const onEdge = props.get(logical);
       if (onEdge !== undefined) {
-        return this.toNumber(onEdge) ?? 0;
+        return this.spaceOf(node, onEdge) ?? 0;
       }
     }
     const onAxis = props.get(axis);
     if (onAxis !== undefined) {
-      return this.toNumber(onAxis) ?? 0;
+      return this.spaceOf(node, onAxis) ?? 0;
     }
     const shorthand = props.get('padding');
     if (shorthand !== undefined) {
-      return this.toNumber(shorthand) ?? 0;
+      return this.spaceOf(node, shorthand) ?? 0;
     }
     return 0;
   }
@@ -7308,13 +7351,6 @@ export class LayoutEngine {
    */
   private startEdge(node: UiNode): 'left' | 'right' {
     return resolveString(node, 'textDirection') === 'rtl' ? 'right' : 'left';
-  }
-
-  private toNumber(value: unknown): number | undefined {
-    if (typeof value === 'number' && Number.isFinite(value)) {
-      return value;
-    }
-    return undefined;
   }
 
   private clamp(value: number, min: number, max: number): number {

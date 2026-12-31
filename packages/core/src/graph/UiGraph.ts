@@ -14,6 +14,7 @@ import { findEnvironmentKey, type UiEnvironmentKey, type UiProvision } from '../
 import { UiEnvironmentKeys } from '../environment/UiEnvironmentKeys';
 import { withPointer } from '../environment/UiPointer';
 import { isTypographyRole } from '../environment/UiTypography';
+import { namesSpacing, respacedBy } from '../properties/UiThemeSpacing';
 import { inheritedPropertyFlags, propertyNarrowers } from '../properties/UiPropertyRegistry';
 import type { UiTextStyle } from '../properties/UiTextStyle';
 import { DEFAULT_LINE_HEIGHT_FACTOR, isNormalLineHeight, LINE_HEIGHT_NORMAL } from '../properties/UiTextFont';
@@ -1250,7 +1251,10 @@ export class UiGraph {
         // and its creation dirtied it already — marking it again would
         // only widen the flags a freshly built node reports.
         if (previous !== null) {
-          this.markDirty(node, flags);
+          this.markDirty(
+            node,
+            namesSpacing(node.properties) && respacedBy(previous, next) ? flags | DirtyFlags.Layout : flags
+          );
         }
         this.environmentChangedListener?.(node);
       }
@@ -1345,6 +1349,12 @@ export class UiGraph {
         : above !== undefined && previous === above.from && next === above.to
           ? above.flags
           : this.environmentChangeFlags(previous, next, inheritedFlags);
+    const respaced =
+      previous !== null &&
+      flags !== DirtyFlags.None &&
+      (above !== undefined && previous === above.from && next === above.to
+        ? above.respaced
+        : respacedBy(previous, next));
 
     // Keep the existing instance when the values match. Environments
     // are immutable snapshots, so holding identity steady is what lets
@@ -1352,7 +1362,7 @@ export class UiGraph {
     // of a key-by-key walk on every propagation.
     if (flags !== DirtyFlags.None) {
       node.environment = next;
-      this.markDirty(node, flags);
+      this.markDirty(node, respaced && namesSpacing(node.properties) ? flags | DirtyFlags.Layout : flags);
       this.environmentChangedListener?.(node);
     }
 
@@ -1361,7 +1371,7 @@ export class UiGraph {
       node.hold.environment |= inheritedFlags;
       return;
     }
-    const change = previous === null ? undefined : { from: previous, to: next, flags };
+    const change = previous === null ? undefined : { from: previous, to: next, flags, respaced };
     let child = node.firstChild;
     while (child !== null) {
       this.rebuildEnvironment(child, inheritedFlags, change);
@@ -1383,8 +1393,9 @@ export class UiGraph {
    *
    * A theme is paint too. What layout takes from one is its typography,
    * and that arrives through `textStyle`, where a role is resolved when
-   * the environment is built and compared as a key of its own. The rest
-   * is colours, radii and shadows, and how far a named shadow reaches is
+   * the environment is built and compared as a key of its own, and its
+   * spacing, which only a node that names a step of it reads: those are
+   * marked for layout one by one (`respaced`). The rest is colours, radii and shadows, and how far a named shadow reaches is
    * read again for a repaint. Counted as layout, switching a page of
    * 3,000 nodes to dark measured all of it, 20 ms for a frame that is 6.
    */
@@ -1535,6 +1546,8 @@ interface EnvironmentChange {
   readonly from: UiEnvironment;
   readonly to: UiEnvironment;
   readonly flags: DirtyFlags;
+  /** Whether the theme's spacing scale is another one: what names a step of it is laid out again. */
+  readonly respaced: boolean;
 }
 
 /**

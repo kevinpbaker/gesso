@@ -47,7 +47,7 @@ function page(inert: { readonly screen?: boolean; readonly row?: boolean }) {
     mounted.frame();
     return { outer: Number(outer.getProperty('scrollY') ?? 0), inner: Number(inner.getProperty('scrollY') ?? 0) };
   };
-  return { reveal, row: () => row, screen: () => screen };
+  return { mounted, reveal, row: () => row, screen: () => screen, byHand: () => scroll.scrolledByHandAt(outer) };
 }
 
 describe('ScrollService.scrollIntoView', () => {
@@ -65,5 +65,17 @@ describe('ScrollService.scrollIntoView', () => {
   it('brings the inert node itself into view, as it is the page that shows it', () => {
     expect((({ reveal, screen }) => reveal(screen()))(page({ screen: true }))).toEqual({ outer: 450, inner: 0 });
     expect((({ reveal, row }) => reveal(row()))(page({ row: true }))).toEqual({ outer: 450, inner: 280 });
+  });
+});
+
+describe('ScrollService.scrolledByHandAt', () => {
+  it('says when a person last scrolled the container, and nothing of what the app scrolled', () => {
+    const { mounted, reveal, row, byHand } = page({});
+    reveal(row());
+    expect(byHand()).toBe(-Infinity);
+    const before = performance.now();
+    mounted.runtime.wheel(10, 10, 0, -60);
+    mounted.frame();
+    expect(byHand()).toBeGreaterThanOrEqual(before);
   });
 });

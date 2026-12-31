@@ -13,10 +13,12 @@ import {
   transform,
   UiNodeType,
   type UiNode,
-  DirtyFlags
+  DirtyFlags,
+  EditableText
 } from 'gesso-core';
 import { surfaceIdOf } from 'gesso-core/internal';
 import { InspectionService } from '../app/InspectionService';
+import { ScrollService } from '../app/ScrollService';
 
 import { mountRuntime as mountAlone, type MountedRuntime } from '../app/RuntimeTestUtils';
 import type { SurfaceCommand } from './SurfaceProtocol';
@@ -51,6 +53,7 @@ function list(rows: BehaviorSubject<number> = new BehaviorSubject(100)) {
   return {
     id,
     mounted,
+    byHand: () => mounted.runtime.services.get(ScrollService).scrolledByHandAt(scroller!),
     scrollY: () => mounted.runtime['engine'].recordFor(scroller!)!.scrollY,
     report: (y: number) =>
       surfaces.receive({ type: 'surfaceCamera', id, camera: { x: 0, y, scale: 1 }, moving: true, seq: applied(id) })
@@ -145,6 +148,28 @@ describe('ScrollSurfaces', () => {
     expect(scrollY()).toBe(500);
   });
 
+  it('says a person scrolled the list when the page moved it, and not when this thread did', () => {
+    const { mounted, report, byHand, scrollY } = list(new BehaviorSubject(10000));
+    expect(byHand()).toBe(-Infinity);
+    const before = performance.now();
+    report(-240);
+    drain(mounted);
+    expect(scrollY()).toBe(240);
+    expect(byHand()).toBeGreaterThanOrEqual(before);
+  });
+
+  it('says no person scrolled it when its content got shorter and the page went to its new end', () => {
+    const rows = new BehaviorSubject(2000);
+    const { mounted, report, byHand, scrollY } = list(rows);
+    rows.next(1000);
+    drain(mounted);
+    report(-400);
+    drain(mounted);
+    expect([scrollY(), byHand()]).toEqual([400, -Infinity]);
+    report(-300);
+    expect(byHand()).toBeGreaterThan(0);
+  });
+
   it('tells the page the new size when the content grows', () => {
     const rows = new BehaviorSubject(10000);
     const { id, mounted } = list(rows);
@@ -161,6 +186,25 @@ describe('ScrollSurfaces', () => {
       drain(mounted);
     }
     expect(of(id, 'configure').length).toBe(configured);
+  });
+
+  it('says a list hands the wheel on from its end only where something it is in takes it', () => {
+    const chained = (wrap: (view: ReturnType<typeof ScrollView>) => ReturnType<typeof Box>): unknown => {
+      const id = `scroll-surface-${++ids}`;
+      const view = ScrollView(
+        { width: 800, height: 300, flexShrink: 0, surface: id },
+        Column({ width: 800, surfaceContent: true }, Box({ width: 800, height: 3000 }))
+      );
+      drain(mountRuntime(Box({ width: 800, height: 600 }, wrap(view))));
+      const last = of(id, 'configure').at(-1);
+      return last?.kind === 'configure' ? last.chains : 'none';
+    };
+    expect(chained(view => Box({}, view))).toBeUndefined();
+    expect(chained(view => Box({ onWheel: () => {} }, view))).toBe(true);
+    const tall = (height: number) => (view: ReturnType<typeof ScrollView>) =>
+      ScrollView({ width: 800, height: 600 }, Column({ width: 800 }, view, Box({ width: 800, height, flexShrink: 0 })));
+    expect(chained(tall(2000))).toBe(true);
+    expect(chained(tall(100))).toBeUndefined();
   });
 });
 
@@ -362,6 +406,13 @@ describe('pageScroll where the page cannot scroll it', () => {
 
   it('is not, with a box in it that hears the wheel itself', () => {
     expect(isSurface(...rows(), Box({ width: 800, height: 100, onWheel: () => {} }))).toBe(false);
+  });
+
+  it('is, with a field of one line in it, a little lower than its text, and not with one of many lines', () => {
+    const field = (multiline: boolean) =>
+      EditableText({ value: 'one\ntwo\nthree\nfour', multiline, width: 100, height: 8 });
+    expect(isSurface(...rows(), field(false))).toBe(true);
+    expect(isSurface(...rows(), field(true))).toBe(false);
   });
 
   it('is, with a sticky header in it, which the page holds where it sticks', () => {

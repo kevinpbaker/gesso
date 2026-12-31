@@ -71,7 +71,8 @@ describe('tokens_view', () => {
 
     expect(result.isError).toBe(true);
     expect(resultText(result)).toBe(
-      'tokens_view: input.find must be an object, not string "#2C4058". Say what the value is: ' +
+      'tokens_view: input.find must be an object, not string "#2C4058". ' +
+        'Its fields are fontFamily, fontSize, fontWeight, lineHeight, color, spacing, radius, duration. Say what the value is: ' +
         '{"find": {"color": "#e53935"}}, {"find": {"fontSize": 14}}, {"find": {"radius": 8}}.'
     );
     // JSON written as text is read as what it says, as every tool's arguments are.

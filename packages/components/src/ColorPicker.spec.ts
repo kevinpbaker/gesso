@@ -166,6 +166,28 @@ describe('ColorPicker with alpha', () => {
     expect(changes.at(-1)).toMatch(/^#[0-9a-f]{6}ff$/);
   });
 
+  it('writes the field as the colour was given: its capitals, and an opacity only when see-through', () => {
+    const { ui, changes } = mount('#2C4058');
+    const field = ui.getByRole('textbox', { name: 'Fill as hex' });
+    expect(field.properties.get('value')).toBe('#2C4058');
+    const strip = ui.getByRole('slider', { name: 'Fill: opacity' });
+    ui.fireEvent.focus(strip);
+    ui.fireEvent.keyDown('ArrowLeft', { shift: true });
+    ui.frame();
+    expect(field.properties.get('value')).toBe('#2C4058E6');
+    // What is reported is written as it always was.
+    expect(changes.at(-1)).toBe('#2c4058e6');
+    ui.fireEvent.keyDown('ArrowRight', { shift: true });
+    ui.frame();
+    expect(field.properties.get('value')).toBe('#2C4058');
+    expect(changes.at(-1)).toBe('#2c4058ff');
+  });
+
+  it('writes the field in small letters for a colour given in them', () => {
+    const { ui } = mount('#2c4058');
+    expect(ui.getByRole('textbox', { name: 'Fill as hex' }).properties.get('value')).toBe('#2c4058');
+  });
+
   it('takes an opacity from where the strip is pressed, and keeps the colour', () => {
     const { ui, changes } = mount('#00ff00');
     const strip = ui.getVisibleBox(ui.getByRole('slider', { name: 'Fill: opacity' }));
@@ -254,6 +276,38 @@ describe('ColorPicker with alpha', () => {
     ui.fireEvent.focus(ui.getByRole('slider', { name: 'Fill: saturation and brightness' }));
     ui.fireEvent.keyDown('ArrowDown', { shift: true });
     expect(changes.at(-1)).toMatch(/^#[0-9a-f]{6}40$/);
+  });
+});
+
+describe('a colour typed in the picker and taken with Enter', () => {
+  it('gives the text and the colour it is, null when it is none', () => {
+    const taken: [string, string | null][] = [];
+    const typed: string[] = [];
+    const ui = renderTest(
+      createComponent(ColorPicker, {
+        value: '#ff0000',
+        alpha: true,
+        label: 'Fill',
+        onSubmit: (text: string, color: string | null) => taken.push([text, color]),
+        onInput: (text: string) => typed.push(text)
+      }),
+      { width: 400, height: 400 }
+    );
+    ui.frame();
+    const field = ui.getByRole('textbox', { name: 'Fill as hex' });
+    const type = (text: string) => {
+      ui.fireEvent.focus(field);
+      ui.fireEvent.press('a', { ctrl: true });
+      ui.fireEvent.type(text);
+      ui.fireEvent.keyDown('Enter');
+    };
+    type('#36c');
+    type('#zz');
+    expect(taken).toEqual([
+      ['#36c', '#3366ccff'],
+      ['#zz', null]
+    ]);
+    expect(typed.at(-1)).toBe('#zz');
   });
 });
 

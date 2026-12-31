@@ -4770,8 +4770,11 @@ interface HeldInPlace {
 declare class ScrollService {
   private scroller;
   private holder;
+  private readonly byHand;
   setScroller(scroller: ((node: UiNode, padding: number) => void) | null): void;
   setHolder(holder: ((held: HeldInPlace) => () => void) | null): void;
+  scrolledByHandAt(container: UiNode): number;
+  noteByHand(container: UiNode): void;
   scrollIntoView(node: UiNode, padding?: number): void;
   keepInPlace(node: UiNode, options?: KeepInPlaceOptions): () => void;
 }
@@ -5108,6 +5111,7 @@ interface SurfaceOptions {
   readonly axis?: SurfaceAxis;
   readonly bounds?: SurfaceBounds | null;
   readonly scrollbars?: boolean;
+  readonly chains?: boolean;
 }
 interface SurfaceShellUpdate {
   readonly surfaces: readonly SurfaceBoxUpdate[];
@@ -5159,6 +5163,7 @@ interface SurfaceCameraMessage {
   readonly id: string;
   readonly camera: SurfaceCamera;
   readonly moving: boolean;
+  readonly leads?: true;
   readonly seq: number;
 }
 declare class SurfaceView {
@@ -5174,6 +5179,7 @@ declare class SurfaceView {
   get camera(): SurfaceCamera;
   set(camera: SurfaceCamera): void;
   configure(options: Partial<SurfaceOptions>): void;
+  resend(): void;
   beginDrag(): void;
   receive(camera: SurfaceCamera, moving: boolean, seq: number): boolean;
   replay(): SurfaceCommand[];
@@ -6100,6 +6106,7 @@ declare class GessoRuntime {
   private readonly unheardBuildFailures;
   private framesFailed;
   private readonly holdable;
+  private readonly holdTold;
   private readonly hiddenHolds;
   private readonly holdHiders;
   private holdTravel;
@@ -6127,6 +6134,7 @@ declare class GessoRuntime {
   private surfaceRestored;
   private requestRepaint;
   private fontsChanged;
+  uiRescaled(): void;
   resize(width: number, height: number, dpr?: number): void;
   onFrame(listener: ((metrics: FrameMetrics) => void) | null): void;
   noteInput(at: number | undefined): void;
@@ -6188,7 +6196,7 @@ declare class GessoRuntime {
   onPresent(listener: ((update: SurfaceRuntimeUpdate | null, canvasDrawn: boolean) => void) | null): void;
   private presentListener;
   surfaceReset(): void;
-  surfaceMoving(id: string, moving: boolean): void;
+  surfaceMoving(id: string, moving: boolean, leads?: boolean): void;
   private sendSurfaces;
   private surfacesShown;
   private coversSent;
@@ -6301,6 +6309,7 @@ declare class GessoRuntime {
   private warnLayoutPasses;
   private hiddenBy;
   private updateHolds;
+  private judgeHolds;
   private startHoldSlack;
   private scrollTravel;
   private judgeHold;

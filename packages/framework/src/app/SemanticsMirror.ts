@@ -895,9 +895,10 @@ export class SemanticsMirror implements IslandMirrorLink {
    * exists to avoid.
    */
   private trackCanvas(): void {
+    const view = this.doc.defaultView;
     const sync = (event?: Event): void => {
-      // One of these elements' own, which moves nothing anyone sees.
-      if (event !== undefined && this.owns(event.target as Node)) {
+      // One of these elements' own, which moves nothing anyone sees. A resize comes to the window, which is no node.
+      if (event !== undefined && event.target !== view && this.owns(event.target as Node)) {
         return;
       }
       const rect = this.canvas.getBoundingClientRect();
@@ -907,7 +908,6 @@ export class SemanticsMirror implements IslandMirrorLink {
       this.container.style.height = `${rect.height}px`;
     };
     sync();
-    const view = this.doc.defaultView;
     if (view === null) {
       return;
     }

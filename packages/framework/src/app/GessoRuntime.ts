@@ -631,9 +631,12 @@ export class GessoRuntime {
   /** Animates a wheel scroll; see `SmoothScroller`. */
   private readonly smoothScroller: SmoothScroller;
   /** Scroll containers the page scrolls, as surfaces; see `ScrollSurfaces`. */
-  private readonly scrollSurfaces = new ScrollSurfaces(surfaces, node =>
-    this.graph.markDirty(node, DirtyFlags.Transform)
-  );
+  private readonly scrollSurfaces = new ScrollSurfaces(surfaces, (node, byHand) => {
+    if (byHand) {
+      this.services.get(ScrollService).noteByHand(node);
+    }
+    this.graph.markDirty(node, DirtyFlags.Transform);
+  });
   /** Overlays moving on the page's frame rather than this thread's; see \`MotionLifts\`. */
   private readonly motionLifts = new MotionLifts(node => this.graph.markDirty(node, DirtyFlags.Paint));
   /** Brings a container with a `scrollSnapType` to rest on a snap point; see `ScrollSnapper`. */
@@ -779,6 +782,8 @@ export class GessoRuntime {
   private framesFailed = 0;
   /** Nodes that declare `holdUnseen`, as frames have found them, and where each was last told it stands (null: not yet); see `updateHolds`. */
   private readonly holdable = new Map<UiNode, UiHoldState | null>();
+  /** The `onChange` that was last told where each of them stands: another one in its place is told too (`updateHolds`). */
+  private readonly holdTold = new WeakMap<UiNode, (state: UiHoldState) => void>();
   /**
    * Nodes that declare `holdUnseen` found under an invisible node, by that node: they keep where they stood until it
    * is shown, and are not walked meanwhile. A node keeps its parent for life (`UiGraph.insertBefore` takes only one
@@ -1617,6 +1622,11 @@ export class GessoRuntime {
     }
   }
 
+  /** @internal The interface is drawn at another UI scale: the views the page scrolls are told it (`ScrollSurfaces`). */
+  uiRescaled(): void {
+    this.scrollSurfaces.uiRescaled();
+  }
+
   /**
    * Resizes the surface and schedules a repaint.
    *
@@ -2447,8 +2457,8 @@ export class GessoRuntime {
   }
 
   /** The page started or stopped moving a surface's camera; stopped, the surface is painted sharp at its scale. */
-  surfaceMoving(id: string, moving: boolean): void {
-    this.renderer.surfaceMoving?.(id, moving);
+  surfaceMoving(id: string, moving: boolean, leads = false): void {
+    this.renderer.surfaceMoving?.(id, moving, leads);
     if (!moving && this.root !== undefined) {
       this.graph.markDirty(this.root, DirtyFlags.Paint);
     }
@@ -4545,6 +4555,7 @@ export class GessoRuntime {
         // Every scroll a person makes comes through here, and none the
         // application makes: a container that snaps waits to settle.
         this.scrollSnapper.scrolled(node);
+        this.services.get(ScrollService).noteByHand(node);
         if (behavior === 'smooth') {
           // The smooth path adds to where the container is *going*, so
           // it needs the effective offset only as a starting point.
@@ -5087,8 +5098,44 @@ export class GessoRuntime {
    * scroll can have carried anything (`holdTravel`). A page of flows is
    * hundreds of held pictures under one list, and walking each to the
    * screen on every frame of a scroll was half of each frame.
+   *
+   * An `onChange` put in another's place is told where the node stands,
+   * though that did not change: a list built again keeps its nodes and
+   * gives each a listener of its own, which has heard nothing yet. A
+   * design tool's tiles each wait to hear that they are in view before
+   * they show their picture, and every one built again by a save stayed
+   * blank until it was panned out of view and back.
    */
   private updateHolds(frame: UiFrame, laidOut: boolean, moved: LayoutMoves): void {
+    const told: HoldPass['told'] = [];
+    const replaced: UiNode[] = [];
+    this.judgeHolds(frame, laidOut, moved, told, replaced);
+    for (const node of replaced) {
+      const state = this.holdable.get(node);
+      const tell = holdListener(node);
+      // One told in this pass has heard already; one never laid out hears once it is.
+      if (state !== undefined && state !== null && tell !== undefined && this.holdTold.get(node) !== tell) {
+        this.holdTold.set(node, tell);
+        told.push({ tell, state });
+      }
+    }
+    for (const { tell, state } of told) {
+      try {
+        tell(state);
+      } catch (error) {
+        console.error('A holdUnseen onChange threw', error);
+      }
+    }
+  }
+
+  /** `updateHolds`, but for the telling: who is to be told is put in `told`, and each node whose `onChange` is another one in `replaced`. */
+  private judgeHolds(
+    frame: UiFrame,
+    laidOut: boolean,
+    moved: LayoutMoves,
+    told: HoldPass['told'],
+    replaced: UiNode[]
+  ): void {
     let found = false;
     let changedHow = false;
     // `holdUnseen` is written with `Properties`, so only a node marked so can have just declared it.
@@ -5098,6 +5145,9 @@ export class GessoRuntime {
       }
       if (this.holdable.has(node)) {
         changedHow = true;
+        if (holdListener(node) !== this.holdTold.get(node)) {
+          replaced.push(node);
+        }
       } else {
         this.holdable.set(node, null);
         found = true;
@@ -5142,20 +5192,13 @@ export class GessoRuntime {
     } else {
       this.holdTravel += travel;
     }
-    const pass: HoldPass = { hiders: new Map(), ways: new Map(), told: [] };
+    const pass: HoldPass = { hiders: new Map(), ways: new Map(), told };
     for (const [node, was] of this.holdable) {
       const until = travel === null ? undefined : this.holdSlack.get(node);
       if (until !== undefined && this.holdTravel < until) {
         continue;
       }
       this.judgeHold(node, was, pass);
-    }
-    for (const { tell, state } of pass.told) {
-      try {
-        tell(state);
-      } catch (error) {
-        console.error('A holdUnseen onChange threw', error);
-      }
     }
   }
 
@@ -5256,8 +5299,9 @@ export class GessoRuntime {
     // came for a frame readable from the start, and a board opened with its frames blank for 1.5 s.
     if (state !== was) {
       this.holdable.set(node, state);
-      const tell = how === true ? undefined : how.onChange;
+      const tell = holdListener(node);
       if (tell !== undefined) {
+        this.holdTold.set(node, tell);
         pass.told.push({ tell, state });
       }
     }
@@ -6419,6 +6463,12 @@ interface HoldPass {
   readonly ways: ScreenWays;
   /** Told after the walk, which the app's answer (unmounting what is held) would otherwise change under it. */
   readonly told: { tell: (state: UiHoldState) => void; state: UiHoldState }[];
+}
+
+/** What a node's `holdUnseen` tells where it stands, if anything. */
+function holdListener(node: UiNode): ((state: UiHoldState) => void) | undefined {
+  const how = node.properties.get('holdUnseen') as UiHoldUnseen | undefined;
+  return how === undefined || how === true ? undefined : how.onChange;
 }
 
 /**

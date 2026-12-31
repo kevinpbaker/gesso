@@ -64,6 +64,8 @@ import type {
   UiTextAlign,
   UiTextDirection,
   UiHyphensValue,
+  UiMarginValue,
+  UiSpacingValue,
   UiTextOverflowValue,
   UiTextWrapValue,
   UiVerticalAlign
@@ -87,6 +89,8 @@ export type UiInputMode = 'text' | 'numeric' | 'decimal' | 'email' | 'tel' | 'ur
  * laid out, `seen` included, and each time that changes, after the frame
  * that decided it is drawn: for an app that frees what it holds no one
  * can see and builds it again once someone can (see `keepPicture`).
+ * Another `onChange` given to the same node is told too, though where
+ * it stands did not change: it has not heard yet.
  */
 export type UiHoldUnseen =
   | true
@@ -149,6 +153,12 @@ function lengthValidator(property: string): (value: unknown) => string | undefin
   return value => lengthProblem(value, property);
 }
 
+/** A margin's check: a length, or what may be a step of the theme's scale, which only the node's theme can say. */
+function marginValidator(property: string): (value: unknown) => string | undefined {
+  return value =>
+    typeof value === 'string' && /^[A-Za-z][\w-]*$/.test(value) ? undefined : lengthProblem(value, property);
+}
+
 const NO_TEXT_SHADOWS: readonly UiTextShadow[] = [];
 
 export const UiProperties = {
@@ -206,7 +216,7 @@ export const UiProperties = {
    * A single number, and deliberately not a tuple or an object: see
    * `paddingX` below.
    */
-  padding: defineProperty<number | undefined>({
+  padding: defineProperty<UiSpacingValue | undefined>({
     name: 'padding',
     defaultValue: undefined,
     inherited: false,
@@ -228,7 +238,7 @@ export const UiProperties = {
    * same number is `paddingX`, and Segue wrote that pair fifty-six
    * times.
    */
-  paddingX: defineProperty<number | undefined>({
+  paddingX: defineProperty<UiSpacingValue | undefined>({
     name: 'paddingX',
     defaultValue: undefined,
     inherited: false,
@@ -236,35 +246,35 @@ export const UiProperties = {
   }),
 
   /** Space inside the box, top and bottom. See `paddingX`. */
-  paddingY: defineProperty<number | undefined>({
+  paddingY: defineProperty<UiSpacingValue | undefined>({
     name: 'paddingY',
     defaultValue: undefined,
     inherited: false,
     affects: L
   }),
 
-  paddingTop: defineProperty<number | undefined>({
+  paddingTop: defineProperty<UiSpacingValue | undefined>({
     name: 'paddingTop',
     defaultValue: undefined,
     inherited: false,
     affects: L
   }),
 
-  paddingRight: defineProperty<number | undefined>({
+  paddingRight: defineProperty<UiSpacingValue | undefined>({
     name: 'paddingRight',
     defaultValue: undefined,
     inherited: false,
     affects: L
   }),
 
-  paddingBottom: defineProperty<number | undefined>({
+  paddingBottom: defineProperty<UiSpacingValue | undefined>({
     name: 'paddingBottom',
     defaultValue: undefined,
     inherited: false,
     affects: L
   }),
 
-  paddingLeft: defineProperty<number | undefined>({
+  paddingLeft: defineProperty<UiSpacingValue | undefined>({
     name: 'paddingLeft',
     defaultValue: undefined,
     inherited: false,
@@ -293,7 +303,7 @@ export const UiProperties = {
    * then the shorthand. Same rule as the token layer
    * sets: most specific wins, and the docs teach one of them.
    */
-  paddingStart: defineProperty<number | undefined>({
+  paddingStart: defineProperty<UiSpacingValue | undefined>({
     name: 'paddingStart',
     defaultValue: undefined,
     inherited: false,
@@ -301,90 +311,90 @@ export const UiProperties = {
   }),
 
   /** Space inside the box on the edge the reading ends at. See `paddingStart`. */
-  paddingEnd: defineProperty<number | undefined>({
+  paddingEnd: defineProperty<UiSpacingValue | undefined>({
     name: 'paddingEnd',
     defaultValue: undefined,
     inherited: false,
     affects: L
   }),
 
-  margin: defineProperty<UiLength | undefined>({
+  margin: defineProperty<UiMarginValue | undefined>({
     name: 'margin',
-    validate: lengthValidator('margin'),
+    validate: marginValidator('margin'),
     defaultValue: undefined,
     inherited: false,
     affects: L
   }),
 
   /** Space outside the box, left and right. See `paddingX`. */
-  marginX: defineProperty<UiLength | undefined>({
+  marginX: defineProperty<UiMarginValue | undefined>({
     name: 'marginX',
-    validate: lengthValidator('marginX'),
+    validate: marginValidator('marginX'),
     defaultValue: undefined,
     inherited: false,
     affects: L
   }),
 
   /** Space outside the box, top and bottom. See `paddingX`. */
-  marginY: defineProperty<UiLength | undefined>({
+  marginY: defineProperty<UiMarginValue | undefined>({
     name: 'marginY',
-    validate: lengthValidator('marginY'),
+    validate: marginValidator('marginY'),
     defaultValue: undefined,
     inherited: false,
     affects: L
   }),
 
-  marginTop: defineProperty<UiLength | undefined>({
+  marginTop: defineProperty<UiMarginValue | undefined>({
     name: 'marginTop',
-    validate: lengthValidator('marginTop'),
+    validate: marginValidator('marginTop'),
     defaultValue: undefined,
     inherited: false,
     affects: L
   }),
 
-  marginRight: defineProperty<UiLength | undefined>({
+  marginRight: defineProperty<UiMarginValue | undefined>({
     name: 'marginRight',
-    validate: lengthValidator('marginRight'),
+    validate: marginValidator('marginRight'),
     defaultValue: undefined,
     inherited: false,
     affects: L
   }),
 
-  marginBottom: defineProperty<UiLength | undefined>({
+  marginBottom: defineProperty<UiMarginValue | undefined>({
     name: 'marginBottom',
-    validate: lengthValidator('marginBottom'),
+    validate: marginValidator('marginBottom'),
     defaultValue: undefined,
     inherited: false,
     affects: L
   }),
 
-  marginLeft: defineProperty<UiLength | undefined>({
+  marginLeft: defineProperty<UiMarginValue | undefined>({
     name: 'marginLeft',
-    validate: lengthValidator('marginLeft'),
+    validate: marginValidator('marginLeft'),
     defaultValue: undefined,
     inherited: false,
     affects: L
   }),
 
   /** Space outside the box on the edge the reading starts at. See `paddingStart`. */
-  marginStart: defineProperty<UiLength | undefined>({
+  marginStart: defineProperty<UiMarginValue | undefined>({
     name: 'marginStart',
-    validate: lengthValidator('marginStart'),
+    validate: marginValidator('marginStart'),
     defaultValue: undefined,
     inherited: false,
     affects: L
   }),
 
   /** Space outside the box on the edge the reading ends at. See `paddingStart`. */
-  marginEnd: defineProperty<UiLength | undefined>({
+  marginEnd: defineProperty<UiMarginValue | undefined>({
     name: 'marginEnd',
-    validate: lengthValidator('marginEnd'),
+    validate: marginValidator('marginEnd'),
     defaultValue: undefined,
     inherited: false,
     affects: L
   }),
 
-  gap: defineProperty<number | undefined>({
+  gap: defineProperty<UiSpacingValue | undefined>({
     name: 'gap',
     defaultValue: undefined,
     inherited: false,
@@ -392,7 +402,7 @@ export const UiProperties = {
   }),
 
   /** Gap between rows (lines of a wrapping row, items of a column). */
-  rowGap: defineProperty<number | undefined>({
+  rowGap: defineProperty<UiSpacingValue | undefined>({
     name: 'rowGap',
     defaultValue: undefined,
     inherited: false,
@@ -400,7 +410,7 @@ export const UiProperties = {
   }),
 
   /** Gap between columns (items of a row, lines of a wrapping column). */
-  columnGap: defineProperty<number | undefined>({
+  columnGap: defineProperty<UiSpacingValue | undefined>({
     name: 'columnGap',
     defaultValue: undefined,
     inherited: false,

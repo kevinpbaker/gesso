@@ -2,7 +2,9 @@ import {
   defaultSpacing,
   defineThemeExtension,
   TOUCH_TARGET,
+  type UiBoxShadows,
   type UiThemeExtension,
+  type UiFontWeight,
   type UiTypographyRole
 } from 'gesso-core';
 
@@ -112,10 +114,35 @@ export interface ButtonTokens {
   readonly pressedOpacity: number;
 }
 
+/** What a menu's list is drawn on: `Menu`'s own box, a context menu's and a submenu's. */
+export interface MenuTokens {
+  /** A palette name. `surface`; a theme whose page is that colour too names another, so its menus stand off it. */
+  readonly background: string;
+  /** The shadow under it, by its name in the theme, or `[]` for none. */
+  readonly shadow: UiBoxShadows;
+  /** Its rows, for an application whose own menus have a look of their own. Left out, they are as `compact` says. */
+  readonly row?: MenuRowTokens;
+}
+
+/** How a menu's rows are drawn, `compact` or not. */
+export interface MenuRowTokens {
+  readonly height: number;
+  readonly textStyle: UiTypographyRole;
+  /** Of the label, and of the shortcut at the row's end. */
+  readonly fontWeight: UiFontWeight;
+  /** Where every label starts, from the row's own edge: room for a check or a glyph, whether a row has one or not. */
+  readonly labelStart: number;
+  /** A palette name: the ground of the row the pointer or the keys are on. */
+  readonly highlighted: string;
+  /** A palette name: that row's label. */
+  readonly highlightedForeground: string;
+}
+
 export interface ControlTokens {
   readonly radius: ControlRadiusTokens;
   readonly button: ButtonTokens;
   readonly field: FieldTokens;
+  readonly menu: MenuTokens;
 }
 
 /**
@@ -230,7 +257,8 @@ function tokensEqual(a: unknown, b: unknown): boolean {
 const DEFAULTS: ControlTokens = {
   radius: { field: 6, checkbox: 4, scroller: 6, sheet: 12 },
   button: { sizes: SIZES, paint: PAINT, hoveredOpacity: 0.88, pressedOpacity: 0.76 },
-  field: { minHeight: 32 }
+  field: { minHeight: 32 },
+  menu: { background: 'surface', shadow: [] }
 };
 
 /**

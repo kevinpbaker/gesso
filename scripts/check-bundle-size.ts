@@ -150,8 +150,13 @@ const SHELL_BUDGET = 21_000;
  * took it from 260.0 to 251.7. `svgPaint` and `parseSvg` still come from
  * the root barrel for code that wants them at once, and the package
  * build keeps them in a file of their own.
+ * Raised to 256.5 alone for pictures shrunk past half, smooth where they are
+ * painted once (2026-12-29): it stood within 0.1 of 256 before.
+ * Raised to 257 with `INSTALLED_WORKER_BUDGET` when four faults of a view
+ * the page scrolls were mended and met lists the browser scrolls
+ * (2026-12-30), which together took it to 256.9.
  */
-const WORKER_BUDGET = 256_000;
+const WORKER_BUDGET = 257_000;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed
@@ -193,13 +198,23 @@ const WORKER_BUDGET = 256_000;
  * over, to 301.6.
  * Lowered to 298 with `WORKER_BUDGET` when the SVG reader and painter
  * came to load on demand (2026-12-25), which took it from 301.8 to 293.4.
- * Raised to 299 when four faults of a view the page scrolls were mended
- * (2026-12-30): a run of text drawn in one call where advances are
- * rounded, a caret's blink painted as its own box, a node made
- * `surfaceLive` where it stands, and what moves on the frame of a scroll.
- * Together they took it from 298.2, already over, to 298.7.
+ * Raised to 298.5 alone for small fixes that landed together (2026-12-28):
+ * number keys beside unkeyed siblings and a layer back in the flow took it
+ * from 297.9 to 298.2, and a zoom that draws no canvas took it to 298.3.
+ * Raised to 299.5 alone when Mockz's round 18 landed together (2026-12-29):
+ * spaces that take a step by its name, Tab going on from what has the
+ * keyboard, and ten smaller fixes took it from 297.9 to 299.1.
+ * Raised to 300 alone for lists the browser scrolls (2026-12-30): painting
+ * ahead of them as they move took it just past 299.5. What shows them is
+ * the page's, and in no worker.
+ * Raised to 300.5 with `WORKER_BUDGET` when four faults of a view the page
+ * scrolls were mended (2026-12-30): a run of text drawn in one call where
+ * advances are rounded, a caret's blink painted as its own box, a node
+ * made `surfaceLive` where it stands, and what moves on the frame of a
+ * scroll. They add about half a kilobyte, and beside lists the browser
+ * scrolls took it to 300.2.
  */
-const INSTALLED_WORKER_BUDGET = 299_000;
+const INSTALLED_WORKER_BUDGET = 300_500;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string

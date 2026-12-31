@@ -45,17 +45,21 @@ shows both.
 
 ## What a token resolves against
 
-Three kinds of prop take a name that is looked up in the theme:
+Five kinds of prop take a name that is looked up in the theme:
 
 - **A colour prop** (`backgroundColor`, `borderColor`, `color`, a
   gradient stop, a shadow's colour) takes a palette name.
 - **`borderRadius`** takes a step of the shape scale, such as
   `"medium"`.
+- **`boxShadows`** takes a name of the shadow scale, such as `"large"`.
+- **`gap`, the paddings and the margins** take a step of the spacing
+  scale, such as `"medium"`.
 - **`textStyle`** takes a role of the type scale, such as `"title"`.
 
 The theme used is the nearest one above the node, including one that
-the same node provides. Colours and radii are looked up when the node
-is painted, and roles when the tree's environment is built. That is why the
+the same node provides. Colours, radii and shadows are looked up when
+the node is painted, spaces when it is laid out, and roles when the
+tree's environment is built. That is why the
 `ProductCard` names no colour and still looks right under each palette:
 
 <<< @/src/examples/ThemesExample.tsx#card
@@ -64,12 +68,11 @@ A colour prop also accepts any CSS colour, so `"#a4532e"` and
 `"rebeccapurple"` are legal. A name that is neither a palette name nor
 a colour paints nothing, and the console warns once for each such
 name. A radius name that the scale does not have draws square corners
-and warns the same way.
+and warns the same way. A spacing name that the scale does not have
+takes no space and warns.
 
-`shadows` and `spacing` are not looked up by name. Read them from the
-theme you hold and pass the values: `boxShadows={theme.shadows.large}`,
-`paddingX={theme.spacing.large}`. A length is read during layout, and
-layout does not look up names.
+A size (`width`, `minHeight`, `left`) is a number, a percentage or
+`auto`, and takes no name.
 
 ## Providing a theme
 
@@ -103,7 +106,8 @@ rebound when the choice changes.
 
 When the provided theme changes, the runtime walks the subtree and
 marks the nodes whose inherited values changed, and the next frame
-repaints them. No component function runs again and no node is built
+repaints them. A node that names a step of the spacing scale is laid
+out again when the scale changed, and no other node is. No component function runs again and no node is built
 again. The spec beside the example checks this: after the switch, the
 product name is the same node, painted from the new palette.
 
@@ -136,7 +140,8 @@ every palette that carries `highlight` is checked as a colour,
 dark, its own value. A palette that leaves the name out paints nothing
 for it and warns once.
 
-`UiShapeExtensions` adds radius steps in the same way, and
+`UiShapeExtensions` adds radius steps in the same way,
+`UiSpacingExtensions` spacing steps, `UiShadowExtensions` shadows, and
 `UiTypographyExtensions` adds type roles, which
 [the type scale](/appearance/typography#roles-of-your-own) shows.
 

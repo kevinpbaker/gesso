@@ -485,6 +485,25 @@ describe('a scroll container that is a surface', () => {
     expect(tileRows()).toContain(7);
   });
 
+  it('paints ahead while the browser scrolls it, the way it goes, and not while the page moves its camera', () => {
+    const scrolledTo = (y: number, leads: boolean): number[] => {
+      renderer.surfaceMoving('list', true, leads);
+      list.setProperty('scrollY', y);
+      graph.markDirty(list, DirtyFlags.Transform);
+      frame();
+      return tileRows();
+    };
+    frame();
+    frame();
+    expect(tileRows()).toEqual([0, 1, 2]);
+    // 700 to 1000 is rows 2 and 3; a view further ends at 1300, in row 5.
+    expect(scrolledTo(700, false)).not.toContain(5);
+    expect(scrolledTo(701, true)).toContain(4);
+    expect(scrolledTo(702, true)).toContain(5);
+    renderer.surfaceMoving('list', false);
+    expect((renderer as unknown as { surfacesLed: Set<string> }).surfacesLed.size).toBe(0);
+  });
+
   it('tells the page the background it sits on, having none of its own', () => {
     root.setProperty('backgroundColor', '#123456');
     frame();

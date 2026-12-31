@@ -137,6 +137,7 @@ import { layerRegion, opacityNeedsLayer } from '../GroupOpacity';
 import {
   flatTurn,
   parseTransform,
+  turnBox,
   turnsInDepth,
   turnStrips,
   turnsWithPerspective,
@@ -711,6 +712,8 @@ export class Canvas2DRenderer implements UiRenderer {
   private softDue: number | undefined = undefined;
   /** Whether the tile being walked drew a picture stretched, its zoom not settled (`paintPicture`). */
   private tileSoft = false;
+  /** Whether the tile being walked is painted again because its zoom has settled (`resharpen`). */
+  private tileSettled = false;
   /** The soonest a surface's zoom rests, and its layers and tiles are drawn at its scale (\`keptScale\`), for \`nextRepaint\`. */
   private restDue: number | undefined = undefined;
   /** Walking for a tile: rasterized subtrees shown as layers are cut out, and nothing goes to the frame. */
@@ -734,6 +737,10 @@ export class Canvas2DRenderer implements UiRenderer {
   private drawingLive = false;
   /** Surfaces whose camera the page is moving. */
   private readonly surfacesMoving = new Set<string>();
+  /** Those of them the browser scrolls, whatever the page is doing: their tiles are painted ahead as they move (`paintAhead`). */
+  private readonly surfacesLed = new Set<string>();
+  /** The middle of each scroll surface's view when its tiles were last painted ahead, for which way it goes. */
+  private readonly aheadFrom = new Map<string, { x: number; y: number }>();
   /**
    * The clips the walk is inside, outermost first, as the page's units: a
    * surface opened under them is sent them (\`SurfaceBoxUpdate.clips\`).
@@ -1818,7 +1825,8 @@ export class Canvas2DRenderer implements UiRenderer {
     const y = Math.max(0, Math.floor(top));
     const width = Math.min(this.surface.physicalWidth, Math.ceil(right)) - x;
     const height = Math.min(this.surface.physicalHeight, Math.ceil(bottom)) - y;
-    this.damage.noteVolatile({ x, y, width, height });
+    // In a surface's content, walked under a clip that lets nothing through: the page shows it.
+    this.damage.noteVolatile({ x, y, width, height }, this.surfaceCamera !== null && this.unseenDepth > 0);
   }
 
   /**
@@ -3157,7 +3165,7 @@ export class Canvas2DRenderer implements UiRenderer {
       this.surfaceTiles.set(id, set);
     }
     this.relevel(id, set, camera);
-    this.resharpen(set, context);
+    this.resharpen(set, camera.a, context);
     const level = set.level;
     for (const tile of set.tiles.values()) {
       if (tile.stale) {
@@ -3223,8 +3231,13 @@ export class Canvas2DRenderer implements UiRenderer {
    * asked for, rather than shown as the floor until this thread hears of
    * the scroll. A few a frame (\`PAINT_AHEAD\`): each is an upload on the
    * page, which in WebKit costs a frame most of a tile's time. Not while
-   * the camera moves, when the page uploads what comes into view, nor
+   * the page moves the camera, when it uploads what comes into view, nor
    * while a zoom's old tiles still show.
+   *
+   * A surface the browser scrolls (`surfacesLed`) is painted ahead while
+   * it moves too, the way it goes, once its view is all in: the browser
+   * waits for no upload, and goes on past the tiles there are while the
+   * page is stopped.
    */
   private paintAhead(
     id: string,
@@ -3234,12 +3247,21 @@ export class Canvas2DRenderer implements UiRenderer {
     view: ContentRect,
     ahead: ContentRect
   ): void {
-    if (this.surfacesMoving.has(id) || set.outgoing.length > 0) {
+    const led = this.surfacesLed.has(id);
+    if ((this.surfacesMoving.has(id) && !led) || set.outgoing.length > 0) {
+      return;
+    }
+    if (led && this.tilesWanted) {
+      // Some of the view is still to come: that first.
       return;
     }
     const span = TILE / set.level;
     const cx = (view.left + view.right) / 2 / span - 0.5;
     const cy = (view.top + view.bottom) / 2 / span - 0.5;
+    const from = this.aheadFrom.get(id);
+    const goesX = led && from !== undefined ? Math.sign(cx - from.x) : 0;
+    const goesY = led && from !== undefined ? Math.sign(cy - from.y) : 0;
+    this.aheadFrom.set(id, { x: cx, y: cy });
     const vx0 = Math.floor(view.left / span);
     const vy0 = Math.floor(view.top / span);
     const vx1 = Math.floor(view.right / span);
@@ -3257,13 +3279,16 @@ export class Canvas2DRenderer implements UiRenderer {
           set.tiles.set(key, tile);
         }
         if (tile.stale || tile.dirty !== null) {
-          due.push({ tile, away: (ix - cx) ** 2 + (iy - cy) ** 2 });
+          // Behind a scroll last, whatever its distance.
+          const behind = (ix - cx) * goesX < 0 || (iy - cy) * goesY < 0;
+          due.push({ tile, away: (ix - cx) ** 2 + (iy - cy) ** 2 + (behind ? 1e9 : 0) });
         }
       }
     }
     due.sort((a, b) => a.away - b.away);
+    const start = performance.now();
     for (let k = 0; k < due.length; k++) {
-      if (k === PAINT_AHEAD) {
+      if (led ? k > 0 && performance.now() - start > PAINT_WHILE_MOVING_MS : k === PAINT_AHEAD) {
         this.tilesWanted = true;
         return;
       }
@@ -3308,7 +3333,7 @@ export class Canvas2DRenderer implements UiRenderer {
       this.dropTiles(set);
     }
     this.relevel(id, set, camera);
-    this.resharpen(set, context);
+    this.resharpen(set, camera.a, context);
     const level = set.level;
     if (changed !== 'all') {
       const painted = inkedChanges(changed, ink, shown, camera);
@@ -3437,7 +3462,9 @@ export class Canvas2DRenderer implements UiRenderer {
     todo = whole;
     const moving = this.surfacesMoving.has(id);
     const limited = set.outgoing.length > 0 || moving;
-    const most = moving ? PAINT_WHILE_MOVING : PAINT_WHILE_REPLACING;
+    // Of one the browser scrolls, as many as the time holds: no frame here holds that scroll up, and a flick that got
+    // ahead of its tiles while the page was stopped is caught only with more of them.
+    const most = this.surfacesLed.has(id) ? Infinity : moving ? PAINT_WHILE_MOVING : PAINT_WHILE_REPLACING;
     if (limited && todo.length > 1) {
       const span = TILE / set.level;
       const cx = (view.left + view.right) / 2 / span - 0.5;
@@ -4015,7 +4042,10 @@ export class Canvas2DRenderer implements UiRenderer {
       return;
     }
     this.tileSoft = false;
+    this.tileSettled = tile.settled === true;
+    tile.settled = undefined;
     const bitmap = this.drawTile(content, camera, context, level, tile.ix, tile.iy, live);
+    this.tileSettled = false;
     if (!floor) {
       this.noteSoft(tile, context);
     }
@@ -4087,6 +4117,7 @@ export class Canvas2DRenderer implements UiRenderer {
       return;
     }
     const pending = this.pendingSurfaces();
+    const wasSoft = tile.softUntil;
     this.tileSoft = false;
     for (const dirty of parts) {
       const part = tilePart(dirty);
@@ -4108,6 +4139,11 @@ export class Canvas2DRenderer implements UiRenderer {
     }
     if (!floor) {
       this.noteSoft(tile, context);
+      if (tile.softUntil === undefined && wasSoft !== undefined) {
+        // The rest of the tile is as soft as it was.
+        tile.softUntil = wasSoft;
+        this.softDue = Math.min(this.softDue ?? Infinity, wasSoft);
+      }
     }
   }
 
@@ -4129,16 +4165,32 @@ export class Canvas2DRenderer implements UiRenderer {
     this.softDue = Math.min(this.softDue ?? Infinity, tile.softUntil);
   }
 
-  /** Marks a set's tiles painted with a stretched picture to be painted again, once that picture has settled. */
-  private resharpen(set: SurfaceTileSet, context: RenderContext): void {
+  /**
+   * Marks a set's tiles painted with a stretched picture to be painted
+   * again, once that picture has settled: not before the zoom has held as
+   * long, as until then it is stretched whenever it is drawn. Painted
+   * again while the zoom moved, they came out as soft, and were due once
+   * more 120 ms on: a third to half of the tiles a zoom over a board of
+   * drawings painted, all of a view's in one frame (Mockz, 2026-12-27).
+   */
+  private resharpen(set: SurfaceTileSet, scale: number, context: RenderContext): void {
     const now = context.now ?? performance.now();
+    if (set.scale !== scale) {
+      set.scale = scale;
+      set.scaleSince = now;
+    }
+    const held = (set.scaleSince ?? now) + PICTURE_SETTLE_MS;
+    let marked = 0;
     for (const tile of set.tiles.values()) {
       if (tile.softUntil === undefined) {
         continue;
       }
-      if (now >= tile.softUntil) {
+      tile.softUntil = Math.max(tile.softUntil, held);
+      if (now >= tile.softUntil && marked < SHARPENED_A_FRAME) {
         tile.softUntil = undefined;
         tile.stale = true;
+        tile.settled = true;
+        marked++;
       } else {
         this.softDue = Math.min(this.softDue ?? Infinity, tile.softUntil);
       }
@@ -4760,11 +4812,16 @@ export class Canvas2DRenderer implements UiRenderer {
     this.pageLiftOrder = [];
   }
 
-  surfaceMoving(id: string, moving: boolean): void {
+  surfaceMoving(id: string, moving: boolean, leads = false): void {
     if (moving) {
       this.surfacesMoving.add(id);
     } else {
       this.surfacesMoving.delete(id);
+    }
+    if (moving && leads) {
+      this.surfacesLed.add(id);
+    } else {
+      this.surfacesLed.delete(id);
     }
   }
 
@@ -5725,6 +5782,8 @@ export class Canvas2DRenderer implements UiRenderer {
         kept.delete(id);
       }
       this.surfacesMoving.delete(id);
+      this.surfacesLed.delete(id);
+      this.aheadFrom.delete(id);
       const update = this.pendingSurfaces();
       (update.gone ??= []).push(id);
     }
@@ -6618,9 +6677,17 @@ export class Canvas2DRenderer implements UiRenderer {
    */
   protected scaledFor(ctx: Canvas2DContext, source: ImageBitmap, width: number, height: number): ImageBitmap {
     const transform = ctx.getTransform?.();
-    const scaleX = transform === undefined ? this.surface.dpr : Math.hypot(transform.a, transform.b);
-    const scaleY = transform === undefined ? this.surface.dpr : Math.hypot(transform.c, transform.d);
-    return this.scaledImages.resolve(source, width * scaleX, height * scaleY);
+    const w = width * (transform === undefined ? this.surface.dpr : Math.hypot(transform.a, transform.b));
+    const h = height * (transform === undefined ? this.surface.dpr : Math.hypot(transform.c, transform.d));
+    // In a kept subtree the scale has settled already, as for a painter (`paintPicture`), and it is drawn there once.
+    const settled = this.tileSettled || this.rasterDepth > 0;
+    const drawn = this.scaledImages.resolve(source, w, h, settled);
+    if (this.tileMode && !settled && drawn === source && (source.width > 2 * w || source.height > 2 * h)) {
+      // Drawn straight from a source over twice its size, its lines break into black specks. A tile is painted once
+      // and kept, so the second draw that would have earned a copy never came: it is painted again once the zoom rests.
+      this.tileSoft = true;
+    }
+    return drawn;
   }
 
   /**
@@ -7389,7 +7456,10 @@ export class Canvas2DRenderer implements UiRenderer {
    * Whether where a node's subtree may paint meets the visible region,
    * after its sticky shift and its own transform, which its extent does
    * not include: a node a transform moves on screen from off it is
-   * drawn. One that turns is always drawn.
+   * drawn. One that rotates is always drawn. One turned in depth is not:
+   * drawn on every tile of a surface, a spinning mark's stretched picture
+   * had each of them painted again (\`noteSoft\`), a whole screen every
+   * \`PICTURE_SETTLE_MS\`.
    */
   private extentVisible(node: UiNode, rec: LayoutRecord): boolean {
     let left = rec.extentMinX;
@@ -7401,12 +7471,18 @@ export class Canvas2DRenderer implements UiRenderer {
     const raw = node === this.restingNode ? undefined : node.properties.get('transform');
     const transform = raw === undefined ? undefined : parseTransform(raw);
     if (transform !== undefined) {
-      if (transform.rotation !== 0 || turnsInDepth(transform)) {
+      if (transform.rotation !== 0) {
         return true;
       }
       // Drawn at translate + origin + scale·(p − origin), as \`applyTransform\` places it.
       const originX = rec.x + pivotX(transform, rec.width);
       const originY = rec.y + pivotY(transform, rec.height);
+      if (turnsInDepth(transform)) {
+        // Turned about the pivot first, as it is drawn: its near side reaches past where it lies flat.
+        const turned = { left, top, right, bottom };
+        turnBox(transform, originX, originY, turned);
+        ({ left, top, right, bottom } = turned);
+      }
       const x0 = transform.translateX + originX + transform.scaleX * (left - originX);
       const x1 = transform.translateX + originX + transform.scaleX * (right - originX);
       const y0 = transform.translateY + originY + transform.scaleY * (top - originY);
@@ -7708,6 +7784,9 @@ interface SurfaceTileSet {
    * \`relevel\`); empty when none wait.
    */
   outgoing: OutgoingTiles[];
+  /** The camera's scale at the last frame, and when it came to be that, on the frame's clock; see `resharpen`. */
+  scale?: number;
+  scaleSince?: number;
 }
 
 /** Tiles of an old level still on the page. */
@@ -7860,6 +7939,8 @@ const PAINT_AHEAD = 4;
 const SCROLL_AHEAD_VIEWS = 1;
 /** As many, while the camera holds still and old tiles still show. */
 const PAINT_WHILE_REPLACING = 24;
+/** How many tiles a frame paints again for the soft pictures in them, once a zoom rests: each may shrink several from their whole size. */
+const SHARPENED_A_FRAME = 4;
 const PAINT_WHILE_MOVING_MS = 8;
 
 /** What a tile set paints this frame: a tile, and the live subtrees it is painted from (null for the content). */

@@ -40,6 +40,7 @@ export interface HeldInPlace {
 export class ScrollService {
   private scroller: ((node: UiNode, padding: number) => void) | null = null;
   private holder: ((held: HeldInPlace) => () => void) | null = null;
+  private readonly byHand = new WeakMap<UiNode, number>();
 
   /** Installed by the runtime; without one nothing scrolls. */
   setScroller(scroller: ((node: UiNode, padding: number) => void) | null): void {
@@ -49,6 +50,25 @@ export class ScrollService {
   /** Installed by the runtime; without one nothing is held. */
   setHolder(holder: ((held: HeldInPlace) => () => void) | null): void {
     this.holder = holder;
+  }
+
+  /**
+   * When a person last scrolled this container (by wheel, trackpad,
+   * touch or scrollbar), as `performance.now()` said it; `-Infinity`
+   * for never. For a list that is put back or brought to a row only
+   * until the person moves it.
+   *
+   * Ask this rather than listen for the wheel: with an `onWheel` on the
+   * container or in it, the page cannot scroll it on its own frame
+   * (`pageScroll`), and this thread does, a frame or more behind.
+   */
+  scrolledByHandAt(container: UiNode): number {
+    return this.byHand.get(container) ?? -Infinity;
+  }
+
+  /** @internal The runtime's: a person scrolled this container just now. */
+  noteByHand(container: UiNode): void {
+    this.byHand.set(container, now());
   }
 
   /**

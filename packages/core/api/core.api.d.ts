@@ -484,6 +484,7 @@ import {
   UiKeyframesOptions,
   UiKeyframeStop,
   UiLength,
+  UiMarginValue,
   UiMotion,
   UiNode,
   UiNodeTransitions,
@@ -500,6 +501,7 @@ import {
   UiProvision,
   UiReducedMotionPolicy,
   UiSelfAlignment,
+  UiSpacingValue,
   UiSpringOptions,
   UiSpringSpec,
   UiSpringToken,
@@ -509,6 +511,7 @@ import {
   UiTextWrapValue,
   UiThemeColors,
   UiThemeShapes,
+  UiThemeSpacing,
   UiTrackSize,
   UiTransform,
   UiTransitionChoice,
@@ -1085,20 +1088,18 @@ declare class UiInsetRegistry implements UiInsetSource {
   private recompute;
 }
 declare function observeViewportInsets(onChange: (insets: UiInsets) => void): () => void;
-interface UiSpacing {
-  readonly none: number;
-  readonly hairline: number;
-  readonly extraSmall: number;
-  readonly small: number;
-  readonly medium: number;
-  readonly large: number;
-  readonly extraLarge: number;
-  readonly huge: number;
+interface UiShadows {
+  readonly none: readonly UiBoxShadow[];
+  readonly extraSmall: readonly UiBoxShadow[];
+  readonly small: readonly UiBoxShadow[];
+  readonly medium: readonly UiBoxShadow[];
+  readonly large: readonly UiBoxShadow[];
+  readonly extraLarge: readonly UiBoxShadow[];
 }
-declare const defaultSpacing: UiSpacing;
-declare const spacingSteps: readonly (keyof UiSpacing)[];
-declare function scaleSpacing(spacing: UiSpacing, factor: number): UiSpacing;
-declare function spacingEqual(a: UiSpacing, b: UiSpacing): boolean;
+declare const defaultShadows: UiShadows;
+interface UiShadowExtensions {}
+type UiThemeShadows = UiShadows & { readonly [K in keyof UiShadowExtensions]?: readonly UiBoxShadow[]; };
+declare function shadowsEqual(a: UiShadows, b: UiShadows): boolean;
 interface UiBoxShadow {
   readonly offsetX: number;
   readonly offsetY: number;
@@ -1107,7 +1108,7 @@ interface UiBoxShadow {
   readonly color: UiColorValue;
   readonly inset?: boolean;
 }
-type UiShadowName = 'none' | 'extraSmall' | 'small' | 'medium' | 'large' | 'extraLarge';
+type UiShadowName = 'none' | 'extraSmall' | 'small' | 'medium' | 'large' | 'extraLarge' | (keyof UiShadowExtensions & string);
 type UiBoxShadows = readonly UiBoxShadow[] | UiShadowName;
 declare function shadowsOf(value: unknown, scale: {
   readonly [name: string]: readonly UiBoxShadow[];
@@ -1248,16 +1249,6 @@ type UiTypographyRole = keyof UiTypography | (keyof UiTypographyExtensions & str
 declare function isTypographyRole(value: unknown, scale: UiTypography): value is UiTypographyRole;
 declare const defaultTypography: UiTypography;
 declare function typographyEqual(a: UiTypography, b: UiTypography): boolean;
-interface UiShadows {
-  readonly none: readonly UiBoxShadow[];
-  readonly extraSmall: readonly UiBoxShadow[];
-  readonly small: readonly UiBoxShadow[];
-  readonly medium: readonly UiBoxShadow[];
-  readonly large: readonly UiBoxShadow[];
-  readonly extraLarge: readonly UiBoxShadow[];
-}
-declare const defaultShadows: UiShadows;
-declare function shadowsEqual(a: UiShadows, b: UiShadows): boolean;
 type UiDensity = 'compact' | 'comfortable' | 'spacious';
 declare const densityFactors: Readonly<Record<UiDensity, number>>;
 type UiContrast = 'standard' | 'high';
@@ -1313,8 +1304,8 @@ interface UiTheme {
   readonly colors: UiThemeColors;
   readonly typography: UiThemeTypography;
   readonly shapes: UiThemeShapes;
-  readonly shadows: UiShadows;
-  readonly spacing: UiSpacing;
+  readonly shadows: UiThemeShadows;
+  readonly spacing: UiThemeSpacing;
   readonly density: UiDensity;
   readonly contrast: UiContrast;
   readonly units: UiUnits;
@@ -1330,7 +1321,7 @@ declare function withContrast(theme: UiTheme, contrast: UiContrast, options?: Hi
 type UiPointer = 'fine' | 'coarse';
 interface UiThemeTouch {
   readonly typography?: Partial<UiThemeTypography>;
-  readonly spacing?: Partial<UiSpacing>;
+  readonly spacing?: Partial<UiThemeSpacing>;
   readonly extensions?: UiThemeExtensions;
 }
 declare const TOUCH_TARGET = 44;
@@ -1761,27 +1752,27 @@ declare const UiProperties: {
   readonly maxWidth: UiPropertyDefinition<UiLength | undefined>;
   readonly minHeight: UiPropertyDefinition<UiLength | undefined>;
   readonly maxHeight: UiPropertyDefinition<UiLength | undefined>;
-  readonly padding: UiPropertyDefinition<number | undefined>;
-  readonly paddingX: UiPropertyDefinition<number | undefined>;
-  readonly paddingY: UiPropertyDefinition<number | undefined>;
-  readonly paddingTop: UiPropertyDefinition<number | undefined>;
-  readonly paddingRight: UiPropertyDefinition<number | undefined>;
-  readonly paddingBottom: UiPropertyDefinition<number | undefined>;
-  readonly paddingLeft: UiPropertyDefinition<number | undefined>;
-  readonly paddingStart: UiPropertyDefinition<number | undefined>;
-  readonly paddingEnd: UiPropertyDefinition<number | undefined>;
-  readonly margin: UiPropertyDefinition<UiLength | undefined>;
-  readonly marginX: UiPropertyDefinition<UiLength | undefined>;
-  readonly marginY: UiPropertyDefinition<UiLength | undefined>;
-  readonly marginTop: UiPropertyDefinition<UiLength | undefined>;
-  readonly marginRight: UiPropertyDefinition<UiLength | undefined>;
-  readonly marginBottom: UiPropertyDefinition<UiLength | undefined>;
-  readonly marginLeft: UiPropertyDefinition<UiLength | undefined>;
-  readonly marginStart: UiPropertyDefinition<UiLength | undefined>;
-  readonly marginEnd: UiPropertyDefinition<UiLength | undefined>;
-  readonly gap: UiPropertyDefinition<number | undefined>;
-  readonly rowGap: UiPropertyDefinition<number | undefined>;
-  readonly columnGap: UiPropertyDefinition<number | undefined>;
+  readonly padding: UiPropertyDefinition<UiSpacingValue | undefined>;
+  readonly paddingX: UiPropertyDefinition<UiSpacingValue | undefined>;
+  readonly paddingY: UiPropertyDefinition<UiSpacingValue | undefined>;
+  readonly paddingTop: UiPropertyDefinition<UiSpacingValue | undefined>;
+  readonly paddingRight: UiPropertyDefinition<UiSpacingValue | undefined>;
+  readonly paddingBottom: UiPropertyDefinition<UiSpacingValue | undefined>;
+  readonly paddingLeft: UiPropertyDefinition<UiSpacingValue | undefined>;
+  readonly paddingStart: UiPropertyDefinition<UiSpacingValue | undefined>;
+  readonly paddingEnd: UiPropertyDefinition<UiSpacingValue | undefined>;
+  readonly margin: UiPropertyDefinition<UiMarginValue | undefined>;
+  readonly marginX: UiPropertyDefinition<UiMarginValue | undefined>;
+  readonly marginY: UiPropertyDefinition<UiMarginValue | undefined>;
+  readonly marginTop: UiPropertyDefinition<UiMarginValue | undefined>;
+  readonly marginRight: UiPropertyDefinition<UiMarginValue | undefined>;
+  readonly marginBottom: UiPropertyDefinition<UiMarginValue | undefined>;
+  readonly marginLeft: UiPropertyDefinition<UiMarginValue | undefined>;
+  readonly marginStart: UiPropertyDefinition<UiMarginValue | undefined>;
+  readonly marginEnd: UiPropertyDefinition<UiMarginValue | undefined>;
+  readonly gap: UiPropertyDefinition<UiSpacingValue | undefined>;
+  readonly rowGap: UiPropertyDefinition<UiSpacingValue | undefined>;
+  readonly columnGap: UiPropertyDefinition<UiSpacingValue | undefined>;
   readonly flex: UiPropertyDefinition<number | undefined>;
   readonly flexWrap: UiPropertyDefinition<UiFlexWrap | undefined>;
   readonly alignContent: UiPropertyDefinition<UiContentDistribution | undefined>;
@@ -4110,6 +4101,7 @@ declare function resolvePropertyByName<T>(node: UiNode, name: string): T | undef
 declare function resolveNumber(node: UiNode, name: string): number | undefined;
 declare function resolveString(node: UiNode, name: string): string | undefined;
 declare function resolveBoolean(node: UiNode, name: string): boolean | undefined;
+declare function resolveSpacingValue(node: UiNode, value: unknown): number | undefined;
 type LayerCanvasFactory = (width: number, height: number) => CanvasHost | null;
 declare class TextRasterCache {
   private readonly createCanvas;
@@ -4349,6 +4341,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private floorDue;
   private softDue;
   private tileSoft;
+  private tileSettled;
   private restDue;
   private tileMode;
   private tileInk;
@@ -4358,6 +4351,8 @@ declare class Canvas2DRenderer implements UiRenderer {
   private tileGeometry;
   private drawingLive;
   private readonly surfacesMoving;
+  private readonly surfacesLed;
+  private readonly aheadFrom;
   private readonly clipStack;
   private readonly surfacesWalked;
   private surfaceOrder;
@@ -4499,7 +4494,7 @@ declare class Canvas2DRenderer implements UiRenderer {
   private fillChange;
   private dropLayer;
   surfaceReset(): void;
-  surfaceMoving(id: string, moving: boolean): void;
+  surfaceMoving(id: string, moving: boolean, leads?: boolean): void;
   private walkLiveLifts;
   private recordAtRest;
   protected liftToPage(node: UiNode, rec: LayoutRecord, lift: MotionLift, context: RenderContext, ctx: Canvas2DContext): boolean;
@@ -5478,7 +5473,6 @@ export {
   DefaultImageResolver,
   DefaultImageResolverOptions,
   defaultShadows,
-  defaultSpacing,
   DefaultSvgResolver,
   DefaultSvgResolverOptions,
   defaultTextStyle,
@@ -5805,6 +5799,7 @@ export {
   resolvePaintState,
   resolveProperty,
   resolvePropertyByName,
+  resolveSpacingValue,
   resolveString,
   Responsive,
   ResponsiveProps,
@@ -5820,7 +5815,6 @@ export {
   RunMeasure,
   saySlowTasksInConsole,
   scaleFrom,
-  scaleSpacing,
   ScissorRect,
   SCROLLBAR_HOVER_ZONE,
   SCROLLBAR_INSET,
@@ -5894,8 +5888,6 @@ export {
   SlowTaskWatch,
   slowTaskWatching,
   smoothScroll,
-  spacingEqual,
-  spacingSteps,
   spanAtOffset,
   spannedTextOf,
   SpanPaint,
@@ -6082,6 +6074,7 @@ export {
   UiSemanticState,
   UiSemanticStates,
   UiSemanticsUpdate,
+  UiShadowExtensions,
   UiShadowName,
   UiShadows,
   UiSharedElements,
@@ -6092,7 +6085,6 @@ export {
   UiShownAs,
   UiSmoothScroll,
   UiSourceLocation,
-  UiSpacing,
   UiSpannedText,
   UiSurfaceHover,
   UiTeardown,
@@ -6113,6 +6105,7 @@ export {
   UiThemeExtension,
   UiThemeExtensionOptions,
   UiThemeExtensions,
+  UiThemeShadows,
   UiThemeTouch,
   UiThemeTypography,
   UiTouchScroller,
@@ -6189,6 +6182,7 @@ import {
   DecorationStroke,
   defaultMotion,
   defaultShapes,
+  defaultSpacing,
   defineMotion,
   DirtyFlags,
   durationIn,
@@ -6300,6 +6294,7 @@ import {
   UiLength,
   UiLinearGradient,
   UiManualFrameClock,
+  UiMarginValue,
   UiMotion,
   UiMotionChanges,
   UiNode,
@@ -6322,6 +6317,10 @@ import {
   UiShapeExtensions,
   UiShapeName,
   UiShapes,
+  UiSpacing,
+  UiSpacingExtensions,
+  UiSpacingName,
+  UiSpacingValue,
   UiSpringCurve,
   UiSpringExtensions,
   UiSpringOptions,
@@ -6334,6 +6333,7 @@ import {
   UiThemeColorName,
   UiThemeColors,
   UiThemeShapes,
+  UiThemeSpacing,
   UiTrackSize,
   UiTransform,
   UiTransitionChoice,
@@ -6408,7 +6408,6 @@ import {
   DefaultImageResolver,
   DefaultImageResolverOptions,
   defaultShadows,
-  defaultSpacing,
   DefaultSvgResolver,
   DefaultSvgResolverOptions,
   defaultTextStyle,
@@ -6558,6 +6557,7 @@ import {
   reorderable,
   ReorderableOptions,
   resolveProperty,
+  resolveSpacingValue,
   resolveString,
   Responsive,
   ResponsiveProps,
@@ -6718,6 +6718,7 @@ import {
   UiSemanticState,
   UiSemanticStates,
   UiSemanticsUpdate,
+  UiShadowExtensions,
   UiShadowName,
   UiShadows,
   UiSharedElements,
@@ -6728,7 +6729,6 @@ import {
   UiShownAs,
   UiSmoothScroll,
   UiSourceLocation,
-  UiSpacing,
   UiSurfaceHover,
   UiTextBackgroundPadding,
   UiTextChangeEvent,
@@ -6747,6 +6747,7 @@ import {
   UiThemeExtension,
   UiThemeExtensionOptions,
   UiThemeExtensions,
+  UiThemeShadows,
   UiThemeTouch,
   UiThemeTypography,
   UiTypography,
@@ -6934,6 +6935,7 @@ export {
   reorderable,
   repeat,
   resolveProperty,
+  resolveSpacingValue,
   resolveString,
   Responsive,
   rgb8,
@@ -7243,6 +7245,7 @@ export {
   type UiLengths,
   type UiLinearGradient,
   type UiLiveRegion,
+  type UiMarginValue,
   type UiModifier,
   type UiModifierBundle,
   type UiModifierHost,
@@ -7290,6 +7293,7 @@ export {
   type UiSemanticState,
   type UiSemanticStates,
   type UiSemanticsUpdate,
+  type UiShadowExtensions,
   type UiShadowName,
   type UiShadows,
   type UiShapeExtensions,
@@ -7302,6 +7306,9 @@ export {
   type UiSmoothScroll,
   type UiSourceLocation,
   type UiSpacing,
+  type UiSpacingExtensions,
+  type UiSpacingName,
+  type UiSpacingValue,
   type UiSpringCurve,
   type UiSpringExtensions,
   type UiSpringOptions,
@@ -7330,7 +7337,9 @@ export {
   type UiThemeExtension,
   type UiThemeExtensionOptions,
   type UiThemeExtensions,
+  type UiThemeShadows,
   type UiThemeShapes,
+  type UiThemeSpacing,
   type UiThemeTouch,
   type UiThemeTypography,
   type UiTrackSize,
@@ -7439,6 +7448,7 @@ import {
   DecorationStroke,
   defaultMotion,
   defaultShapes,
+  defaultSpacing,
   defineMotion,
   depthDivisor,
   describeLength,
@@ -7476,6 +7486,7 @@ import {
   isMinMaxTrack,
   isPercentLength,
   isShapeName,
+  isSpacingName,
   KeyframesTrack,
   LABEL_PADDING_X,
   labelNode,
@@ -7537,6 +7548,7 @@ import {
   resolveLength,
   rgb8,
   rgba,
+  scaleSpacing,
   ScreenWays,
   ScrollAdjustment,
   ScrollAnchor,
@@ -7545,6 +7557,8 @@ import {
   shapesEqual,
   Size,
   SizeDecision,
+  spacingEqual,
+  spacingSteps,
   SpannedRuns,
   spannedRunsFor,
   spring,
@@ -7631,6 +7645,7 @@ import {
   UiLength,
   UiLinearGradient,
   UiManualFrameClock,
+  UiMarginValue,
   UiMotion,
   UiMotionChanges,
   UiNode,
@@ -7653,6 +7668,10 @@ import {
   UiShapeExtensions,
   UiShapeName,
   UiShapes,
+  UiSpacing,
+  UiSpacingExtensions,
+  UiSpacingName,
+  UiSpacingValue,
   UiSpring,
   UiSpringCurve,
   UiSpringExtensions,
@@ -7667,6 +7686,7 @@ import {
   UiThemeColorName,
   UiThemeColors,
   UiThemeShapes,
+  UiThemeSpacing,
   UiTimerFrameClock,
   UiTimerFrameClockOptions,
   UiTrackSize,
@@ -7856,7 +7876,6 @@ import {
   DefaultImageResolver,
   DefaultImageResolverOptions,
   defaultShadows,
-  defaultSpacing,
   DefaultSvgResolver,
   DefaultSvgResolverOptions,
   defaultTextStyle,
@@ -8183,6 +8202,7 @@ import {
   resolvePaintState,
   resolveProperty,
   resolvePropertyByName,
+  resolveSpacingValue,
   resolveString,
   Responsive,
   ResponsiveProps,
@@ -8198,7 +8218,6 @@ import {
   RunMeasure,
   saySlowTasksInConsole,
   scaleFrom,
-  scaleSpacing,
   ScissorRect,
   SCROLLBAR_HOVER_ZONE,
   SCROLLBAR_INSET,
@@ -8272,8 +8291,6 @@ import {
   SlowTaskWatch,
   slowTaskWatching,
   smoothScroll,
-  spacingEqual,
-  spacingSteps,
   spanAtOffset,
   spannedTextOf,
   SpanPaint,
@@ -8460,6 +8477,7 @@ import {
   UiSemanticState,
   UiSemanticStates,
   UiSemanticsUpdate,
+  UiShadowExtensions,
   UiShadowName,
   UiShadows,
   UiSharedElements,
@@ -8470,7 +8488,6 @@ import {
   UiShownAs,
   UiSmoothScroll,
   UiSourceLocation,
-  UiSpacing,
   UiSpannedText,
   UiSurfaceHover,
   UiTeardown,
@@ -8491,6 +8508,7 @@ import {
   UiThemeExtension,
   UiThemeExtensionOptions,
   UiThemeExtensions,
+  UiThemeShadows,
   UiThemeTouch,
   UiThemeTypography,
   UiTouchScroller,
@@ -9173,6 +9191,7 @@ export {
   isScrollContainer,
   isScrollingKey,
   isShapeName,
+  isSpacingName,
   isSubtreeInert,
   isSvgSource,
   isTypographyRole,
@@ -9355,6 +9374,7 @@ export {
   resolvePaintState,
   resolveProperty,
   resolvePropertyByName,
+  resolveSpacingValue,
   resolveString,
   Responsive,
   rewalkSemantics,
@@ -9990,6 +10010,7 @@ export {
   UiLinearGradient,
   UiLiveRegion,
   UiManualFrameClock,
+  UiMarginValue,
   UiModifierSet,
   UiMotion,
   UiMotionChanges,
@@ -10027,6 +10048,7 @@ export {
   UiSelfAlignment,
   UiSemanticState,
   UiSemanticStates,
+  UiShadowExtensions,
   UiShadowName,
   UiShadows,
   UiShapeExtensions,
@@ -10035,6 +10057,9 @@ export {
   UiSharedElements,
   UiShortcutRegistry,
   UiSpacing,
+  UiSpacingExtensions,
+  UiSpacingName,
+  UiSpacingValue,
   UiSpannedText,
   UiSpring,
   UiSpringExtensions,
@@ -10063,7 +10088,9 @@ export {
   UiThemeExtension,
   UiThemeExtensionOptions,
   UiThemeExtensions,
+  UiThemeShadows,
   UiThemeShapes,
+  UiThemeSpacing,
   UiThemeTouch,
   UiThemeTypography,
   UiTimerFrameClock,
@@ -10978,6 +11005,58 @@ interface UiShapeExtensions {}
 type UiThemeShapes = UiShapes & { readonly [K in keyof UiShapeExtensions]?: number; };
 type UiShapeName = keyof UiShapes | (keyof UiShapeExtensions & string);
 declare function isShapeName(value: unknown, scale: UiShapes): value is UiShapeName;
+interface UiSpacing {
+  readonly none: number;
+  readonly hairline: number;
+  readonly extraSmall: number;
+  readonly small: number;
+  readonly medium: number;
+  readonly large: number;
+  readonly extraLarge: number;
+  readonly huge: number;
+}
+declare const defaultSpacing: UiSpacing;
+declare const spacingSteps: readonly (keyof UiSpacing)[];
+interface UiSpacingExtensions {}
+type UiThemeSpacing = UiSpacing & { readonly [K in keyof UiSpacingExtensions]?: number; };
+type UiSpacingName = keyof UiSpacing | (keyof UiSpacingExtensions & string);
+declare function isSpacingName(value: unknown, scale: UiSpacing): value is UiSpacingName;
+declare function scaleSpacing(spacing: UiThemeSpacing, factor: number): UiThemeSpacing;
+declare function spacingEqual(a: UiSpacing, b: UiSpacing): boolean;
+interface PercentLength {
+  readonly unit: 'percent';
+  readonly value: number;
+  readonly offset?: number;
+}
+interface AutoLength {
+  readonly unit: 'auto';
+}
+type UiLength = number | PercentLength | AutoLength | 'auto';
+interface FrLength {
+  readonly unit: 'fr';
+  readonly value: number;
+}
+interface MinMaxTrack {
+  readonly unit: 'minmax';
+  readonly min: number | PercentLength | AutoLength;
+  readonly max: number | PercentLength | AutoLength | FrLength;
+}
+interface AutoRepeat {
+  readonly unit: 'repeat';
+  readonly mode: 'fit' | 'fill';
+  readonly sizes: readonly (number | PercentLength | AutoLength | FrLength | MinMaxTrack)[];
+}
+type UiTrackSize = number | PercentLength | AutoLength | FrLength | MinMaxTrack | AutoRepeat;
+declare function fr(value: number): FrLength;
+declare function minmax(min: MinMaxTrack['min'], max: MinMaxTrack['max']): MinMaxTrack;
+declare function repeat(count: number | 'auto-fit' | 'auto-fill', ...sizes: UiTrackSize[]): UiTrackSize[];
+declare function isFrLength(value: unknown): value is FrLength;
+declare function isMinMaxTrack(value: unknown): value is MinMaxTrack;
+declare function percent(value: number, offset?: number): PercentLength;
+declare const auto: AutoLength;
+declare function isAutoLength(value: unknown): value is AutoLength | 'auto';
+declare function isPercentLength(value: unknown): value is PercentLength;
+declare function resolveLength(value: unknown, base: number | undefined, property: string, keepAuto?: boolean): number | undefined | 'auto';
 type UiAlignment = 'start' | 'center' | 'end' | 'stretch' | 'baseline' | 'space-between' | 'space-around' | 'space-evenly';
 type UiSelfAlignment = 'start' | 'center' | 'end' | 'stretch' | 'baseline';
 type UiContentDistribution = 'stretch' | 'start' | 'center' | 'end' | 'space-between' | 'space-around' | 'space-evenly';
@@ -11021,6 +11100,8 @@ type UiCursor = 'default' | 'pointer' | 'text' | 'move' | 'grab' | 'grabbing' | 
 type UiThemeColorName = UiColorName;
 type UiColorValue = UiColor | UiThemeColorName | (string & {});
 type UiBorderRadiusValue = UiBorderRadius | number | UiShapeName;
+type UiSpacingValue = number | UiSpacingName;
+type UiMarginValue = UiLength | UiSpacingName;
 type DecorationShape = DecorationFill | DecorationStroke;
 interface DecorationBox {
   readonly x?: number;
@@ -11675,6 +11756,9 @@ declare class LayoutEngine {
   private isFragment;
   private setLifted;
   get lifted(): ReadonlySet<UiNode>;
+  private spaceNamed;
+  private spaceOf;
+  private spaceProp;
   private numberProp;
   private lengthProp;
   private lengthPropOrAuto;
@@ -11685,7 +11769,6 @@ declare class LayoutEngine {
   private textOverflowProp;
   private spacingProp;
   private startEdge;
-  private toNumber;
   private clamp;
 }
 type OverlayShape = {
@@ -11746,40 +11829,6 @@ interface RenderChanges {
   readonly geometryVersion: number;
   readonly moved?: LayoutMoves;
 }
-interface PercentLength {
-  readonly unit: 'percent';
-  readonly value: number;
-  readonly offset?: number;
-}
-interface AutoLength {
-  readonly unit: 'auto';
-}
-type UiLength = number | PercentLength | AutoLength | 'auto';
-interface FrLength {
-  readonly unit: 'fr';
-  readonly value: number;
-}
-interface MinMaxTrack {
-  readonly unit: 'minmax';
-  readonly min: number | PercentLength | AutoLength;
-  readonly max: number | PercentLength | AutoLength | FrLength;
-}
-interface AutoRepeat {
-  readonly unit: 'repeat';
-  readonly mode: 'fit' | 'fill';
-  readonly sizes: readonly (number | PercentLength | AutoLength | FrLength | MinMaxTrack)[];
-}
-type UiTrackSize = number | PercentLength | AutoLength | FrLength | MinMaxTrack | AutoRepeat;
-declare function fr(value: number): FrLength;
-declare function minmax(min: MinMaxTrack['min'], max: MinMaxTrack['max']): MinMaxTrack;
-declare function repeat(count: number | 'auto-fit' | 'auto-fill', ...sizes: UiTrackSize[]): UiTrackSize[];
-declare function isFrLength(value: unknown): value is FrLength;
-declare function isMinMaxTrack(value: unknown): value is MinMaxTrack;
-declare function percent(value: number, offset?: number): PercentLength;
-declare const auto: AutoLength;
-declare function isAutoLength(value: unknown): value is AutoLength | 'auto';
-declare function isPercentLength(value: unknown): value is PercentLength;
-declare function resolveLength(value: unknown, base: number | undefined, property: string, keepAuto?: boolean): number | undefined | 'auto';
 type UiGradientOffset = number | PercentLength;
 interface UiGradientStop {
   readonly offset?: UiGradientOffset;
@@ -11954,6 +12003,7 @@ export {
   DecorationStroke,
   defaultMotion,
   defaultShapes,
+  defaultSpacing,
   defineMotion,
   depthDivisor,
   describeLength,
@@ -11991,6 +12041,7 @@ export {
   isMinMaxTrack,
   isPercentLength,
   isShapeName,
+  isSpacingName,
   KeyframesTrack,
   LABEL_PADDING_X,
   labelNode,
@@ -12052,6 +12103,7 @@ export {
   resolveLength,
   rgb8,
   rgba,
+  scaleSpacing,
   ScreenWays,
   ScrollAdjustment,
   ScrollAnchor,
@@ -12060,6 +12112,8 @@ export {
   shapesEqual,
   Size,
   SizeDecision,
+  spacingEqual,
+  spacingSteps,
   SpannedRuns,
   spannedRunsFor,
   spring,
@@ -12146,6 +12200,7 @@ export {
   UiLength,
   UiLinearGradient,
   UiManualFrameClock,
+  UiMarginValue,
   UiMotion,
   UiMotionChanges,
   UiNode,
@@ -12168,6 +12223,10 @@ export {
   UiShapeExtensions,
   UiShapeName,
   UiShapes,
+  UiSpacing,
+  UiSpacingExtensions,
+  UiSpacingName,
+  UiSpacingValue,
   UiSpring,
   UiSpringCurve,
   UiSpringExtensions,
@@ -12182,6 +12241,7 @@ export {
   UiThemeColorName,
   UiThemeColors,
   UiThemeShapes,
+  UiThemeSpacing,
   UiTimerFrameClock,
   UiTimerFrameClockOptions,
   UiTrackSize,
@@ -13123,7 +13183,7 @@ interface UiRenderer {
   pictureKept?(node: UiNode): boolean;
   pictureRevision?(): number | undefined;
   takeLostPictures?(): ReadonlySet<UiNode> | undefined;
-  surfaceMoving?(id: string, moving: boolean): void;
+  surfaceMoving?(id: string, moving: boolean, leads?: boolean): void;
   surfaceReset?(): void;
   takeSurfaceUpdate?(layout: LayoutReader): SurfaceFrameUpdate | null;
   readonly canvasDrawn?: boolean;

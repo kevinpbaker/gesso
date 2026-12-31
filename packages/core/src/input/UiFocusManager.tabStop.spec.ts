@@ -107,6 +107,37 @@ describe('tabStop', () => {
 
     expect(focusManager.focusedNode).toBe(container);
   });
+
+  it('goes on from where it is: Tab into what it holds, Shift+Tab to what is before it', () => {
+    const { before, container, inside, focusManager } = page();
+    focusManager.focus(container);
+    focusManager.focusNext();
+    expect(focusManager.focusedNode).toBe(inside);
+
+    focusManager.focus(container);
+    focusManager.focusPrevious();
+    expect(focusManager.focusedNode).toBe(before);
+  });
+
+  it("wraps from the page's end and start, as a stop does", () => {
+    const h = new InputTestHarness();
+    const quiet = { width: 200, height: 40, focusable: true, tabStop: false };
+    const first = h.node('first', UiNodeType.Box, quiet);
+    const before = h.node('before', UiNodeType.Button, { width: 200, height: 40 });
+    const after = h.node('after', UiNodeType.Button, { width: 200, height: 40 });
+    const last = h.node('last', UiNodeType.Box, quiet);
+    h.add(h.root, first, before, after, last);
+    h.layoutTree();
+    const focusManager = h.createFocusManager();
+
+    focusManager.focus(last);
+    focusManager.focusNext();
+    expect(focusManager.focusedNode).toBe(before);
+
+    focusManager.focus(first);
+    focusManager.focusPrevious();
+    expect(focusManager.focusedNode).toBe(after);
+  });
 });
 
 describe('a scope with nothing to focus', () => {

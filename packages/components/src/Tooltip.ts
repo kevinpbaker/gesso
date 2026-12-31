@@ -143,6 +143,15 @@ export interface TooltipModifierOptions {
   placement?: OverlayPlacement;
   /** Milliseconds the pointer must rest before it opens. */
   delay?: number;
+  /**
+   * Whether the Escape that closes it goes on to the page as well.
+   * Default `false`: one Escape closes one thing, the tooltip. `true`
+   * for an application where Escape always means something more, such as
+   * an editor that puts a tool down, stops a preview or closes a menu
+   * with it: there, a tooltip under the resting pointer took the key,
+   * and the first press did nothing the person had asked for.
+   */
+  sharesEscape?: boolean;
 }
 
 /**
@@ -185,6 +194,9 @@ export function tooltipOn(overlay: OverlayHandle, options: TooltipModifierOption
 export interface TooltipArgs extends TooltipModifierOptions {
   readonly overlay: OverlayHandle;
 }
+
+/** The keys that close what is open, and give focus back to what opened it. */
+const CLOSING_KEYS: ReadonlySet<string> = new Set(['Escape', 'Enter', ' ']);
 
 const tooltipKind = defineModifier<TooltipArgs>({
   name: 'tooltip',
@@ -250,8 +262,20 @@ const tooltipKind = defineModifier<TooltipArgs>({
     // leaving a player opened from a toolbar button took two presses.
     let held = false;
     let shownByKey = false;
+    // Focus given back is not focus moved here. An Escape or an Enter that
+    // closes a menu, a popover or a dialog puts focus on what opened it,
+    // as visible as the key was, and the tooltip then stood over the page
+    // and took the next Escape for itself. So focus that arrives by one of
+    // those keys opens nothing; a Tab, an arrow or code on its own does.
+    let closingKey = false;
+    host.onRoot(UiEventType.KeyDown, event => {
+      closingKey = CLOSING_KEYS.has((event as UiKeyboardEvent).key);
+    });
+    host.onRoot(UiEventType.PointerDown, () => {
+      closingKey = false;
+    });
     host.onFocusChange(focused => {
-      if (focused && host.isFocusVisible()) {
+      if (focused && host.isFocusVisible() && (held || !closingKey)) {
         shownByKey = held && !current.overlay.isOpen();
         show();
       } else if (!focused) {
@@ -261,7 +285,7 @@ const tooltipKind = defineModifier<TooltipArgs>({
     });
     // Escape closes it, as the component's does: see `escapeCloses`.
     host.onRoot(UiEventType.KeyDown, event => {
-      const spend = !shownByKey;
+      const spend = !shownByKey && current.sharesEscape !== true;
       shownByKey = false;
       closeOnEscape(event, () => current.overlay.isOpen() && openedOn.get(current.overlay) === host.node, hide, spend);
     });

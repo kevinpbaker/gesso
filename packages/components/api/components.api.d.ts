@@ -15,9 +15,11 @@ import {
   PaintSurface,
   Reactive,
   UiBorderRadiusValue,
+  UiBoxShadows,
   UiChild,
   UiColorValue,
   UiCursor,
+  UiFontWeight,
   UiInputMode,
   UiKeyboardEvent,
   UiLength,
@@ -120,10 +122,24 @@ interface ButtonTokens {
   readonly hoveredOpacity: number;
   readonly pressedOpacity: number;
 }
+interface MenuTokens {
+  readonly background: string;
+  readonly shadow: UiBoxShadows;
+  readonly row?: MenuRowTokens;
+}
+interface MenuRowTokens {
+  readonly height: number;
+  readonly textStyle: UiTypographyRole;
+  readonly fontWeight: UiFontWeight;
+  readonly labelStart: number;
+  readonly highlighted: string;
+  readonly highlightedForeground: string;
+}
 interface ControlTokens {
   readonly radius: ControlRadiusTokens;
   readonly button: ButtonTokens;
   readonly field: FieldTokens;
+  readonly menu: MenuTokens;
 }
 declare const controlTokens: UiThemeExtension<ControlTokens>;
 interface ChartTokens {
@@ -1139,6 +1155,8 @@ interface ToastProps {
   dismissible?: boolean;
   action?: string;
   onAction?: () => void;
+  secondAction?: string;
+  onSecondAction?: () => void;
   placement?: ToastPlacement;
   offset?: number;
   maxWidth?: number;
@@ -1238,6 +1256,8 @@ declare function hexOfHsv({ h, s, v }: Hsv): string;
 interface ColorPickerProps {
   value?: string;
   onChange?: (color: string) => void;
+  onSubmit?: (text: string, color: string | null) => void;
+  onInput?: (text: string) => void;
   label?: string;
   width?: number;
   alpha?: boolean;
@@ -1593,6 +1613,7 @@ interface TooltipModifierOptions {
   text: string | (() => string);
   placement?: OverlayPlacement;
   delay?: number;
+  sharesEscape?: boolean;
 }
 declare function tooltip(ctx: ComponentContext, options: TooltipModifierOptions): UiModifier<TooltipArgs>;
 interface TooltipArgs extends TooltipModifierOptions {
@@ -2760,6 +2781,8 @@ export {
   type MenuBarSubmenu,
   type MenuItem,
   type MenuProps,
+  type MenuRowTokens,
+  type MenuTokens,
   type MeterOptimum,
   type MeterProps,
   type NativeInputProps,

@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BehaviorSubject, map } from 'rxjs';
 
-import { createComponent, OverlayService, type ComponentContext, type OverlayPlacement } from 'gesso-framework';
+import {
+  createComponent,
+  FocusService,
+  OverlayService,
+  type ComponentContext,
+  type OverlayPlacement
+} from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import { Box, Button, Column, EditableText, percent, Row, Text, type UiChild } from 'gesso-core';
 import { Tooltip, tooltip } from './Tooltip';
@@ -316,6 +322,23 @@ describe('Escape on a tooltip', () => {
     expect(heard).toEqual(['Escape']);
   });
 
+  it('gives the page the Escape too when it shares it, and takes it when it does not', () => {
+    for (const sharesEscape of [true, false]) {
+      const escaped: string[] = [];
+      function Shared(_props: Record<string, never>, ctx: ComponentContext): UiChild {
+        return Button({ text: 'Play', label: 'Play', modifiers: [tooltip(ctx, { text: 'Play it', sharesEscape })] });
+      }
+      const ui = mount(Column({ onKeyDown: event => escaped.push(event.key) }, createComponent(Shared, {})));
+      ui.fireEvent.focus(ui.getByLabel('Play'));
+      ui.hover('Play');
+      vi.advanceTimersByTime(400);
+      expect(ui.entries()).toHaveLength(1);
+      ui.fireEvent.keyDown('Escape');
+      expect(ui.entries()).toHaveLength(0);
+      expect(escaped).toEqual(sharesEscape ? ['Escape'] : []);
+    }
+  });
+
   it('leaves the page the Escape that showed the focus of a clicked button', () => {
     // A click focuses a button without a ring; the next key shows the
     // ring and, with it, the tooltip. Escape was that key, so it opened
@@ -332,6 +355,23 @@ describe('Escape on a tooltip', () => {
     ui.fireEvent.keyDown('Escape');
     expect(escaped).toEqual(['Escape']);
     expect(ui.entries()).toHaveLength(0);
+  });
+
+  it('stays closed when a key that closed something gives the focus back', () => {
+    // A menu closed with Escape focuses the button that opened it, with a
+    // ring. The tooltip opened there took the next Escape for itself.
+    const ui = mount(createComponent(Trigger, {}));
+    const focus = ui.runtime.services.get(FocusService);
+    for (const key of ['Escape', 'Enter', ' ']) {
+      ui.fireEvent.keyDown(key);
+      focus.focus(ui.getByLabel('Save'));
+      expect(focus.focusVisible.value).toBe(true);
+      expect(ui.entries()).toHaveLength(0);
+      focus.blur();
+    }
+    ui.fireEvent.keyDown('Tab');
+    expect(ui.runtime.input.focus.focusedNode).toBe(ui.getByLabel('Save'));
+    expect(ui.entries()).toHaveLength(1);
   });
 
   it('leaves Escape to the page when no tooltip is open', () => {

@@ -27,6 +27,8 @@ export interface ReportedSurface {
   stillTimer: unknown;
   /** The last \`set\` from the worker applied to the camera (its \`seq\`), 0 before any: told with each report. */
   seq: number;
+  /** Whether the browser scrolls it: said with each report that it moves (`SurfaceCameraMessage.leads`). */
+  scrolls?: boolean;
 }
 
 /** The timers the stop runs on: the page's own, or a spec's. */
@@ -67,7 +69,14 @@ export function reportCameras(
   for (const surface of surfaces) {
     if (surface.unreported) {
       surface.unreported = false;
-      post({ type: 'surfaceCamera', id: surface.id, camera: surface.camera, moving: true, seq: surface.seq });
+      post({
+        type: 'surfaceCamera',
+        id: surface.id,
+        camera: surface.camera,
+        moving: true,
+        seq: surface.seq,
+        ...(surface.scrolls === true ? { leads: true as const } : {})
+      });
     }
   }
 }

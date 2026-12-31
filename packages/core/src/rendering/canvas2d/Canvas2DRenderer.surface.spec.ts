@@ -1093,6 +1093,212 @@ describe('surfaceLive', () => {
     }
   });
 
+  it('paints a tile again with a picture shrunk past half, copied at its size, once the zoom rests', () => {
+    const picture = { width: 800, height: 400, close: () => {} } as unknown as ImageBitmap;
+    const node = graph.createNode('photo', UiNodeType.Box);
+    node.setProperty('position', 'absolute');
+    node.setProperty('left', 10);
+    node.setProperty('top', 60);
+    node.setProperty('width', 40);
+    node.setProperty('height', 20);
+    node.setProperty('image', picture);
+    const content = graph.getNode('content')!;
+    graph.appendChild(content, node);
+    graph.markDirty(content, DirtyFlags.Children);
+    let clock = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const drawnFrom = () =>
+      sent()
+        .filter(tile => !tile.live)
+        .flatMap(tile => tile.calls.filter(call => call.name === 'drawImage').map(call => call.args[0] === picture));
+    frame(clock);
+    sent();
+    // About a sixth of its 800 by 400: a plain draw leaves out most of its pixels. A zoom between two of the tiles'
+    // levels, so the tile is the first to ask for the picture at its size, and it is painted once.
+    graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 3.3, scaleY: 3.3 }, DirtyFlags.Transform);
+    clock += 10;
+    frame(clock);
+    expect(drawnFrom()).toContain(true);
+    expect(renderer.nextRepaint()).toBeDefined();
+    clock += PICTURE_SETTLE_MS;
+    frame(clock);
+    const again = drawnFrom();
+    expect(again.length).toBeGreaterThan(0);
+    expect(again).not.toContain(true);
+    // Then none waits.
+    clock += PICTURE_SETTLE_MS;
+    frame(clock);
+    expect(sent().filter(tile => !tile.live)).toEqual([]);
+  });
+
+  it('paints again only the tiles a picture turned in depth reaches, once it has settled', () => {
+    const pictures = new FakePaintCanvases();
+    paintPictures.setCanvasFactory(pictures.create);
+    try {
+      const mark = graph.createNode('mark', UiNodeType.Paint);
+      mark.setProperty('position', 'absolute');
+      mark.setProperty('left', 140);
+      mark.setProperty('top', 80);
+      mark.setProperty('width', 40);
+      mark.setProperty('height', 30);
+      mark.setProperty('transform', { x: 20, y: 15, rotateY: (-65 * Math.PI) / 180, perspective: 224 });
+      mark.setProperty('paint', {
+        inputs: [],
+        draw(paint: PaintSurface) {
+          paint.rect(0, 0, 40, 30);
+          paint.fillColor('#00ff00');
+          paint.fill();
+        }
+      });
+      const content = graph.getNode('content')!;
+      graph.appendChild(content, mark);
+      graph.markDirty(content, DirtyFlags.Children);
+      let clock = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => clock);
+      frame(clock);
+      const first = sent().filter(tile => !tile.live);
+      const beside = first.filter(tile => filled(tile.calls, '#f00'));
+      const marked = first.filter(tile => tile.calls.some(call => call.name === 'drawImage'));
+      expect(beside.length).toBeGreaterThan(0);
+      expect(marked.length).toBeGreaterThan(0);
+      // A strip at a time, each strip at its own depth, its picture is stretched on every tile it is drawn on. Drawn
+      // on every tile there is, wherever it stood, a spinning mark had a whole screen painted again each
+      // \`PICTURE_SETTLE_MS\` (Mockz's Play, 2026-12-28).
+      expect(beside.filter(tile => marked.includes(tile))).toEqual([]);
+      clock += PICTURE_SETTLE_MS;
+      frame(clock);
+      const again = sent().filter(tile => !tile.live);
+      expect(again.length).toBeGreaterThan(0);
+      expect(again.filter(tile => !marked.some(each => each.id === tile.id))).toEqual([]);
+    } finally {
+      paintPictures.setCanvasFactory(() => null);
+    }
+  });
+
+  it('paints a node turned in depth on a tile only its near edge reaches', () => {
+    const card = box('card', '#00ff00');
+    card.setProperty('left', 8);
+    card.setProperty('top', 2);
+    card.setProperty('width', 112);
+    card.setProperty('height', 112);
+    const content = graph.getNode('content')!;
+    graph.appendChild(content, card);
+    graph.markDirty(content, DirtyFlags.Children);
+    frame();
+    // Flat, it ends at 114, short of the tile that starts at 128.
+    expect(paintedAt(0, 128)).toBe(false);
+    // Turned, its near edge is 1.29 times as tall about its middle, and ends past 130.
+    const turn = { x: 56, y: 56, rotateY: (-65 * Math.PI) / 180, perspective: 224 };
+    graph.updateProperty('card', 'transform', turn, DirtyFlags.Transform);
+    frame();
+    expect(paintedAt(0, 128)).toBe(true);
+  });
+
+  /** A picture that fills its box, stretched while its scale changes until that has held (`PICTURE_SETTLE_MS`). */
+  function picture(id: string): UiNode {
+    const drawing = graph.createNode(id, UiNodeType.Paint);
+    drawing.setProperty('position', 'absolute');
+    drawing.setProperty('left', 10);
+    drawing.setProperty('top', 60);
+    drawing.setProperty('width', 100);
+    drawing.setProperty('height', 40);
+    drawing.setProperty('paint', {
+      inputs: [],
+      draw(paint: PaintSurface) {
+        paint.rect(0, 0, 100, 40);
+        paint.fillColor('#00ff00');
+        paint.fill();
+      }
+    });
+    return drawing;
+  }
+
+  /** Whether each of a few frames drew on the canvas while a node was zoomed a step a frame. */
+  function zoomed(id: string): boolean[] {
+    let clock = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    frame(clock);
+    frame((clock += PICTURE_SETTLE_MS));
+    const drew: boolean[] = [];
+    for (const scale of [2.02, 2.04, 2.06, 2.08]) {
+      const at = { x: 20, y: 30, scaleX: scale, scaleY: scale };
+      graph.updateProperty(id, 'transform', at, DirtyFlags.Transform);
+      frame((clock += 16));
+      drew.push(renderer.canvasDrawn);
+    }
+    return drew;
+  }
+
+  it('paints a tile with a stretched picture again once the zoom has held, not while it moves', () => {
+    const pictures = new FakePaintCanvases();
+    paintPictures.setCanvasFactory(pictures.create);
+    try {
+      const content = graph.getNode('content')!;
+      graph.appendChild(content, picture('drawing'));
+      graph.markDirty(content, DirtyFlags.Children);
+      let clock = 1000;
+      vi.spyOn(performance, 'now').mockImplementation(() => clock);
+      frame(clock);
+      const zoomTo = (scale: number): number => {
+        const at = { x: 20, y: 30, scaleX: scale, scaleY: scale };
+        graph.updateProperty('content', 'transform', at, DirtyFlags.Transform);
+        frame((clock += 16));
+        return sent().filter(tile => !tile.live).length;
+      };
+      // Another level: its tiles are painted with the picture stretched.
+      expect(zoomTo(4)).toBeGreaterThan(0);
+      const made = pictures.bitmaps.length;
+      // On in the same step for three times as long as a picture takes to settle: those tiles show, stretched.
+      const again: number[] = [];
+      for (let step = 1; step * 16 < 3 * PICTURE_SETTLE_MS; step++) {
+        again.push(zoomTo(4 + step * 0.01));
+      }
+      expect(again.every(count => count === 0)).toBe(true);
+      // Held: frames are asked for that paint them again, until the picture is made sharp.
+      let repainted = 0;
+      for (let wait = 0; wait < 3 && pictures.bitmaps.length === made; wait++) {
+        const due = renderer.nextRepaint();
+        expect(due).toBeDefined();
+        expect(due!).toBeLessThanOrEqual(clock + PICTURE_SETTLE_MS);
+        frame((clock += PICTURE_SETTLE_MS));
+        repainted = sent().filter(tile => !tile.live).length;
+      }
+      expect(pictures.bitmaps.length).toBeGreaterThan(made);
+      expect(repainted).toBeGreaterThan(0);
+    } finally {
+      paintPictures.setCanvasFactory(() => null);
+    }
+  });
+
+  it('draws nothing on the canvas for a picture stretched in the content while the page zooms it', () => {
+    const pictures = new FakePaintCanvases();
+    paintPictures.setCanvasFactory(pictures.create);
+    try {
+      graph.appendChild(graph.getNode('content')!, picture('drawing'));
+      graph.markDirty(graph.getNode('content')!, DirtyFlags.Children);
+      expect(zoomed('content')).toEqual([false, false, false, false]);
+    } finally {
+      paintPictures.setCanvasFactory(() => null);
+    }
+  });
+
+  it('draws on the canvas again for a picture stretched outside the content', () => {
+    const pictures = new FakePaintCanvases();
+    paintPictures.setCanvasFactory(pictures.create);
+    try {
+      const over = picture('over');
+      over.setProperty('transform', { x: 20, y: 30, scaleX: 2, scaleY: 2 });
+      graph.appendChild(root, over);
+      graph.markDirty(root, DirtyFlags.Children);
+      expect(zoomed('over')).toEqual([true, true, true, true]);
+      // Still stretched, and nothing changed: drawn again by the clock alone.
+      frame(1000 + PICTURE_SETTLE_MS + 5 * 16);
+      expect(renderer.canvasDrawn).toBe(true);
+    } finally {
+      paintPictures.setCanvasFactory(() => null);
+    }
+  });
+
   it('keeps the live tiles while the page moves the camera', () => {
     frame();
     sent();

@@ -82,6 +82,18 @@ export interface ColorPickerProps {
   value?: string;
   /** Told the colour on every move: `#rrggbb`, or always `#rrggbbaa` with `alpha`. */
   onChange?: (color: string) => void;
+  /**
+   * Told what the field holds when Enter is pressed in it, and the colour
+   * that is, or null when it is not one (`#zz`): what holds the picker
+   * takes the colour, or says why it cannot. Without it, Enter does
+   * nothing.
+   */
+  onSubmit?: (text: string, color: string | null) => void;
+  /**
+   * Told what the field holds as it is typed, a colour or not. `onChange`
+   * is told only the colours, so a field left at `#zz` is known here alone.
+   */
+  onInput?: (text: string) => void;
   /** What the picker is called, for a screen reader. */
   label?: string;
   /** The square's width; the bar and the field follow it. Read once, when the picker is built. */
@@ -114,8 +126,16 @@ export function ColorPicker(inputs: Inputs<ColorPickerProps>, _ctx: ComponentCon
   const opacity = new BehaviorSubject(start.opacity);
   /** The colour now, as it is reported, for the swatch; apart from the field's text, which may be on its way to one. */
   const color = new BehaviorSubject(write(start.solid, start.opacity));
+  // The field writes a colour the way it was given: in capitals unless it had
+  // small letters, and an opacity's two digits only when it is see-through.
+  let capitals = hasCapitals(inputs.value?.value ?? '');
+  const shown = (solid: string, opaque: number): string => {
+    const hex = write(solid, opaque);
+    const short = alpha && hex.endsWith('ff') ? solid : hex;
+    return capitals ? short.toUpperCase() : short;
+  };
   /** The field's text. */
-  const draft = new BehaviorSubject(color.value);
+  const draft = new BehaviorSubject(shown(start.solid, start.opacity));
   const square = new BehaviorSubject<LayoutBox>({ x: 0, y: 0, width: 0, height: 0 });
   const bar = new BehaviorSubject<LayoutBox>({ x: 0, y: 0, width: 0, height: 0 });
   const strip = new BehaviorSubject<LayoutBox>({ x: 0, y: 0, width: 0, height: 0 });
@@ -134,14 +154,16 @@ export function ColorPicker(inputs: Inputs<ColorPickerProps>, _ctx: ComponentCon
       hsv.next(hsvOfHex(parsed.solid));
       opacity.next(parsed.opacity);
       color.next(normal);
-      draft.next(normal);
+      capitals = hasCapitals(value);
+      draft.next(shown(parsed.solid, parsed.opacity));
     }
   });
 
   const report = (): void => {
-    const hex = write(hexOfHsv(hsv.value), opacity.value);
+    const solid = hexOfHsv(hsv.value);
+    const hex = write(solid, opacity.value);
     color.next(hex);
-    draft.next(hex);
+    draft.next(shown(solid, opacity.value));
     reported = hex;
     inputs.onChange.value?.(hex);
   };
@@ -234,6 +256,7 @@ export function ColorPicker(inputs: Inputs<ColorPickerProps>, _ctx: ComponentCon
     // The field keeps what was typed: "#1a2" is a colour on the way to
     // "#1a2b3c", and writing it back as "#11aa22" would wreck the typing.
     draft.next(event.value);
+    inputs.onInput?.value?.(event.value);
     const parsed = parse(event.value);
     if (parsed !== null) {
       const normal = write(parsed.solid, parsed.opacity);
@@ -245,6 +268,18 @@ export function ColorPicker(inputs: Inputs<ColorPickerProps>, _ctx: ComponentCon
       reported = normal;
       inputs.onChange.value?.(normal);
     }
+  };
+
+  const submitted = (event: UiKeyboardEvent): void => {
+    const submit = inputs.onSubmit?.value;
+    // Enter that takes an input method's word is that word's.
+    if (event.key !== 'Enter' || submit === undefined) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const parsed = parse(draft.value);
+    submit(draft.value, parsed === null ? null : write(parsed.solid, parsed.opacity));
   };
 
   const marker = (left: number, top: number): UiChild =>
@@ -429,7 +464,8 @@ export function ColorPicker(inputs: Inputs<ColorPickerProps>, _ctx: ComponentCon
         padding: 5,
         role: 'textbox',
         label: `${label.value} as hex`,
-        onInput: typed
+        onInput: typed,
+        onKeyDown: submitted
       })
     )
   );
@@ -460,6 +496,11 @@ function parseHexAlpha(text: string): Solid | null {
   const digits = (short ? [...match[1]].map(digit => digit + digit).join('') : match[1]).toLowerCase();
   const opacity = digits.length === 8 ? Number.parseInt(digits.slice(6), 16) / 255 : 1;
   return { solid: `#${digits.slice(0, 6)}`, opacity };
+}
+
+/** Whether a colour is written in capitals, `#2C4058`, or in digits alone, which go with both. */
+function hasCapitals(hex: string): boolean {
+  return hex !== '' && !/[a-f]/.test(hex);
 }
 
 /** An opacity, 0 to 1, as the two hex digits it takes at the end of `#rrggbbaa`. */

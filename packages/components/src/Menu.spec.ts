@@ -4,8 +4,17 @@ import { BehaviorSubject } from 'rxjs';
 import { createComponent, FocusService, OverlayService } from 'gesso-framework';
 import { renderTest, type Rendered } from 'gesso-testing';
 import 'gesso-testing/matchers';
-import type { UiNode } from 'gesso-core';
+import {
+  Box,
+  defineModifier,
+  lightTheme,
+  UiEventType,
+  withThemeExtension,
+  type UiKeyboardEvent,
+  type UiNode
+} from 'gesso-core';
 import { Menu, type MenuItem } from './Menu';
+import { controlTokens } from './tokens';
 
 const LABELS: readonly MenuItem[] = [
   { value: 'bug', label: 'Bug', checked: true },
@@ -255,5 +264,139 @@ describe('a Menu with tags', () => {
     const shortcut = ui.getLayout(ui.getByText('⌘P'));
     expect(long!.x).toBeGreaterThan(shortcut.x + shortcut.width);
     expect(ui.getByRole('menuitem', { name: 'Export' })).toBeDefined();
+  });
+});
+
+describe('what a menu is drawn on', () => {
+  it('takes its ground and its shadow from the theme, and is surface with none otherwise', () => {
+    mount({ searchable: false });
+    const plain = ui.getByRole('menu', { name: 'Labels' });
+    expect(plain.getProperty('backgroundColor')).toBe('surface');
+    expect(plain.getProperty('boxShadows')).toEqual([]);
+    ui.unmount();
+    const theme = withThemeExtension(lightTheme, controlTokens, {
+      ...controlTokens.defaults,
+      menu: { background: 'background', shadow: 'medium' }
+    });
+    const open = new BehaviorSubject(false);
+    ui = renderTest(
+      Box({ theme }, createComponent(Menu, { open, at: { x: 20, y: 20 }, label: 'Labels', items: LABELS })),
+      { width: 500, height: 500 }
+    );
+    open.next(true);
+    ui.frame();
+    const themed = ui.getByRole('menu', { name: 'Labels' });
+    expect(themed.getProperty('backgroundColor')).toBe('background');
+    expect(themed.getProperty('boxShadows')).toBe('medium');
+  });
+
+  it('writes a shortcut in the muted ink, and in the disabled one only on a row that is off', () => {
+    mount({
+      searchable: false,
+      items: [
+        { value: 'copy', label: 'Copy', shortcut: '⌘C' },
+        { value: 'paste', label: 'Paste', shortcut: '⌘V', disabled: true }
+      ]
+    });
+    expect(ui.getByText('⌘C').getProperty('color')).toBe('textMuted');
+    expect(ui.getByText('⌘V').getProperty('color')).toBe('controlForegroundDisabled');
+  });
+});
+
+describe('a menu without a search field', () => {
+  const items: readonly MenuItem[] = [
+    { value: 'copy', label: 'Copy' },
+    { value: 'cut', label: 'Cut', disabled: true },
+    { value: 'paste', label: 'Paste' },
+    { value: 'clear', label: 'Clear' }
+  ];
+
+  it('goes to the next item a typed letter starts, round to the first, past one that is off', async () => {
+    const { chosen } = mount({ searchable: false, items });
+    await ui.settle();
+    await key('c');
+    await key('Enter');
+    expect(chosen).toEqual(['clear']);
+    ui.unmount();
+    const again = mount({ searchable: false, items });
+    await ui.settle();
+    await key('P');
+    await key('c');
+    await key('c');
+    await key('Enter');
+    expect(again.chosen).toEqual(['copy']);
+  });
+
+  it('keeps the plain keys it has no use for from the page behind it, and leaves those held with a modifier', async () => {
+    const heard: string[] = [];
+    const open = new BehaviorSubject(false);
+    // Heard at the root, where an application's shortcuts are.
+    const atRoot = defineModifier<null>({
+      name: 'heardAtRoot',
+      attach: host => {
+        host.onRoot(
+          UiEventType.KeyDown,
+          event => {
+            if (!event.defaultPrevented) heard.push((event as UiKeyboardEvent).key);
+          },
+          { capture: false }
+        );
+      }
+    });
+    const menu = createComponent(Menu, { open, at: { x: 20, y: 20 }, label: 'Edit', items });
+    ui = renderTest(Box({ modifiers: [atRoot(null)] }, menu), { width: 500, height: 500 });
+    open.next(true);
+    ui.frame();
+    await ui.settle();
+    for (const each of ['Backspace', 'Delete', '5', 'm', '?']) await key(each);
+    expect(heard).toEqual([]);
+    ui.fireEvent.press('d', { meta: true });
+    expect(heard).toEqual(['d']);
+  });
+
+  it('says it is leaving once it is asked to close, and open again when it turns round', async () => {
+    const { open } = mount({ searchable: false, items });
+    await ui.settle();
+    const leaving = (): boolean =>
+      ui.runtime.services.get(OverlayService).entries.value.every(entry => entry.leaving === true);
+    expect(leaving()).toBe(false);
+    open.next(false);
+    expect(leaving()).toBe(true);
+  });
+
+  it('draws its rows as the theme says, and as before without', async () => {
+    const theme = withThemeExtension(lightTheme, controlTokens, {
+      ...controlTokens.defaults,
+      menu: {
+        ...controlTokens.defaults.menu,
+        row: {
+          height: 30,
+          textStyle: 'label',
+          fontWeight: 600,
+          labelStart: 30,
+          highlighted: 'selectionBackground',
+          highlightedForeground: 'selectionForeground'
+        }
+      }
+    });
+    const open = new BehaviorSubject(false);
+    const menu = createComponent(Menu, { open, at: { x: 20, y: 20 }, label: 'Edit', items, compact: true });
+    ui = renderTest(Box({ theme }, menu), { width: 500, height: 500 });
+    open.next(true);
+    ui.frame();
+    await ui.settle();
+    const copy = ui.getByRole('menuitem', { name: 'Copy' });
+    expect(ui.getLayout(copy).height).toBe(30);
+    expect(ui.getLayout(ui.getByText('Copy')).x - ui.getLayout(copy).x).toBe(30);
+    expect(copy.getProperty('backgroundColor')).toBe('selectionBackground');
+    expect(ui.getByText('Copy').getProperty('color')).toBe('selectionForeground');
+    expect(ui.getByText('Paste').getProperty('color')).toBe('controlForeground');
+    expect(ui.getByText('Paste').getProperty('fontWeight')).toBe(600);
+    ui.unmount();
+    mount({ searchable: false, items, compact: true });
+    await ui.settle();
+    const plain = ui.getByRole('menuitem', { name: 'Copy' });
+    expect(plain.getProperty('backgroundColor')).toBe('controlBackgroundHovered');
+    expect(ui.getLayout(ui.getByText('Copy')).x - ui.getLayout(plain).x).toBe(8);
   });
 });
