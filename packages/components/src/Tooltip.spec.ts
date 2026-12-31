@@ -10,7 +10,7 @@ import {
 } from 'gesso-framework';
 import { renderTest } from 'gesso-testing';
 import { Box, Button, Column, EditableText, percent, Row, Text, type UiChild } from 'gesso-core';
-import { Tooltip, tooltip } from './Tooltip';
+import { Tooltip, tooltip, tooltipContent } from './Tooltip';
 
 /**
  * the `tooltip()` and the component it shares
@@ -391,6 +391,14 @@ describe('the Tooltip component', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('breaks a long address, and keeps its words in the box', () => {
+    const address = `http://localhost:4200/orders?token=${'0123456789'.repeat(9)}`;
+    const ui = renderTest(tooltipContent(address), { width: 600, height: 400 });
+    const words = ui.getLayout(ui.getByText(address))!;
+    expect(words.width).toBeLessThanOrEqual(208);
+    expect(words.height).toBeGreaterThan(40);
   });
 
   it('opens the same tooltip from a wrapper', () => {
