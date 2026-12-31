@@ -4,7 +4,7 @@ import { DirtyFlags } from '../graph/DirtyFlags';
 import type { NodeId } from '../graph/UiNode';
 import type { UiGraph } from '../graph/UiGraph';
 import type { UiGraphBuilder } from '../composition/UiGraphBuilder';
-import type { UiChild } from '../composition/UiElement';
+import { writtenAt, type UiChild } from '../composition/UiElement';
 
 export type ChildrenBindingId = number;
 
@@ -106,11 +106,7 @@ export class UiChildrenBinding {
       error instanceof Error ? `${error.name}: ${error.message}` : typeof error === 'string' ? error : String(error);
     const parent = this.graph.getNode(this.parentId);
     const source = parent === undefined ? undefined : this.builder.sourceOf(parent);
-    const where =
-      source === undefined
-        ? ''
-        : ` The element is written at ${source.fileName}:${source.lineNumber}:${source.columnNumber}.`;
-    return `Children binding ${this.id} failed: ${said}.${where} (${this.parentId} → ${this.fragmentId})`;
+    return `Children binding ${this.id} failed: ${said}.${writtenAt(source)} (${this.parentId} → ${this.fragmentId})`;
   }
 
   private handleValue(value: UiChild | readonly UiChild[]): void {
