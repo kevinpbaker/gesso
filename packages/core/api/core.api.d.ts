@@ -1312,6 +1312,7 @@ interface UiTheme {
   readonly extensions?: UiThemeExtensions;
   readonly pointer?: UiPointer;
   readonly touch?: UiThemeTouch;
+  readonly below?: (theme: UiTheme) => UiTheme;
 }
 declare const lightTheme: UiTheme;
 declare const darkTheme: UiTheme;
