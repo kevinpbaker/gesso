@@ -3448,7 +3448,9 @@ export class Canvas2DRenderer implements UiRenderer {
     todo = whole;
     const moving = this.surfacesMoving.has(id);
     const limited = set.outgoing.length > 0 || moving;
-    const most = moving ? PAINT_WHILE_MOVING : PAINT_WHILE_REPLACING;
+    // Of one the browser scrolls, as many as the time holds: no frame here holds that scroll up, and a flick that got
+    // ahead of its tiles while the page was stopped is caught only with more of them.
+    const most = this.surfacesLed.has(id) ? Infinity : moving ? PAINT_WHILE_MOVING : PAINT_WHILE_REPLACING;
     if (limited && todo.length > 1) {
       const span = TILE / set.level;
       const cx = (view.left + view.right) / 2 / span - 0.5;

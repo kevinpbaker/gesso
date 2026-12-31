@@ -49,6 +49,9 @@ class FakeElement {
     this.scrollLeft = left;
     this.scrollTop = top;
   }
+  get parentElement(): FakeElement | null {
+    return this.parentNode;
+  }
   get nextSibling(): FakeElement | null {
     const siblings = this.parentNode?.children ?? [];
     return siblings[siblings.indexOf(this) + 1] ?? null;
@@ -176,7 +179,7 @@ describe('SurfaceHost with the browser scrolling its lists', () => {
     });
     vi.stubGlobal('document', { visibilityState: 'visible', createElement: (name: string) => new FakeElement(name) });
     vi.stubGlobal('getComputedStyle', () => ({ position: 'relative' }));
-    vi.stubGlobal('window', Object.assign(win, { devicePixelRatio: 1 }));
+    vi.stubGlobal('window', Object.assign(win, { devicePixelRatio: 2 }));
     vi.stubGlobal('PointerEvent', FakeEvent);
     vi.stubGlobal('MouseEvent', FakeEvent);
     vi.stubGlobal(
@@ -368,6 +371,14 @@ describe('SurfaceHost with the browser scrolling its lists', () => {
     expect(held.style['top']).toBe('0px');
     expect(held.parentNode!.style['top']).toBe('100px');
     expect(held.parentNode!.style['height']).toBe('740px');
+  });
+
+  it('puts a picture on a part of a pixel with a transform: WebKit draws a canvas on whole ones', () => {
+    const at = { overlay: undefined, stick: undefined, x: 469.5, y: 20, width: 252, height: 142.5 };
+    open({}, {}, [tile(1, 0), tile(2, 0, { ...at, bitmap: bitmap(504, 285) })]);
+    const picture = page.all().find(each => each.name === 'canvas' && each.height === 285)!;
+    expect([picture.style['width'], picture.style['height'], picture.style['left']]).toEqual(['504px', '285px', '0px']);
+    expect(picture.style['transform']).toBe('translate(469.5px, 20px) scale(0.5, 0.5)');
   });
 
   it('drops the box with the surface', () => {

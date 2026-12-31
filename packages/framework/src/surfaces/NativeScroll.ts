@@ -352,10 +352,11 @@ export function placeLayer(
   const width = snap(layer.x + layer.width) - left;
   const height = snap(layer.y + layer.height) - top;
   const outer = around ?? canvas;
+  canvas.style.position = 'absolute';
   if (around === null) {
-    canvas.style.position = 'absolute';
-    setBox(canvas, left, top, width, height);
+    fill(canvas, layer, scale, left, top, width, height);
   } else {
+    const held = canvas.parentElement!;
     const across = layer.stick?.x ?? null;
     const down = layer.stick?.y ?? null;
     const x0 = across === null ? 0 : across.min * scale;
@@ -368,22 +369,53 @@ export function placeLayer(
       width + (across === null ? 0 : across.max * scale - x0),
       height + (down === null ? 0 : down.max * scale - y0)
     );
-    canvas.style.position = 'sticky';
-    canvas.style.display = 'block';
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-    canvas.style.left = across === null ? 'auto' : `${left + across.at * scale}px`;
-    canvas.style.top = down === null ? 'auto' : `${top + down.at * scale}px`;
+    held.style.position = 'sticky';
+    held.style.width = `${width}px`;
+    held.style.height = `${height}px`;
+    held.style.left = across === null ? 'auto' : `${left + across.at * scale}px`;
+    held.style.top = down === null ? 'auto' : `${top + down.at * scale}px`;
+    fill(canvas, layer, scale, 0, 0, width, height);
   }
   outer.style.zIndex = String(rank);
   outer.style.visibility = layer.hidden ? 'hidden' : 'inherit';
   outer.style.opacity = String(layer.opacity);
   canvas.style.backgroundColor = grounded ? 'var(--ground)' : '';
-  canvas.style.clipPath = cutOf(layer, scale);
+}
+
+/**
+ * Puts a layer's canvas on a box, cut as the layer is. WebKit draws a
+ * canvas on whole CSS pixels whatever its box: 142.5 high, a card's
+ * picture came out 143, soft, half a pixel off. So one on a part of a
+ * pixel is laid out as big as its own pixels, and a transform, which is
+ * not rounded, puts it on its box.
+ */
+function fill(
+  canvas: HTMLElement,
+  layer: PlacedLayer,
+  scale: number,
+  left: number,
+  top: number,
+  width: number,
+  height: number
+): void {
+  const pixels = canvas as Partial<HTMLCanvasElement>;
+  const whole = [left, top, width, height].every(value => Math.abs(value - Math.round(value)) < 1e-6);
+  if (whole || !(width > 0) || !(height > 0) || !pixels.width || !pixels.height) {
+    setBox(canvas, left, top, width, height);
+    canvas.style.transform = '';
+    canvas.style.clipPath = cutOf(layer, scale, scale);
+    return;
+  }
+  const across = width / pixels.width;
+  const down = height / pixels.height;
+  setBox(canvas, 0, 0, pixels.width, pixels.height);
+  canvas.style.transformOrigin = '0 0';
+  canvas.style.transform = `translate(${left}px, ${top}px) scale(${across}, ${down})`;
+  canvas.style.clipPath = cutOf(layer, scale / across, scale / down);
 }
 
 /** What of a layer shows (its `cut` and, where it does not stick, its `clip`), as a `clip-path`; empty for all of it. */
-function cutOf(layer: PlacedLayer, scale: number): string {
+function cutOf(layer: PlacedLayer, scaleX: number, scaleY: number): string {
   let right = layer.cut === null ? 0 : Math.max(0, layer.width - layer.cut.width);
   let bottom = layer.cut === null ? 0 : Math.max(0, layer.height - layer.cut.height);
   let left = 0;
@@ -397,7 +429,7 @@ function cutOf(layer: PlacedLayer, scale: number): string {
   }
   return left === 0 && top === 0 && right <= 0 && bottom <= 0
     ? ''
-    : `inset(${top * scale}px ${right * scale}px ${bottom * scale}px ${left * scale}px)`;
+    : `inset(${top * scaleY}px ${right * scaleX}px ${bottom * scaleY}px ${left * scaleX}px)`;
 }
 
 /** The offset a scroll box reads, as the camera's: what was last written where it is a hair away, and the true end at its end. */

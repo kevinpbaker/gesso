@@ -905,9 +905,11 @@ export class SurfaceHost {
       return;
     }
     if (layer.tier === STICKY && layer.around === null) {
+      const held = document.createElement('div');
       layer.around = document.createElement('div');
+      layer.around.appendChild(held);
       layer.element.replaceWith(layer.around);
-      layer.around.appendChild(layer.element);
+      held.appendChild(layer.element);
     } else if (layer.tier !== STICKY && layer.around !== null) {
       layer.around.replaceWith(layer.element);
       layer.around = null;
