@@ -433,6 +433,86 @@ describe('surfaceLive', () => {
     expect(listsSent().lists).toEqual([{ surface: 'board', ops: [] }]);
   });
 
+  /** The fills of one colour among calls. */
+  const filledWith = (calls: readonly RecordedCall[], color: string): number =>
+    calls.filter(call => call.name === 'set:fillStyle' && String(call.args[0]).toLowerCase() === color).length;
+
+  it('finds a node made live where it stands: off the tiles, and in the list', () => {
+    // The paragraph that takes the keyboard in a manuscript is made live, not put in: no node comes or goes. It
+    // was found by neither walk, so the tiles left it out and no list held it: a blank where the caret was.
+    withLists();
+    frame();
+    frame();
+    renderer.takeSurfaceUpdate(engine);
+    graph.updateProperty('frame', 'surfaceLive', true, DirtyFlags.Paint);
+    frame();
+    const update = renderer.takeSurfaceUpdate(engine)!;
+    expect(update.lists).toHaveLength(1);
+    const calls = replayed(update.lists![0]!.ops);
+    expect(filledWith(calls, '#f00')).toBe(1);
+    // In tree order: the frame is before the live outline.
+    expect(calls.findIndex(call => call.args[0] === '#f00')).toBeLessThan(
+      calls.findIndex(call => call.args[0] === '#00f')
+    );
+    // The tile it was painted on is painted again without it.
+    const tiles = update.layers.filter(layer => layer.overlay === true && layer.live !== true);
+    expect(tiles.length).toBeGreaterThan(0);
+    expect(tiles.every(tile => filledWith(painted.get(tile.bitmap ?? {}) ?? [], '#f00') === 0)).toBe(true);
+  });
+
+  it('puts a node that is live no longer back on the tiles, and takes it out of the list', () => {
+    withLists();
+    frame();
+    frame();
+    renderer.takeSurfaceUpdate(engine);
+    graph.updateProperty('live', 'surfaceLive', false, DirtyFlags.Paint);
+    frame();
+    const update = renderer.takeSurfaceUpdate(engine)!;
+    expect(update.lists).toEqual([{ surface: 'board', ops: [] }]);
+    const tiles = update.layers.filter(layer => layer.overlay === true && layer.live !== true);
+    expect(tiles.some(tile => filledWith(painted.get(tile.bitmap ?? {}) ?? [], '#00f') > 0)).toBe(true);
+  });
+
+  it('finds the live subtrees inside one that is live no longer, and lets go of those inside one made live', () => {
+    withLists();
+    const inner = box('inner', '#00ff00');
+    inner.setProperty('surfaceLive', true);
+    graph.appendChild(graph.getNode('live')!, inner);
+    graph.markDirty(graph.getNode('live')!, DirtyFlags.Children);
+    frame();
+    frame();
+    renderer.takeSurfaceUpdate(engine);
+    // The outer one unmarked: the one inside it is outermost now, and all the list holds.
+    graph.updateProperty('live', 'surfaceLive', false, DirtyFlags.Paint);
+    frame();
+    let calls = replayed(renderer.takeSurfaceUpdate(engine)!.lists![0]!.ops);
+    expect(filledWith(calls, '#0f0')).toBe(1);
+    expect(filledWith(calls, '#00f')).toBe(0);
+    // Marked again: the inner one is drawn with it, once.
+    graph.updateProperty('live', 'surfaceLive', true, DirtyFlags.Paint);
+    frame();
+    calls = replayed(renderer.takeSurfaceUpdate(engine)!.lists![0]!.ops);
+    expect(filledWith(calls, '#0f0')).toBe(1);
+    expect(filledWith(calls, '#00f')).toBe(1);
+  });
+
+  it('moves a node made live where it stands from the content’s tiles to the live ones', () => {
+    frame();
+    frame();
+    sent();
+    graph.updateProperty('frame', 'surfaceLive', true, DirtyFlags.Paint);
+    frame();
+    const tiles = sent();
+    expect(tiles.some(tile => tile.live && filledWith(tile.calls, '#f00') > 0)).toBe(true);
+    expect(tiles.some(tile => !tile.live && filledWith(tile.calls, '#f00') > 0)).toBe(false);
+    // And back.
+    graph.updateProperty('frame', 'surfaceLive', false, DirtyFlags.Paint);
+    frame();
+    const back = sent();
+    expect(back.some(tile => !tile.live && filledWith(tile.calls, '#f00') > 0)).toBe(true);
+    expect(back.some(tile => tile.live && filledWith(tile.calls, '#f00') > 0)).toBe(false);
+  });
+
   it('records the lists again for the page after it lost what it held', () => {
     withLists();
     frame();

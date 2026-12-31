@@ -3106,7 +3106,12 @@ export class Canvas2DRenderer implements UiRenderer {
         right: left + content.box.width / camera.a,
         bottom: top + content.box.height / camera.d
       };
-      const changed = this.tilesStale || shownAgain ? 'all' : this.contentChanges(node, context, false);
+      // Before the tiles: a subtree made live on this frame, or live no longer, is painted off them or onto them.
+      const liveBefore = this.surfaceLiveRoots.get(id);
+      const roots = this.liveRoots(id, node, context);
+      const crossed =
+        liveBefore === undefined || liveBefore.content !== node ? NO_NODES : differing(liveBefore.roots, roots);
+      const changed = this.tilesStale || shownAgain ? 'all' : this.contentChanges(node, context, false, crossed);
       if (changed === 'all') {
         // Painted whole from what they are now, whatever was seen of them before.
         this.fills = new WeakMap();
@@ -3124,7 +3129,6 @@ export class Canvas2DRenderer implements UiRenderer {
         scrollAhead(node, view, context)
       );
       this.handOffHidden(id, camera);
-      const roots = this.liveRoots(id, node, context);
       if (!this.renderLiveList(id, node, context, roots)) {
         const ink = this.liveInk(id, node, context, roots);
         this.renderLiveTiles(id, node, context, view, ink, this.surfaceLiveInkShown.get(id) ?? []);
@@ -4352,7 +4356,17 @@ export class Canvas2DRenderer implements UiRenderer {
    * Where what changed this frame lies in a surface's content units,
    * where it was and where it is; 'all' where that cannot be said.
    */
-  private contentChanges(content: UiNode, context: RenderContext, live: boolean): ContentRect[] | 'all' {
+  private contentChanges(
+    content: UiNode,
+    context: RenderContext,
+    live: boolean,
+    /**
+     * For the content's own tiles: the roots of the `surfaceLive` subtrees that were not live a frame ago, and of
+     * those that are live no longer. Where each lies changes on the tiles, which hold what is not live: it is
+     * dirty for the property alone, and by now it is on the other side of `inLive`.
+     */
+    crossed: readonly UiNode[] = NO_NODES
+  ): ContentRect[] | 'all' {
     const changes = context.changes;
     if (changes === undefined) {
       return 'all';
@@ -4443,6 +4457,16 @@ export class Canvas2DRenderer implements UiRenderer {
         } else {
           this.pushChange(rects, node, rect, layout.recordFor(node));
         }
+      }
+    }
+    for (const node of crossed) {
+      const rect = contentRect(node, content, layout);
+      if (rect === null) {
+        this.layerMovesDue.clear();
+        return 'all';
+      }
+      if (rect !== undefined) {
+        rects.push(rect);
       }
     }
     if (!live) {
@@ -8051,6 +8075,13 @@ function precedes(a: UiNode, b: UiNode): boolean {
  * A node put in is neither a move nor dirty; its parent is marked
  * `Children`, and among that parent's children it is one no walk has
  * been through (`scanned`). The same array when nothing came or went.
+ *
+ * A node marked or unmarked where it stands is neither put in nor taken
+ * out: its property was written, so it is dirty, and that is all the
+ * frame says of it. Looked for only among what came and went, the
+ * paragraph of a manuscript that is made live when it takes the keyboard
+ * was never found: the tiles leave a live node out, no list or live tile
+ * held it, and it was drawn nowhere.
  */
 function updatedLiveRoots(
   roots: readonly UiNode[],
@@ -8071,7 +8102,16 @@ function updatedLiveRoots(
       added.push(node);
     }
   }
+  /** Dirty and marked, and not a root before: marked on this frame, unless it is inside another. */
+  const marked: UiNode[] = [];
+  let known: Set<UiNode> | null = null;
   for (const [node, flags] of frame.entries()) {
+    if (node !== content && marks(node, marker)) {
+      known ??= new Set(roots);
+      if (!known.has(node)) {
+        marked.push(node);
+      }
+    }
     if ((flags & DirtyFlags.Children) === 0 || (node !== content && !attachedUnder(node, content))) {
       continue;
     }
@@ -8083,7 +8123,14 @@ function updatedLiveRoots(
       }
     }
   }
-  if (!removed && added.length === 0) {
+  /** Roots whose mark was taken off: what is marked inside each is outermost now. */
+  let unmarked: UiNode[] | null = null;
+  for (const root of roots) {
+    if (!marks(root, marker)) {
+      (unmarked ??= []).push(root);
+    }
+  }
+  if (!removed && added.length === 0 && marked.length === 0 && unmarked === null) {
     return roots;
   }
   // A node put in is both a move and a child of a parent marked for it: walked once.
@@ -8102,12 +8149,31 @@ function updatedLiveRoots(
       collectLiveRoots(node, found, scanned, false, marker);
     }
   }
-  if (!removed && found.length === 0) {
+  let remarked = false;
+  for (const node of marked) {
+    if (attachedUnder(node, content) && liveRootOf(node, content, undefined, marker) === node) {
+      // Outermost: the roots inside it are its own to draw from here.
+      found.push(node);
+      remarked = true;
+    }
+  }
+  for (const root of unmarked ?? []) {
+    remarked = true;
+    if (attachedUnder(root, content) && liveRootOf(root, content, undefined, marker) === null) {
+      collectLiveRoots(root, found, scanned, false, marker);
+    }
+  }
+  if (!removed && !remarked && found.length === 0) {
     return roots;
   }
   const fresh = new Set(found);
-  const next = roots.filter(root => !fresh.has(root) && (!removed || attachedUnder(root, content)));
-  for (const root of found) {
+  const next = roots.filter(
+    root =>
+      !fresh.has(root) &&
+      (!removed || attachedUnder(root, content)) &&
+      (!remarked || liveRootOf(root, content, undefined, marker) === root)
+  );
+  for (const root of fresh) {
     let low = 0;
     let high = next.length;
     while (low < high) {
@@ -8121,6 +8187,18 @@ function updatedLiveRoots(
     next.splice(low, 0, root);
   }
   return sameNodes(roots, next) ? roots : next;
+}
+
+const NO_NODES: readonly UiNode[] = [];
+
+/** The nodes in one of two lists and not the other. */
+function differing(a: readonly UiNode[], b: readonly UiNode[]): readonly UiNode[] {
+  if (a === b) {
+    return NO_NODES;
+  }
+  const inA = new Set(a);
+  const inB = new Set(b);
+  return [...a.filter(node => !inB.has(node)), ...b.filter(node => !inA.has(node))];
 }
 
 function sameNodes(a: readonly UiNode[], b: readonly UiNode[]): boolean {
