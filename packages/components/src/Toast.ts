@@ -258,6 +258,8 @@ export function Toast(inputs: Inputs<ToastProps>, ctx: ComponentContext): UiChil
         text: message,
         color: isError.pipe(map(error => (error ? 'danger' : 'text'))),
         textStyle: 'body',
+        // An address or a path has no space to break at, and ran under the action.
+        textWrap: 'anywhere',
         flexGrow: 1,
         flexShrink: 1,
         minWidth: 0,
