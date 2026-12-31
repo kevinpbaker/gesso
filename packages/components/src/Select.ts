@@ -126,7 +126,6 @@ export interface SelectProps extends ControlLayoutProps {
 export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiChild {
   const label = input(inputs.label, '');
   const placeholder = input(inputs.placeholder, 'Choose…');
-  const inherited = input(inputs.inherited, '');
   const disabled = input(inputs.disabled, false);
   const error = input(inputs.error, '');
   const invalid = combined([input(inputs.invalid, false), error], ([marked, message]) => marked || message.length > 0);
@@ -203,7 +202,7 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
   };
 
   /** The value, or the option in force while there is none. */
-  const inForce = (): string => value.current() || inherited.value;
+  const inForce = (): string => value.current() || (inputs.inherited.value ?? '');
 
   const labelFor = (chosen: string): string =>
     inputs.options.value.find(option => option.value === chosen)?.label ?? '';
@@ -424,7 +423,7 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
       )
     );
 
-  const ticked = combined([value.value, inherited], ([chosen, other]) => chosen || other);
+  const ticked = combined([value.value, inputs.inherited], ([chosen, other]) => chosen || (other ?? ''));
 
   const open = (): void => {
     if (disabled.value || overlay.isOpen()) {
