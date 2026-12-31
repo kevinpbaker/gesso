@@ -5911,11 +5911,21 @@ export class LayoutEngine {
     if (rec === undefined || !rec.placedOnce) {
       return;
     }
+    // The box it lay in, past any fragment: a list emptied and then taken away too leads nowhere by the time the
+    // frame is drawn, and the label of what had been picked in Mockz stayed on its board.
+    while (parent?.type === UiNodeType.Fragment) {
+      parent = parent.parent;
+    }
     if (parent === undefined || parent === null) {
       this.movesIncomplete();
     } else {
+      // Moved since the last frame too: where it was drawn is where it was before that.
+      const scoped = this.scopeOf(parent)?.nodes;
+      const before = { ...(this.moves.get(node) ?? scoped?.get(node) ?? this.snapshot(node, rec)), parent };
+      this.moves.delete(node);
+      scoped?.delete(node);
       // Its scope found from the parent: the node itself is out of the tree already.
-      this.keepMove(node, { ...this.snapshot(node, rec), parent }, parent);
+      this.keepMove(node, before, parent);
     }
   }
 

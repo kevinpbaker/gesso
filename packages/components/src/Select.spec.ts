@@ -211,6 +211,41 @@ describe('the chosen option in an open select', () => {
 });
 
 /**
+ * A text that sets no weight still draws at one. The list opened on
+ * Thin, its first, and ticked nothing. Found in Mockz's Inspector.
+ */
+describe('a select with nothing chosen and an option in force', () => {
+  it('opens on that option and ticks it, says the placeholder, and choosing it is a choice', () => {
+    const chosen: string[] = [];
+    const ui = renderTest(
+      createComponent(Select, {
+        label: 'Weight',
+        value: '',
+        placeholder: 'Medium',
+        inherited: '500',
+        onChange: (next: string) => chosen.push(next),
+        options: [
+          { value: '100', label: 'Thin' },
+          { value: '500', label: 'Medium' },
+          { value: '700', label: 'Bold' }
+        ]
+      }),
+      { width: 400, height: 300 }
+    );
+    expect(ui.getByText('Medium').getProperty('color')).toBe('textMuted');
+    ui.fireEvent.focus(ui.getByRole('combobox', { name: 'Weight' }));
+    ui.fireEvent.press('Enter');
+    ui.frame();
+    const tick = ui.getLayout(ui.getByText('✓'));
+    const row = ui.getLayout(ui.getByRole('option', { name: 'Medium' }));
+    expect(tick.y).toBeGreaterThanOrEqual(row.y);
+    expect(tick.y + tick.height).toBeLessThanOrEqual(row.y + row.height);
+    ui.fireEvent.press('Enter');
+    expect(chosen).toEqual(['500']);
+  });
+});
+
+/**
  * An option may be the empty value ("No folder"): the trigger said
  * the placeholder for it, while the list ticked it as chosen. Found in
  * Atelier's Move to Screens dialog.

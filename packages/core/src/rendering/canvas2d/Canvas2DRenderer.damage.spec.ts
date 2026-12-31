@@ -413,6 +413,36 @@ describe('dirty rectangles', () => {
       expect(cleared()).toEqual([[0, 238, 116, 58]]);
     });
 
+    it('draws over where a box taken from a fragment was, when the fragment is taken away on the same frame', () => {
+      graph.setNodeRemovedListener((node, parent) => engine.detachNode(node, parent));
+      const fragment = graph.createNode('shown', UiNodeType.Fragment);
+      const gone = box('c', 50, 20, '#00ffff');
+      graph.appendChild(fragment, gone);
+      graph.appendChild(list.firstChild!, fragment);
+      graph.markDirty(list.firstChild!, DirtyFlags.Children);
+      frame({ moves: true });
+
+      // A list emptied, and then what drew the list.
+      graph.removeNode(gone);
+      graph.removeNode(fragment);
+      frame({ moves: true });
+      expect(cleared()).toEqual([[0, 238, 116, 58]]);
+    });
+
+    it('draws over where a box was that moved, and was taken away before that was drawn', () => {
+      graph.setNodeRemovedListener((node, parent) => engine.detachNode(node, parent));
+      const gone = box('c', 50, 20, '#00ffff');
+      graph.appendChild(list.firstChild!, gone);
+      graph.markDirty(list.firstChild!, DirtyFlags.Children);
+      frame({ moves: true });
+
+      set(gone, 'height', 10);
+      engine.layoutForFrame(drain(), constraints, root);
+      graph.removeNode(gone);
+      frame({ moves: true });
+      expect(cleared()).toEqual([[0, 238, 116, 58]]);
+    });
+
     it('draws the whole surface for a node taken away when no one says from where', () => {
       graph.setNodeRemovedListener(node => engine.detachNode(node));
       const gone = box('c', 50, 20, '#00ffff');

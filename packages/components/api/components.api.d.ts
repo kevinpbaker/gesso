@@ -1461,6 +1461,7 @@ interface SelectProps extends ControlLayoutProps {
   options: readonly SelectOption[];
   label?: string;
   placeholder?: string;
+  inherited?: string;
   disabled?: boolean;
   invalid?: boolean;
   error?: string;
