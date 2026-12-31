@@ -17,6 +17,7 @@ import {
   UiBorderRadiusValue,
   UiBoxShadows,
   UiChild,
+  UiColor,
   UiColorValue,
   UiCursor,
   UiFontWeight,
@@ -1271,6 +1272,7 @@ interface MenuItem {
   readonly shortcut?: string;
   readonly danger?: boolean;
   readonly badge?: string;
+  readonly dot?: UiColor;
   readonly checked?: boolean;
   readonly items?: readonly MenuItem[];
   readonly foot?: boolean;

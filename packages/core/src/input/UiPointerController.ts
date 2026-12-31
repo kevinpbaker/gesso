@@ -397,10 +397,11 @@ export class UiPointerController {
       // focus a left press would have taken is left where it was.
       this.dispatcher.dispatch(event, target);
       if (!event.defaultPrevented) {
-        this.dispatcher.dispatch(
-          new UiPointerEvent(UiEventType.ContextMenu, x, y, buttons, modifiers, pointer),
-          target
-        );
+        // Asked again: the press closes a menu that was open, and the
+        // question is about what is under it, as on a desktop, not
+        // about the backdrop that took the press.
+        const asked = this.hitTester.hitTest(x, y)?.node ?? target;
+        this.dispatcher.dispatch(new UiPointerEvent(UiEventType.ContextMenu, x, y, buttons, modifiers, pointer), asked);
       }
       return event;
     }

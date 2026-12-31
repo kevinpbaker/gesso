@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BehaviorSubject } from 'rxjs';
 
 import { createComponent, FocusService, OverlayService } from 'gesso-framework';
@@ -303,6 +303,80 @@ describe('what a menu is drawn on', () => {
   });
 });
 
+describe('a submenu the pointer goes to', () => {
+  const deep: readonly MenuItem[] = [
+    { value: 'first', label: 'First' },
+    {
+      value: 'move',
+      label: 'Move to',
+      items: ['One', 'Two', 'Three', 'Four'].map(each => ({ value: each, label: each }))
+    },
+    { value: 'cover', label: 'Cover', items: [{ value: 'home', label: 'Home' }] },
+    { value: 'copy', label: 'Copy' },
+    { value: 'last', label: 'Last' }
+  ];
+  const middle = (name: string) => {
+    const { x, y, width, height } = ui.getLayout(ui.getByRole('menuitem', { name }));
+    return { x: x + width / 2, y: y + height / 2 };
+  };
+  const move = (to: { x: number; y: number }, steps = 1, from = to) => {
+    for (let step = 1; step <= steps; step += 1) {
+      void ui.runtime.input.pointer.pointerMove(
+        from.x + ((to.x - from.x) * step) / steps,
+        from.y + ((to.y - from.y) * step) / steps
+      );
+      ui.frame();
+    }
+  };
+  const listed = () =>
+    deep.flatMap(each => (each.items ?? []).map(item => item.label)).filter(name => ui.queryByText(name) !== null);
+
+  it('stays while the pointer goes the straight way to one of its later items, over the rows below', async () => {
+    mount({ searchable: false, items: deep, compact: true });
+    await ui.settle();
+    const start = middle('Move to');
+    move(start);
+    await ui.settle();
+    const goal = middle('Four');
+    const copy = middle('Copy');
+    // Over Cover and Copy, whose own submenu or none would have taken its place.
+    move({ x: goal.x, y: goal.y }, 24, start);
+    expect(goal.y).toBeGreaterThan(copy.y - 1);
+    expect(listed()).toContain('Four');
+    expect(listed()).not.toContain('Home');
+  });
+
+  it('goes when the pointer turns away from it, straight down', async () => {
+    mount({ searchable: false, items: deep, compact: true });
+    await ui.settle();
+    const start = middle('Move to');
+    move(start);
+    await ui.settle();
+    const copy = middle('Copy');
+    move(copy, 12, start);
+    await ui.settle();
+    expect(listed()).not.toContain('Four');
+  });
+
+  it('goes when the pointer rests on an item on the way', async () => {
+    vi.useFakeTimers();
+    try {
+      mount({ searchable: false, items: deep, compact: true });
+      const start = middle('Move to');
+      move(start);
+      const cover = middle('Cover');
+      move({ x: start.x + 40, y: cover.y }, 5, start);
+      expect(listed()).toContain('Four');
+      vi.advanceTimersByTime(300);
+      ui.frame();
+      expect(listed()).toContain('Home');
+      expect(listed()).not.toContain('Four');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('a menu without a search field', () => {
   const items: readonly MenuItem[] = [
     { value: 'copy', label: 'Copy' },
@@ -352,6 +426,44 @@ describe('a menu without a search field', () => {
     expect(heard).toEqual([]);
     ui.fireEvent.press('d', { meta: true });
     expect(heard).toEqual(['d']);
+  });
+
+  it('draws a disc before the label of an item known by its color, and keeps its room in the others', async () => {
+    mount({
+      searchable: false,
+      items: [
+        { value: 'ready', label: 'Ready', dot: '#16a34a' },
+        { value: 'none', label: 'No status' }
+      ]
+    });
+    await ui.settle();
+    const [ready, none] = [ui.getByText('Ready'), ui.getByText('No status')];
+    expect(ui.getLayout(ready).x).toBe(ui.getLayout(none).x);
+    expect(ui.getLayout(ready).x - ui.getLayout(ready.previousSibling!).x).toBe(16);
+    expect(none.previousSibling!.getProperty('backgroundColor')).toBe('transparent');
+    expect(ready.previousSibling!.getProperty('backgroundColor')).toBe('#16a34a');
+  });
+
+  it('is closed by a right press beside it, which asks for the menu of what is there', async () => {
+    const open = new BehaviorSubject(false);
+    const asked: { x: number; y: number }[] = [];
+    const menu = createComponent(Menu, {
+      open,
+      at: { x: 20, y: 20 },
+      label: 'Edit',
+      items,
+      onOpenChange: next => open.next(next)
+    });
+    ui = renderTest(
+      Box({ width: 500, height: 500, onContextMenu: event => void asked.push({ x: event.x, y: event.y }) }, menu),
+      { width: 500, height: 500 }
+    );
+    open.next(true);
+    ui.frame();
+    await ui.settle();
+    ui.runtime.input.pointer.pointerDown(400, 400, 2);
+    ui.runtime.input.pointer.pointerUp(400, 400, 0);
+    expect([open.value, asked]).toEqual([false, [{ x: 400, y: 400 }]]);
   });
 
   it('says it is leaving once it is asked to close, and open again when it turns round', async () => {
