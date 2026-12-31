@@ -6,6 +6,7 @@ import {
   type ComponentContext,
   type Inputs,
   themeTokenCell,
+  AnimationService,
   FocusService,
   ScrollService,
   type ThemeTokenCell
@@ -17,14 +18,17 @@ import {
   Row,
   Text,
   measureFlow,
+  UiEnvironmentKeys,
   resolveString,
   type LayoutBox,
   type MotionStateInput,
   type UiChild,
+  type UiColor,
   type UiElement,
   type UiFontWeight,
   type UiKeyboardEvent,
   type UiNode,
+  type UiPointerEvent,
   type UiTextChangeEvent,
   type UiTypographyRole
 } from 'gesso-core';
@@ -51,6 +55,8 @@ export interface MenuItem {
    * reader, so the item's name stays its label.
    */
   readonly badge?: string;
+  /** A disc in this color before the label, where the item is known by its color: a status, a label, a theme. In a menu with one, every row keeps the disc's room. */
+  readonly dot?: UiColor;
   /**
    * A setting, on or off: a check before its label while it is on, and
    * a checkbox to a screen reader, which hears whether it is. In a menu
@@ -164,12 +170,24 @@ function search(items: readonly MenuItem[], query: string): readonly Listed[] {
   return [...found, ...foot];
 }
 
+/** How many of the pointer's last moves say the way it goes: one alone is a pixel or two, in steps. */
+const TRAIL = 5;
+/** Milliseconds the pointer rests on an item it was crossing before the item has it. */
+const CROSSING_REST = 250;
+/** How far past the submenu's corners the way may lead and still be to it. */
+const CROSSING_SLACK = 12;
+
+/** Where each open submenu is, by the row it opened beside: its menu tells a way to it from a way past it. */
+const submenuBoxes = new WeakMap<UiNode, LayoutBox>();
+
 export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild {
   const label = input(inputs.label, 'Menu');
   const placement = input(inputs.placement, 'bottom-start');
   const focus = ctx.inject(FocusService);
   const scroll = ctx.inject(ScrollService);
   const overlay = useOverlay(ctx, 'menu');
+  const animations = ctx.inject(AnimationService);
+  const clock = ctx.environment(UiEnvironmentKeys.clock);
   const tokens = themeTokenCell(controlTokens);
   /** The side of its anchor it opens on, which it grows out of. */
   const opensOn = (): 'top' | 'bottom' | 'left' | 'right' => {
@@ -213,6 +231,11 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
     return listedFrom.list;
   };
   const listedItems = (): readonly MenuItem[] => listed().map(entry => entry.item);
+  /** This menu's own box, kept where the menu it is a submenu of reads it. */
+  const ownBox = new Subject<LayoutBox>();
+  ownBox.subscribe(box => {
+    if (inputs.anchor.value != null) submenuBoxes.set(inputs.anchor.value, box);
+  });
   /** The scroller, whenever it is given a new box. */
   const scrollerBox = new Subject<LayoutBox>();
   /** The menu's node while focus is trapped in it. */
@@ -316,10 +339,55 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
     }
   };
 
-  /** The pointer on an item: the highlight follows it, as the keys move it, and its submenu opens (another's closes). */
-  const pointAt = (index: number): void => {
+  /** Where the pointer was over this menu, the last few moves, oldest first: the way it goes. */
+  const trail: { readonly x: number; readonly y: number }[] = [];
+  /** The item the pointer crosses on its way to the submenu, and what lets go of the wait on it. */
+  let crossing: { readonly index: number; readonly stop: () => void } | null = null;
+  const stopCrossing = (): void => {
+    crossing?.stop();
+    crossing = null;
+  };
+  ctx.onUnmount(stopCrossing);
+
+  /** Whether the pointer, now at a point, is on its way into the submenu that is open: between its near corners. */
+  const headsForSub = ({ x, y }: { readonly x: number; readonly y: number }): boolean => {
+    const box = sub.value === null ? undefined : submenuBoxes.get(sub.value.node);
+    const was = trail[0];
+    if (box === undefined || was === undefined || x === was.x) return false;
+    const edge = box.x + box.width / 2 > x ? box.x : box.x + box.width;
+    const share = (edge - was.x) / (x - was.x);
+    const at = was.y + (y - was.y) * share;
+    return share > 0 && at >= box.y - CROSSING_SLACK && at <= box.y + box.height + CROSSING_SLACK;
+  };
+
+  /** The highlight on an item, as the keys move it, with its submenu open and another's closed. */
+  const point = (index: number): void => {
+    stopCrossing();
     if (listedItems()[index]?.disabled !== true) active.next(index);
     openSub(index);
+  };
+
+  /**
+   * The pointer on an item. The highlight follows it and its submenu
+   * opens, unless it only crosses the item on its way to the submenu
+   * of another: the straight way to a submenu's later items goes over
+   * the rows under its own, and the first of them closed it, or opened
+   * its own there for the press to land in. It has the item it rests on.
+   */
+  const pointAt = (index: number, event: UiPointerEvent): void => {
+    if (index === sub.value?.index || !headsForSub(event)) {
+      point(index);
+      return;
+    }
+    stopCrossing();
+    crossing = { index, stop: animations.after(CROSSING_REST, () => point(index), { clock }) };
+  };
+
+  /** The pointer moving in the menu: turned away from the submenu, it has the item it is on at once. */
+  const pointerMoved = (event: UiPointerEvent): void => {
+    if (crossing !== null && !headsForSub(event)) point(crossing.index);
+    trail.push({ x: event.x, y: event.y });
+    if (trail.length > TRAIL) trail.shift();
   };
 
   /** Opens an item's submenu beside its row, or closes the one open (`index` -1). */
@@ -507,6 +575,7 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
     // The check's room is kept for every row of a menu with settings, matched or not, so the labels stay put
     // as the search narrows. A search ranks the rows, so their rules no longer mark groups.
     const checks = items.some(item => item.checked !== undefined);
+    const dots = items.some(item => item.dot !== undefined);
     return listed().flatMap((entry, index) =>
       (entry.item.foot === true) === atFoot
         ? [
@@ -517,9 +586,11 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
               sub,
               choose,
               pointAt,
+              stopCrossing,
               track,
               compact,
               checks,
+              dots,
               entry.positions,
               text === '' && !atFoot,
               tokens
@@ -535,7 +606,16 @@ export function Menu(inputs: Inputs<MenuProps>, ctx: ComponentContext): UiChild 
           frame = node;
           trap();
         },
-        modifiers: [tokens.modifier, ...moves.modifiers()],
+        modifiers: [
+          tokens.modifier,
+          ...moves.modifiers(),
+          ...(inputs.submenu.value === true ? [measureFlow(ownBox)] : [])
+        ],
+        onPointerMove: pointerMoved,
+        // Back from the submenu, or from the page, it comes from nowhere it was before.
+        onPointerLeave: () => {
+          trail.length = 0;
+        },
         focusable: true,
         minWidth: 160,
         maxHeight: inputs.maxHeight,
@@ -708,10 +788,12 @@ function row(
   active: Observable<number>,
   sub: Observable<{ readonly index: number } | null>,
   choose: (value: string) => void,
-  pointAt: (index: number) => void,
+  pointAt: (index: number, event: UiPointerEvent) => void,
+  leave: () => void,
   track: (index: number, node: UiNode, present: boolean) => void,
   compact: boolean,
   checks: boolean,
+  dots: boolean,
   positions: readonly number[],
   rules: boolean,
   tokens: ThemeTokenCell<ControlTokens>
@@ -744,6 +826,13 @@ function row(
     textStyle,
     fontWeight
   });
+  const said = !dots
+    ? text
+    : Row(
+        { flex: 1, gap: 8, y: 'center' },
+        Row({ width: 8, height: 8, flexShrink: 0, borderRadius: 4, backgroundColor: item.dot ?? 'transparent' }),
+        text
+      );
   const command = Row(
     {
       key: item.value,
@@ -781,7 +870,8 @@ function row(
       onClick: () => choose(item.value),
       // The pointer resting on an item highlights it and opens its submenu, and on another closes it, as a desktop's
       // menus do.
-      onPointerEnter: () => pointAt(index)
+      onPointerEnter: (event: UiPointerEvent) => pointAt(index, event),
+      onPointerLeave: () => leave()
     },
     // In a menu with settings, the label after the check's room, so every label starts at one place.
     ...(checks
@@ -797,10 +887,10 @@ function row(
               flexShrink: 0,
               textStyle
             }),
-            text
+            said
           )
         ]
-      : [text]),
+      : [said]),
     ...(trailing === undefined
       ? []
       : [
