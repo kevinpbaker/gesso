@@ -57,6 +57,13 @@ export interface UiTheme {
   readonly pointer?: UiPointer;
   /** What the theme changes for a finger; see `UiThemeTouch`. */
   readonly touch?: UiThemeTouch;
+  /**
+   * Turns a theme given to a subtree under this one, before it is in
+   * scope there: a tool that draws an application in another of its
+   * themes hands on what a subtree's own theme (`{ ...theme, … }`) took
+   * from the first.
+   */
+  readonly below?: (theme: UiTheme) => UiTheme;
 }
 
 export const lightTheme: UiTheme = {
@@ -140,6 +147,7 @@ export function themesEqual(a: UiTheme, b: UiTheme): boolean {
     a.contrast === b.contrast &&
     (a.pointer ?? 'fine') === (b.pointer ?? 'fine') &&
     a.touch === b.touch &&
+    a.below === b.below &&
     unitsEqual(a.units, b.units) &&
     colorsEqualPalette(a.colors, b.colors) &&
     typographyEqual(a.typography, b.typography) &&
