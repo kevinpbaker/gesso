@@ -83,6 +83,7 @@ list that tints the product photo beside it as the highlight moves.
 | `onChange`     | `(value: string) => void`         | none        | Called with the value the select would take, on a click, a key and a jump.    |
 | `label`        | `string`                          | `''`        | Drawn above the trigger, and the accessible name of the trigger and the list. |
 | `placeholder`  | `string`                          | `'Choose…'` | Drawn in the trigger while the value is the empty string.                     |
+| `inherited`    | `string`                          | none        | The option in force while none is chosen: the list opens on it and ticks it.  |
 | `disabled`     | `boolean`                         | `false`     | Refuses clicks and keys, greys the text, and marks the subtree unavailable.   |
 | `invalid`      | `boolean`                         | `false`     | Draws the trigger's border in `danger` and adds the `invalid` state.          |
 | `required`     | `boolean`                         | `false`     | Adds the `required` state. It enforces nothing: validity is the app's.        |
