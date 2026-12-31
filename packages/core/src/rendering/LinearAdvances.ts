@@ -1,4 +1,3 @@
-import { graphemeBoundaries } from '../editing/TextBoundaries';
 import type { Canvas2DContext } from './canvas2d/Canvas2DContext';
 import type { CanvasTextStyle } from './TextRenderer';
 
@@ -19,13 +18,21 @@ import type { CanvasTextStyle } from './TextRenderer';
  * **What it does there.** A width is measured at `SCALE` times the size
  * and divided, which is the font's own width to a thirty-second of a
  * pixel per glyph, so layout lays text out as every other engine does.
- * A line is then drawn a grapheme cluster at a time, each ending where
- * the text up to and including it is measured to end (the rule
- * `WebGPUGlyphShaper` places glyphs by), so the rounding of one glyph's
- * advance never moves the next. Kerning stays, since every prefix is
- * measured whole and holds the kern before its last cluster; ligatures
- * do not form, as on the WebGPU path. Right-to-left text is drawn whole,
- * so cursive scripts keep their joins.
+ * A left-to-right run is then drawn in one call, in the same font at
+ * `SCALE` times its size under a transform that makes it `SCALE` times
+ * smaller. The engine rounds each advance at the large size, a
+ * sixteenth of a pixel once scaled down, so every glyph lands where the
+ * text before it was measured to end: its kern included, since both
+ * come from one shaping of the run. The glyphs are still drawn at the
+ * size they show at, the transform's, and ligatures form as they do in
+ * every other engine and as the widths already count them.
+ *
+ * It was once drawn a grapheme cluster at a time, each at its measured
+ * place. That put the glyphs on the same pixels, at one `fillText` a
+ * letter: about 13 microseconds each in WebKitGTK 2.54, ten times the
+ * cost of the run drawn whole, and what a line of prose costs is what a
+ * frame of a manuscript costs. Right-to-left text is drawn whole at its
+ * own size, as it always was.
  *
  * Whether an engine rounds is found once, on a canvas of its own, never
  * on one a caller draws into, so a recorded or test context is never
@@ -42,9 +49,9 @@ let measuring: Canvas2DContext | null | undefined;
 /** A spec's answer to `advancesRounded`, which wins over the engine's own. */
 let forced: boolean | undefined;
 
-/** Cluster starts by style and text, so a line still on screen is measured once. */
-const starts = new Map<string, Float64Array>();
-const MAX_STARTS = 4096;
+/** Font shorthands at `SCALE` times their size, by the shorthand: a frame sets a few fonts many times. */
+const scaled = new Map<string, string>();
+const MAX_SCALED = 256;
 
 /**
  * Whether this engine's canvas rounds each glyph's advance to a whole
@@ -101,64 +108,37 @@ export function linearWidth(text: string, style: CanvasTextStyle): number {
 }
 
 /**
- * Draws one left-to-right run a grapheme cluster at a time, each at its
- * place in the run's linear width, from `x`. The context's font and
- * colour are the caller's, already set; `style` is what they were set
- * from, for measuring.
+ * Draws one left-to-right run in one call, at the font's own advances:
+ * in `style` at `SCALE` times its size and spacing, from `x` and `y`
+ * under a transform `SCALE` times smaller. The context's colour is the
+ * caller's, already set, and its font and transform are as they were
+ * when this returns. A run of blanks draws nothing and is not sent.
  */
-export function fillTextByCluster(
-  ctx: Canvas2DContext,
-  text: string,
-  x: number,
-  y: number,
-  style: CanvasTextStyle
-): void {
-  const boundaries = graphemeBoundaries(text);
-  const at = clusterStarts(text, boundaries, style);
-  for (let i = 0; i + 1 < boundaries.length; i++) {
-    const cluster = text.slice(boundaries[i], boundaries[i + 1]);
-    if (cluster.trim().length === 0) {
-      continue;
-    }
-    ctx.fillText(cluster, x + at[i], y);
+export function fillTextLinear(ctx: Canvas2DContext, text: string, x: number, y: number, style: CanvasTextStyle): void {
+  if (text.trim().length === 0) {
+    return;
   }
-}
-
-/**
- * Where each cluster of `text` that draws something starts: the linear
- * width of the text up to and including it, less its own. The width of
- * the text before it is not that place: it lacks the kern between the
- * two, which would leave the `o` of `Your` too far right and the `u`
- * where it belongs. A blank, which draws nothing, keeps 0.
- */
-function clusterStarts(text: string, boundaries: readonly number[], style: CanvasTextStyle): Float64Array {
-  const key = `${style.font}\0${style.letterSpacing}\0${style.wordSpacing}\0${style.fontStretch}\0${style.fontKerning}\0${style.lang}\0${text}`;
-  const known = starts.get(key);
-  if (known !== undefined) {
-    return known;
-  }
-  const at = new Float64Array(boundaries.length - 1);
-  const ctx = measuringContext();
-  if (ctx !== null) {
-    applyScaled(ctx, style);
-    for (let i = 1; i < at.length; i++) {
-      const cluster = text.slice(boundaries[i], boundaries[i + 1]);
-      if (cluster.trim().length > 0) {
-        const end = ctx.measureText(text.slice(0, boundaries[i + 1])).width;
-        at[i] = (end - ctx.measureText(cluster).width) / SCALE;
-      }
-    }
-  }
-  if (starts.size >= MAX_STARTS) {
-    starts.clear();
-  }
-  starts.set(key, at);
-  return at;
+  ctx.save();
+  // Moved first and scaled after: a context that keeps a far scroll's translation in doubles
+  // (`PreciseContext`) adds this one to it before either reaches the canvas.
+  ctx.translate(x, y);
+  ctx.scale(1 / SCALE, 1 / SCALE);
+  applyScaled(ctx, style);
+  ctx.fillText(text, 0, 0);
+  ctx.restore();
 }
 
 /** Sets `style` on `ctx` at `SCALE` times its size and spacing. */
 function applyScaled(ctx: Canvas2DContext, style: CanvasTextStyle): void {
-  ctx.font = scaledFont(style.font, SCALE);
+  let font = scaled.get(style.font);
+  if (font === undefined) {
+    font = scaledFont(style.font, SCALE);
+    if (scaled.size >= MAX_SCALED) {
+      scaled.clear();
+    }
+    scaled.set(style.font, font);
+  }
+  ctx.font = font;
   const mutable = ctx as {
     letterSpacing?: string;
     wordSpacing?: string;
@@ -210,5 +190,4 @@ export function useAdvancesForTesting(value: boolean | undefined, ctx?: Canvas2D
     measuring = undefined;
     rounds = undefined;
   }
-  starts.clear();
 }

@@ -9,7 +9,7 @@ import { SPILL } from './FrameDamage';
 import { colorToCss } from './PaintState';
 import { fontStackFor } from './FontStacks';
 import { LINE_HEIGHT_NORMAL } from '../properties/UiTextFont';
-import { advancesRounded, fillTextByCluster } from './LinearAdvances';
+import { advancesRounded, fillTextLinear } from './LinearAdvances';
 
 /**
  * A positioned line ready to draw.
@@ -731,9 +731,9 @@ export function drawTextLines(
 
 /**
  * One run's `fillText`; on an engine that rounds each glyph's advance to
- * a whole pixel, a left-to-right run is drawn a cluster at a time at the
- * widths layout measured it at instead, so no rounding moves the glyphs
- * after it (`LinearAdvances.ts`). `style` is what the context was set from.
+ * a whole pixel, a left-to-right run is drawn at the widths layout
+ * measured it at instead, so no rounding moves the glyphs after it
+ * (`LinearAdvances.ts`). `style` is what the context was set from.
  */
 function fillRun(
   ctx: Canvas2DContext,
@@ -745,7 +745,7 @@ function fillRun(
 ): void {
   const y = onDeviceRow(ctx, given);
   if (!rtl && advancesRounded()) {
-    fillTextByCluster(ctx, text, x, y, style);
+    fillTextLinear(ctx, text, x, y, style);
   } else {
     ctx.fillText(text, x, y);
   }
