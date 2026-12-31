@@ -113,6 +113,15 @@ function warnUnknownProp(type: string, property: string, source: UiSourceLocatio
   );
 }
 
+/** What a prop's value threw, with where to fix it: the node id says where in the tree, the element's own line which code. */
+function atItsLine(error: unknown, source: UiSourceLocation | undefined): unknown {
+  return source === undefined || !(error instanceof Error)
+    ? error
+    : new Error(
+        `${error.message} The element is written at ${source.fileName}:${source.lineNumber}:${source.columnNumber}.`
+      );
+}
+
 export type { UiNodeRef } from './UiElementProps';
 
 function knownPropertyNames(): string[] {
@@ -993,7 +1002,11 @@ export class UiGraphBuilder {
     // rather than jumping once and animating from then on. The prop is
     // read out of `props` directly because the loop below has not run
     // yet; it is skipped there, like `key`, `ref` and `modifiers`.
-    this.reconcileTransitions(node, (props as Record<string, unknown>)[TRANSITION_PROP]);
+    try {
+      this.reconcileTransitions(node, (props as Record<string, unknown>)[TRANSITION_PROP]);
+    } catch (error) {
+      throw atItsLine(error, source);
+    }
     const present = new Set<string>();
     const presentEvents = new Set<string>();
     let declaredModifiers: unknown;
@@ -1032,12 +1045,7 @@ export class UiGraphBuilder {
           this.assertValidValue(node, property, value);
         }
       } catch (error) {
-        // The node id says where in the tree; the element's own line says where to fix it.
-        throw source === undefined || !(error instanceof Error)
-          ? error
-          : new Error(
-              `${error.message} The element is written at ${source.fileName}:${source.lineNumber}:${source.columnNumber}.`
-            );
+        throw atItsLine(error, source);
       }
       if (!known) {
         continue;
