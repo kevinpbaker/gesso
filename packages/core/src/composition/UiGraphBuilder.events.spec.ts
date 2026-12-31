@@ -151,6 +151,18 @@ describe('UiGraphBuilder event props', () => {
     expect(() => builder.build(Column(createElement(UiNodeType.Box, { onClick: null })))).not.toThrow();
   });
 
+  it('says where the element is written when its transition is wrong', () => {
+    const { builder } = createHarness();
+    const element = {
+      ...createElement(UiNodeType.Box, { transition: { duration: 200 } } as never),
+      source: { fileName: 'src/Card.tsx', lineNumber: 8, columnNumber: 7 }
+    };
+
+    expect(() => builder.build(Column(element))).toThrow(
+      /names 'duration', which is not a UI property\. .*The element is written at src\/Card\.tsx:8:7\./
+    );
+  });
+
   it('says where the element is written when its prop is wrong', () => {
     const { builder } = createHarness();
     const element = {
