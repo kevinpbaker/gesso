@@ -5975,6 +5975,15 @@ export class LayoutEngine {
    * outside every clip; and the container itself is held only for its
    * children changing (`flags` without Layout), since its own box and
    * clip are what the rest of the surface sees.
+   *
+   * Nor for a node whose moves a renderer keeps apart (`trackMoves`),
+   * when the container that scrolled is outside that subtree: the
+   * subtree's pixels are kept on their own (a surface's content, in
+   * tiles the page scrolls), a scroll moves them and paints none of
+   * them, and so nothing draws the container's viewport again. A
+   * paragraph that grew a line on the frame the view scrolled to keep
+   * its caret in sight moved every paragraph under it, and the tiles
+   * kept them all where they had been.
    */
   private heldByScroll(node: UiNode, flags = DirtyFlags.Layout): boolean {
     if (this.scrolledThisFrame.size === 0) {
@@ -5983,9 +5992,13 @@ export class LayoutEngine {
     if (this.scrolledThisFrame.has(node)) {
       return (flags & DirtyFlags.Layout) === 0 && this.records.get(node)?.lifted !== true;
     }
+    const scoped = this.scopedMoves.size > 0;
     for (let at: UiNode | null = node; at !== null; at = at.parent) {
       if (at !== node && this.scrolledThisFrame.has(at)) {
         return true;
+      }
+      if (scoped && this.scopedMoves.has(at)) {
+        return false;
       }
       if (this.records.get(at)?.lifted === true || this.anchoredNodes.has(at)) {
         return false;

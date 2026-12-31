@@ -28,6 +28,8 @@ describe('a scroll container that is a surface', () => {
   let list: UiNode;
   let frameId: number;
   let canvases: RecordingCanvasContext[];
+  /** The size of the canvas each bitmap sent was taken from. */
+  const taken = new WeakMap<object, { width: number; height: number }>();
   const constraints = Constraints.tight(400, 300);
 
   beforeEach(() => {
@@ -47,7 +49,9 @@ describe('a scroll container that is a surface', () => {
           return this.context;
         }
         transferToImageBitmap(): object {
-          return {};
+          const bitmap = {};
+          taken.set(bitmap, { width: this.width, height: this.height });
+          return bitmap;
         }
       }
     );
@@ -409,6 +413,40 @@ describe('a scroll container that is a surface', () => {
     graph.markDirty(list, DirtyFlags.Paint);
     frame();
     expect(renderer.canvasDrawn).toBe(true);
+  });
+
+  it('paints again what moved in it on the frame that scrolls it', () => {
+    // The page scrolls it: a scroll paints no tile. A row that grows on the frame of a scroll (a paragraph taking
+    // a line as the view follows its caret) moves every row under it, and the tiles kept them where they had been.
+    const at = new Map<number, { x: number; y: number }>();
+    /** The content each tile bitmap of a frame covers, top and bottom, in the content's units. */
+    const paintedSpans = (): { top: number; bottom: number }[] =>
+      (renderer.takeSurfaceUpdate!(engine)?.layers ?? []).flatMap(layer => {
+        if (layer.overlay !== true) {
+          return [];
+        }
+        if (layer.x !== undefined) {
+          at.set(layer.id, { x: layer.x, y: layer.y! });
+        }
+        if (layer.bitmap === undefined) {
+          return [];
+        }
+        const top = at.get(layer.id)!.y + (layer.region?.y ?? 0);
+        return [{ top, bottom: top + taken.get(layer.bitmap)!.height }];
+      });
+    for (let i = 0; i < 6; i++) {
+      frame();
+      paintedSpans();
+    }
+    graph.updateProperty('row-1', 'height', 80, DirtyFlags.Layout);
+    list.setProperty('scrollY', 20);
+    graph.markDirty(list, DirtyFlags.Transform);
+    frame();
+    const spans = paintedSpans();
+    // From the row that grew to the bottom of the view, 300 tall and 20 down: every row there is 30 lower.
+    expect(Math.min(...spans.map(span => span.top))).toBeLessThanOrEqual(50);
+    expect(Math.max(...spans.map(span => span.bottom))).toBeGreaterThanOrEqual(320);
+    expect(engine.recordFor(graph.getNode('row-2')!)!.y).toBe(130);
   });
 
   function tileRows(): number[] {

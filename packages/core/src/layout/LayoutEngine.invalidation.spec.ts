@@ -717,6 +717,39 @@ describe('LayoutEngine invalidation', () => {
       expect(h.engine.geometryVersion).not.toBe(before);
     });
 
+    it('moves for a box in a subtree whose moves are kept apart, when the container around it scrolls', () => {
+      // A view the page scrolls: its content is kept as tiles, which a scroll moves and paints none of. Nothing
+      // draws the view's box again, so what moved in it has to be said.
+      const { h, scroll, row } = scrolledRows();
+      const content = row.parent!;
+      h.engine.trackMoves(content);
+      h.engine.takeMoves();
+      const before = h.engine.geometryVersion;
+
+      h.graph.updateProperty(row.id, 'height', 45, DirtyFlags.Layout);
+      h.graph.updateProperty(scroll.id, 'scrollY', 40, DirtyFlags.Transform);
+      h.clock.tick(0);
+      const moved = h.engine.takeMoves().scopes?.get(content);
+      expect(moved?.complete).toBe(true);
+      expect(moved?.nodes.get(row.nextSibling!)).toMatchObject({ y: 60 });
+      expect(h.engine.geometryVersion).not.toBe(before);
+    });
+
+    it('stays put for a box in a container that scrolls inside the subtree whose moves are kept apart', () => {
+      // The pixels kept are of what holds the container: its box is painted again whole, as on a canvas.
+      const { h, scroll, row } = scrolledRows();
+      const root = h.root!;
+      h.engine.trackMoves(root);
+      h.engine.takeMoves();
+      const before = h.engine.geometryVersion;
+
+      h.graph.updateProperty(row.id, 'height', 45, DirtyFlags.Layout);
+      h.graph.updateProperty(scroll.id, 'scrollY', 40, DirtyFlags.Transform);
+      h.clock.tick(0);
+      expect(h.engine.takeMoves().scopes?.get(root)?.nodes.has(row.nextSibling!)).toBe(false);
+      expect(h.engine.geometryVersion).toBe(before);
+    });
+
     describe('takeMoves', () => {
       function rows() {
         const h = createHarness();
