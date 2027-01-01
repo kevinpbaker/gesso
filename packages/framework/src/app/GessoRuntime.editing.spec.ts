@@ -442,6 +442,115 @@ describe('GessoRuntime editing', () => {
     expect(model().focus).toBe(2);
   });
 
+  /**
+   * An app that keeps its state in a worker of its own hands a value back
+   * a few keys after it was typed. `late` keeps what the field reported,
+   * for the spec to hand back when it likes.
+   */
+  function mountLate(start = 'ab') {
+    const value$ = new BehaviorSubject(start);
+    const late: string[] = [];
+    const app = mount(
+      Column(EditableText({ value: value$, width: 200, onInput: (event: UiTextChangeEvent) => late.push(event.value) }))
+    );
+    app.press(190, 5);
+    const answer = (value = late.shift()!): void => {
+      value$.next(value);
+      app.tick();
+    };
+    return { ...app, late, answer };
+  }
+
+  it('keeps the order of letters typed while the app is still handing back the ones before', () => {
+    const { type, model, late, answer } = mountLate();
+    type('zq');
+    answer('abz');
+    expect(model().text).toBe('abzq');
+    expect(model().focus).toBe(4);
+    answer('abzq');
+    type('7');
+    expect(model().text).toBe('abzq7');
+    expect(late.at(-1)).toBe('abzq7');
+    answer('abzq7');
+    expect(model().text).toBe('abzq7');
+    expect(model().focus).toBe(5);
+  });
+
+  it('loses no letter typed between two late values', () => {
+    const { type, model, late, answer } = mountLate();
+    type('zq');
+    answer('abz');
+    type('7');
+    expect(late.at(-1)).toBe('abzq7');
+    answer('abzq');
+    answer('abzq7');
+    expect(model().text).toBe('abzq7');
+  });
+
+  it('takes a late value for the same text typed twice as the older of the two', () => {
+    const { type, key, model, answer } = mountLate();
+    type('zq');
+    key('Backspace');
+    answer();
+    answer();
+    expect(model().text).toBe('abz');
+    type('7');
+    answer();
+    expect(model().text).toBe('abz7');
+    expect(model().focus).toBe(4);
+  });
+
+  it('keeps undo and an open composition through a late value', () => {
+    const { runtime, type, key, model, answer } = mountLate();
+    type('zq');
+    answer();
+    key('z', mods({ ctrl: true }));
+    key('z', mods({ meta: true }));
+    expect(model().text).toBe('ab');
+    type('xy');
+    runtime.input.editing.compositionStart();
+    runtime.input.editing.compositionUpdate('に');
+    answer('abx');
+    expect(model().text).toBe('abxyに');
+    expect(model().composing).toBe(true);
+    runtime.input.editing.compositionEnd('に');
+    expect(model().text).toBe('abxyに');
+  });
+
+  it('takes a value the app changed at once, and one it set back to what was typed before once typing rests', () => {
+    vi.useFakeTimers();
+    try {
+      const { type, model, tick, answer } = mountLate('');
+      type('120');
+      answer('99');
+      expect(model().text).toBe('99');
+      type('0');
+      answer('990');
+      type('00');
+      // A limit that puts back what the field held a moment ago, which nothing tells from a late value.
+      answer('9900');
+      expect(model().text).toBe('99000');
+      for (let i = 0; i < 3; i++) {
+        vi.advanceTimersByTime(600);
+        tick();
+      }
+      expect(model().text).toBe('9900');
+      expect(model().focus).toBe(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('takes a held value when the field is left', () => {
+    const { runtime, type, model, answer, tick } = mountLate();
+    type('zq');
+    answer('abz');
+    expect(model().text).toBe('abzq');
+    runtime.input.focus.blur();
+    tick();
+    expect(model().text).toBe('abz');
+  });
+
   it('selects a word on double-click and the line on triple-click', () => {
     const { runtime, model } = mount(Column(EditableText({ value: 'one two three' })));
     const down = () => runtime.input.pointer.pointerDown(7 * 5, 5, 1, noKeyModifiers());

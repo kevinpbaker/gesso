@@ -14,6 +14,7 @@ import { lineStartAt, lineEndAt } from '../editing/TextBoundaries';
 import { visibleWordRange } from '../editing/HiddenText';
 import { widenToAtoms } from '../editing/AtomicText';
 import {
+  caretVisibleAt,
   editorFor,
   isEditableNode,
   isMultiline,
@@ -188,6 +189,8 @@ export interface EditingControllerOptions {
 /** How long two presses may be apart and still count as a double click. */
 const MULTI_CLICK_MS = 500;
 const MULTI_CLICK_SLOP = 4;
+/** How many keys behind a host may be before its late values are taken again; each is the field's whole text. */
+const MAX_REPORTED = 50;
 /** Room kept around the caret when scrolling it into view. */
 const CARET_REVEAL_PADDING = 4;
 
@@ -1096,8 +1099,20 @@ export class UiEditingController {
     if (node === null) {
       return;
     }
-    editorFor(node).caretMarks++;
+    const model = editorFor(node);
+    if (!caretVisibleAt(model, this.host.now())) {
+      this.takeValue(node, model);
+    }
+    model.caretMarks++;
     this.host.markDirty(node, DirtyFlags.Paint);
+  }
+
+  /** Typing rests, or the field is left: a value held back (`syncEditorValue`) is the host's word after all. */
+  private takeValue(node: UiNode, model: EditableTextModel): void {
+    if (model.reported.length > 0) {
+      model.reported = [];
+      this.host.markDirty(node, DirtyFlags.Content | DirtyFlags.Layout);
+    }
   }
 
   /**
@@ -1111,7 +1126,7 @@ export class UiEditingController {
       return undefined;
     }
     const model = editorFor(node);
-    if (model.composing || !model.collapsed) {
+    if (model.composing || (!model.collapsed && model.reported.length === 0)) {
       return undefined;
     }
     return nextCaretToggle(model, now);
@@ -1169,6 +1184,7 @@ export class UiEditingController {
         model.commitComposition(model.text.slice(model.composition!.start, model.composition!.end));
       }
       model.focused = false;
+      this.takeValue(previous, model);
       this.host.markDirty(previous, DirtyFlags.Paint);
     }
     this.focusedEditable = next;
@@ -1254,6 +1270,7 @@ export class UiEditingController {
       changed || this.compositionOpen ? DirtyFlags.Content | DirtyFlags.Layout : DirtyFlags.Paint
     );
     if (changed) {
+      model.reported = [...model.reported.slice(-MAX_REPORTED), model.text];
       this.dispatcher.dispatch(new UiTextChangeEvent(model.text, model.start, model.end), node);
     }
     // After the text change, so a listener reading the value sees the

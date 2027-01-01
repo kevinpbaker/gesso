@@ -116,6 +116,11 @@ export class EditableTextModel {
   caretMarks = 0;
   /** The last `value` the host synchronised in; see `UiEditable`. */
   syncedValue: string | undefined = undefined;
+  /**
+   * Texts the field reported that the host has not handed back yet,
+   * oldest first; see `syncEditorValue`.
+   */
+  reported: string[] = [];
 
   /**
    * The selection the last `selectionchange` reported.

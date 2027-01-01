@@ -47,13 +47,28 @@ export function editorOf(node: UiNode): EditableTextModel | undefined {
   return model instanceof EditableTextModel ? model : undefined;
 }
 
-/** Applies a changed `value` property to the model; see editorFor. */
+/**
+ * Applies a changed `value` property to the model; see editorFor.
+ *
+ * A host that keeps its state in another worker hands back what was
+ * typed a few keys later. Such a value is the field's own text from
+ * before those keys: taken, it would drop them and leave the caret
+ * short of the ones handed back next. So a text the field reported and
+ * has since typed past is left until the host catches up, or until
+ * typing rests or the field is left (`UiEditingController`), since it
+ * may also be the host putting an older text back.
+ */
 export function syncEditorValue(node: UiNode, model: EditableTextModel): void {
   const value = node.properties.get('value');
   const text = value === undefined || value === null ? undefined : String(value);
   if (text === model.syncedValue) {
     return;
   }
+  const at = model.reported.indexOf(text!);
+  if (at >= 0 && text !== model.text) {
+    return;
+  }
+  model.reported = at < 0 ? [] : model.reported.slice(at + 1);
   model.syncedValue = text;
   model.replaceText(text ?? '');
 }

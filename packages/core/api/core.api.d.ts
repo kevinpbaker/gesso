@@ -1669,6 +1669,7 @@ declare class EditableTextModel {
   blinkOrigin: number;
   caretMarks: number;
   syncedValue: string | undefined;
+  reported: string[];
   notifiedAnchor: number;
   notifiedFocus: number;
   constructor(text?: string);
@@ -3462,6 +3463,7 @@ declare class UiEditingController {
   state(): EditingState | null;
   look(): EditingTextLook | null;
   blinkCaret(): void;
+  private takeValue;
   nextCaretChange(now: number): number | undefined;
   setVisible(visible: boolean): void;
   get caretEnabled(): boolean;
