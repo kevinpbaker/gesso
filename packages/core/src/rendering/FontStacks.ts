@@ -80,51 +80,38 @@ export interface FontStackOptions {
 
 const stacks = new Map<string, FontStack>();
 
-/** The lists of families nobody declared, by name as given, so a measure does not rebuild them. */
-const undeclared = new Map<string, string>();
+/** A font list, or a generic family that already ends one: nothing goes behind it. */
+const AS_GIVEN = /,|^((sans-)?serif|(ui-)?monospace|system-ui|)$/;
 
-/** The families CSS has by itself, which need nothing behind them. */
-const GENERIC = /^(?:serif|sans-serif|monospace|cursive|fantasy|math|emoji|system-ui|ui-[a-z-]+|-apple-system)$/i;
-
-function undeclaredList(family: string): string {
-  let list = undeclared.get(family);
-  if (list === undefined) {
-    list =
-      family.includes(',') || family.trim() === '' || GENERIC.test(family.trim()) ? family : `${family}, sans-serif`;
-    undeclared.set(family, list);
+/** Writes a stack's lists, each new once a face has arrived (`bumpFontStack`). */
+function writeLists(stack: FontStack): void {
+  const reload = stack.generation > 0 ? `, gesso-reload-${stack.generation}` : '';
+  stack.list = stack.families.join(', ') + reload;
+  if (stack.twin !== undefined) {
+    stack.tabularList = `${stack.twin}, ${stack.list}`;
   }
-  return list;
 }
 
 /** Declares the families tried after `family`, in order. */
 export function registerFontStack(family: string, fallback: readonly string[], options: FontStackOptions = {}): void {
   const faceFamily = options.faceFamily ?? family;
-  const families = [faceFamily, ...fallback].map(cssFamilyName);
-  const twin = options.requestTabular === undefined ? undefined : cssFamilyName(tabularFamilyName(faceFamily));
-  stacks.set(family, {
-    families,
+  const stack: FontStack = {
+    families: [faceFamily, ...fallback].map(cssFamilyName),
     generation: 0,
-    list: families.join(', '),
-    tabularList: twin === undefined ? undefined : [twin, ...families].join(', '),
+    list: '',
+    tabularList: undefined,
     requestTabular: options.requestTabular,
     faces: options.faces ?? [],
-    twin
-  });
+    twin: options.requestTabular && cssFamilyName(tabularFamilyName(faceFamily))
+  };
+  writeLists(stack);
+  stacks.set(family, stack);
 }
 
 /** A CSS font weight as a number: `bold` is 700, anything unread 400. */
 function weightNumber(weight: string | number | undefined): number {
-  if (typeof weight === 'number') {
-    return weight;
-  }
-  if (weight === 'bold' || weight === 'bolder') {
-    return 700;
-  }
-  if (weight === 'lighter') {
-    return 100;
-  }
-  const read = Number(weight);
-  return Number.isFinite(read) && weight !== undefined && weight !== '' ? read : 400;
+  const read = /^bold/.test(String(weight)) ? 700 : weight === 'lighter' ? 100 : parseFloat(String(weight));
+  return Number.isFinite(read) ? read : 400;
 }
 
 /**
@@ -135,16 +122,14 @@ function weightNumber(weight: string | number | undefined): number {
  * heavier, then lighter.
  */
 function faceForWeight(faces: readonly DeclaredFace[], weight: number): DeclaredFace | undefined {
-  const covering = faces.find(face => face.weight[0] <= weight && weight <= face.weight[1]);
-  if (covering !== undefined) {
-    return covering;
-  }
   const lighter = faces.filter(face => face.weight[1] < weight).sort((a, b) => b.weight[1] - a.weight[1]);
   const heavier = faces.filter(face => face.weight[0] > weight).sort((a, b) => a.weight[0] - b.weight[0]);
-  if (weight >= 400 && weight <= 500) {
-    return heavier.find(face => face.weight[0] <= 500) ?? lighter[0] ?? heavier[0];
-  }
-  return weight < 400 ? (lighter[0] ?? heavier[0]) : (heavier[0] ?? lighter[0]);
+  return (
+    faces.find(face => face.weight[0] <= weight && weight <= face.weight[1]) ??
+    (weight < 400
+      ? [...lighter, ...heavier]
+      : [...heavier.filter(face => weight > 500 || face.weight[0] <= 500), ...lighter, ...heavier])[0]
+  );
 }
 
 /** The styles CSS tries for a style, in order. */
@@ -174,30 +159,19 @@ export function declaredFontMetrics(
   weight: string | number | undefined,
   style: string | undefined,
   fontSize: number
-): { ascent?: number; descent?: number; lineGap?: number } | undefined {
+): { ascent?: number | undefined; descent?: number | undefined; lineGap?: number | undefined } | undefined {
   const faces = family === undefined ? undefined : stacks.get(family)?.faces;
-  if (faces === undefined || faces.length === 0) {
+  if (!faces?.length) {
     return undefined;
   }
   const wanted = style === 'italic' || style === 'oblique' ? style : 'normal';
-  let face: DeclaredFace | undefined;
-  for (const each of STYLE_ORDER[wanted]) {
-    face = faceForWeight(
-      faces.filter(candidate => candidate.style === each),
-      weightNumber(weight)
-    );
-    if (face !== undefined) {
-      break;
-    }
-  }
-  if (face === undefined || (face.ascent === undefined && face.descent === undefined && face.lineGap === undefined)) {
+  const near = STYLE_ORDER[wanted].map(each => faces.filter(face => face.style === each)).find(each => each.length > 0);
+  const face = near && faceForWeight(near, weightNumber(weight));
+  if ((face?.ascent ?? face?.descent ?? face?.lineGap) === undefined) {
     return undefined;
   }
-  return {
-    ...(face.ascent === undefined ? {} : { ascent: Math.round(face.ascent * fontSize) }),
-    ...(face.descent === undefined ? {} : { descent: Math.round(face.descent * fontSize) }),
-    ...(face.lineGap === undefined ? {} : { lineGap: Math.round(face.lineGap * fontSize) })
-  };
+  const px = (share: number | undefined) => (share === undefined ? undefined : Math.round(share * fontSize));
+  return { ascent: px(face?.ascent), descent: px(face?.descent), lineGap: px(face?.lineGap) };
 }
 
 /**
@@ -227,7 +201,7 @@ export function tabularFamilyName(family: string): string {
 export function fontStackFor(family: string, tabular = false): string {
   const stack = stacks.get(family);
   if (stack === undefined) {
-    return undeclaredList(family);
+    return AS_GIVEN.test(family) ? family : `${cssFamilyName(family)}, sans-serif`;
   }
   if (!tabular || stack.tabularList === undefined) {
     return stack.list;
@@ -264,11 +238,7 @@ export function bumpFontStack(family: string): void {
     return;
   }
   stack.generation++;
-  const reload = `gesso-reload-${stack.generation}`;
-  stack.list = [...stack.families, reload].join(', ');
-  if (stack.twin !== undefined) {
-    stack.tabularList = [stack.twin, ...stack.families, reload].join(', ');
-  }
+  writeLists(stack);
 }
 
 /** Forgets every declared stack; for tests. */

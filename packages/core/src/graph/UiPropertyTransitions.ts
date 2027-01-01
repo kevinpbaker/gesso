@@ -366,8 +366,7 @@ function warnNotInterpolable(property: NodeProperty): void {
   console.warn(
     `A 'transition' was declared for '${property}', but its values cannot be blended, so it is written directly. ` +
       `Numbers, colours (UiColor objects, palette names and CSS colour text) and transforms can be animated; ` +
-      `typed lengths (percent, fr, auto) and a colour that names nothing cannot. ` +
-      `See interpolatorFor in packages/core/src/animation/Interpolate.ts.`
+      `typed lengths (percent, fr, auto) and a colour that names nothing cannot.`
   );
 }
 
