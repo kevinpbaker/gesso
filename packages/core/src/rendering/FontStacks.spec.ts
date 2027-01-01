@@ -15,7 +15,16 @@ describe('font stacks', () => {
     clearFontStacks();
   });
 
-  it('passes an undeclared family through unchanged', () => {
+  it('draws a family nobody declared in sans-serif where it is not installed, never in the canvas’s own serif', () => {
+    expect(fontStackFor('p22-mackinac-pro')).toBe('p22-mackinac-pro, sans-serif');
+    expect(fontStackFor('p22-mackinac-pro', true)).toBe('p22-mackinac-pro, sans-serif');
+    // Declared later, it is its own stack, a string not used before.
+    registerFontStack('p22-mackinac-pro', ['sans-serif'], { faceFamily: 'p22-mackinac-pro kit' });
+    expect(fontStackFor('p22-mackinac-pro')).toBe('"p22-mackinac-pro kit", sans-serif');
+  });
+
+  it('passes a list and a generic family through unchanged', () => {
+    expect(fontStackFor('ui-monospace')).toBe('ui-monospace');
     expect(fontStackFor('Georgia, serif')).toBe('Georgia, serif');
     expect(buildFontString({ fontWeight: 'normal', fontSize: 14, fontFamily: 'sans-serif' })).toBe(
       'normal 14px sans-serif'
@@ -42,7 +51,7 @@ describe('font stacks', () => {
     bumpFontStack('Inter');
     expect(fontStackFor('Inter')).toBe('Inter, sans-serif, gesso-reload-2');
     bumpFontStack('Undeclared');
-    expect(fontStackFor('Undeclared')).toBe('Undeclared');
+    expect(fontStackFor('Undeclared')).toBe('Undeclared, sans-serif');
   });
 
   it('is the family alone when nothing falls back', () => {

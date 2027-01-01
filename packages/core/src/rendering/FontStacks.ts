@@ -14,9 +14,10 @@
  * A module-level registry, like the platform's own `FontFaceSet`: fonts
  * are a fact about the thread, not about one runtime, and two runtimes
  * in one worker (the playground has several) see the same faces.
- * A family nobody declared passes through unchanged, so a string that
- * is already a list, `'Georgia, serif'`, keeps working as it always
- * has.
+ * A family nobody declared, or not yet, falls back to sans-serif, as a
+ * declared one does unless it says otherwise: named alone, a canvas
+ * draws it in its own default, a serif. A string that is already a
+ * list, `'Georgia, serif'`, and a generic family pass through unchanged.
  */
 interface FontStack {
   readonly families: readonly string[];
@@ -78,6 +79,22 @@ export interface FontStackOptions {
 }
 
 const stacks = new Map<string, FontStack>();
+
+/** The lists of families nobody declared, by name as given, so a measure does not rebuild them. */
+const undeclared = new Map<string, string>();
+
+/** The families CSS has by itself, which need nothing behind them. */
+const GENERIC = /^(?:serif|sans-serif|monospace|cursive|fantasy|math|emoji|system-ui|ui-[a-z-]+|-apple-system)$/i;
+
+function undeclaredList(family: string): string {
+  let list = undeclared.get(family);
+  if (list === undefined) {
+    list =
+      family.includes(',') || family.trim() === '' || GENERIC.test(family.trim()) ? family : `${family}, sans-serif`;
+    undeclared.set(family, list);
+  }
+  return list;
+}
 
 /** Declares the families tried after `family`, in order. */
 export function registerFontStack(family: string, fallback: readonly string[], options: FontStackOptions = {}): void {
@@ -194,8 +211,8 @@ export function tabularFamilyName(family: string): string {
 }
 
 /**
- * The CSS font-family list for a family: its declared stack, or the
- * name as given.
+ * The CSS font-family list for a family: its declared stack; or for one
+ * not declared, the name as given with sans-serif behind it.
  *
  * With `tabular`, a declared family that can have a twin gets it in
  * front, `"Inter gesso-tnum", Inter, system-ui, sans-serif`, and the
@@ -205,12 +222,12 @@ export function tabularFamilyName(family: string): string {
  * measures again. A canvas cannot turn a font feature on any other way:
  * the context has no `fontFeatureSettings`, and the font shorthand
  * carries no `font-variant-numeric`. A family that was not declared
- * has no file to make a twin from, and is returned as given.
+ * has no file to make a twin from, and its list is the same either way.
  */
 export function fontStackFor(family: string, tabular = false): string {
   const stack = stacks.get(family);
   if (stack === undefined) {
-    return family;
+    return undeclaredList(family);
   }
   if (!tabular || stack.tabularList === undefined) {
     return stack.list;

@@ -75,7 +75,7 @@ describe('EditingState.look', () => {
       width: 70,
       height: 24,
       lineHeight: 12,
-      font: 'normal 10px sans',
+      font: 'normal 10px sans, sans-serif',
       textWrap: 'word',
       tabSize: 8,
       clip: { x: 10, y: 10, width: 80, height: 34 },

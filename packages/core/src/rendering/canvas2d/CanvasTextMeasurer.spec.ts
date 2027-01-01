@@ -19,7 +19,7 @@ describe('CanvasTextMeasurer', () => {
     const ctx = new RecordingCanvasContext();
     const measurer = new CanvasTextMeasurer(ctx);
     measurer.measure({ text: 'x', fontSize: 20, fontFamily: 'Arial', fontWeight: 700 });
-    expect(ctx.font).toBe('700 20px Arial');
+    expect(ctx.font).toBe('700 20px Arial, sans-serif');
   });
 
   it('wraps at spaces within maxWidth', () => {

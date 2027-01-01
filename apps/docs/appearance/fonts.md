@@ -50,8 +50,8 @@ same, and loads into `document.fonts`.
 Text names the family alone. The fallback stack is declared once and
 added everywhere Gesso builds a font string, so the measurer and both
 renderers all read `Inter` as `Inter, system-ui, sans-serif`. A family
-that nobody declared passes through unchanged, so a list such as
-`'Georgia, serif'` still works.
+that nobody declared falls back to sans-serif. A list such as
+`'Georgia, serif'` is used as you give it.
 
 Name the family in the type scale, not on a container. A role on a text
 node, such as `textStyle="title"`, brings the role's whole style, and

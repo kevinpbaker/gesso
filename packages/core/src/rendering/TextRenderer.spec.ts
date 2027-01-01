@@ -173,7 +173,9 @@ describe('layoutTextLines', () => {
 
 describe('buildFontString', () => {
   it('builds a Canvas2D font shorthand', () => {
-    expect(buildFontString({ fontWeight: 'bold', fontSize: 14, fontFamily: 'Arial' })).toBe('bold 14px Arial');
+    expect(buildFontString({ fontWeight: 'bold', fontSize: 14, fontFamily: 'Arial' })).toBe(
+      'bold 14px Arial, sans-serif'
+    );
     expect(buildFontString({ fontWeight: 700, fontSize: 12, fontFamily: 'sans-serif' })).toBe('700 12px sans-serif');
   });
 });
