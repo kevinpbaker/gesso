@@ -31,8 +31,8 @@ export const CARET_WIDTH = 1;
  * that never writes it leaves the user's text alone.
  */
 export function editorFor(node: UiNode): EditableTextModel {
-  let model = node.properties.get(EDITOR_PROP) as EditableTextModel | undefined;
-  if (!(model instanceof EditableTextModel)) {
+  let model = editorOf(node);
+  if (model === undefined) {
     model = new EditableTextModel();
     node.setProperty(EDITOR_PROP, model);
   }
@@ -50,7 +50,7 @@ export function editorOf(node: UiNode): EditableTextModel | undefined {
 /** Applies a changed `value` property to the model; see editorFor. */
 export function syncEditorValue(node: UiNode, model: EditableTextModel): void {
   const value = node.properties.get('value');
-  const text = typeof value === 'string' ? value : value === undefined || value === null ? undefined : String(value);
+  const text = value === undefined || value === null ? undefined : String(value);
   if (text === model.syncedValue) {
     return;
   }

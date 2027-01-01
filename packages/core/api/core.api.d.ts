@@ -3478,6 +3478,7 @@ declare class UiEditingController {
   private setSpan;
   private clearSpan;
   private collapseSpan;
+  private selectIn;
   private spanEdit;
   private spanCopy;
   private fieldHtml;

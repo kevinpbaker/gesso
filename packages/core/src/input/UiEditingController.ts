@@ -19,7 +19,7 @@ import {
   isMultiline,
   isReadOnly,
   isSecret,
-  maskText,
+  shownTextOf,
   nextCaretToggle
 } from '../editing/UiEditable';
 import { textInputOf } from '../editing/UiTextInput';
@@ -331,10 +331,7 @@ export class UiEditingController {
   private execute(node: UiNode, keyed: EditCommand): boolean {
     const model = editorFor(node);
     const readOnly = isReadOnly(node);
-    const command =
-      (keyed.kind === 'move' || keyed.kind === 'delete') && keyed.unit === 'word'
-        ? { ...keyed, unit: secretWordUnit(node) }
-        : keyed;
+    const command = 'unit' in keyed && keyed.unit === 'word' ? { ...keyed, unit: secretWordUnit(node) } : keyed;
     switch (command.kind) {
       case 'move':
         if (this.span !== null && !command.extend) {
@@ -345,30 +342,26 @@ export class UiEditingController {
         this.move(node, model, command.unit, command.direction, command.extend);
         return true;
       case 'delete':
-        if (readOnly) {
-          return true;
-        }
-        return this.applyEdit(node, model, deleteInputType(command.unit, command.direction), null, () => {
-          if (command.direction < 0) {
-            model.deleteBackward(command.unit);
-          } else {
-            model.deleteForward(command.unit);
-          }
-        });
+        return (
+          readOnly ||
+          this.applyEdit(node, model, deleteInputType(command.unit, command.direction), null, () => {
+            if (command.direction < 0) {
+              model.deleteBackward(command.unit);
+            } else {
+              model.deleteForward(command.unit);
+            }
+          })
+        );
       case 'newline':
         if (!isMultiline(node)) {
           // Enter in a single-line field is the app's (submit), not ours.
           return false;
         }
-        if (readOnly) {
-          return true;
-        }
-        return this.applyEdit(node, model, 'insertLineBreak', '\n', () => model.insertText('\n'));
+        return readOnly || this.applyEdit(node, model, 'insertLineBreak', '\n', () => model.insertText('\n'));
       case 'insert':
-        if (readOnly) {
-          return true;
-        }
-        return this.applyEdit(node, model, 'insertText', command.text, () => model.insertText(command.text));
+        return (
+          readOnly || this.applyEdit(node, model, 'insertText', command.text, () => model.insertText(command.text))
+        );
       case 'selectAll': {
         // Inside a group, everything in it, as select all in a document.
         const owner = editingGroupOf(node);
@@ -383,19 +376,8 @@ export class UiEditingController {
         return true;
       }
       case 'undo':
-        this.clearSpan();
-        if (readOnly) {
-          return true;
-        }
-        this.history(node, model, 'historyUndo', () => model.undo());
-        return true;
       case 'redo':
-        this.clearSpan();
-        if (readOnly) {
-          return true;
-        }
-        this.history(node, model, 'historyRedo', () => model.redo());
-        return true;
+        return this.history(node, model, command.kind === 'undo' ? 'historyUndo' : 'historyRedo');
     }
   }
 
@@ -569,10 +551,7 @@ export class UiEditingController {
       case 'deleteContent':
       case 'deleteByCut':
       case 'deleteByDrag': {
-        if (readOnly) {
-          return true;
-        }
-        if (inputType === 'deleteByCut' && isSecret(node)) {
+        if (readOnly || (inputType === 'deleteByCut' && isSecret(node))) {
           // A cut that copied nothing (see `state`) must not delete
           // either: the text would be gone and on no clipboard.
           return true;
@@ -582,23 +561,19 @@ export class UiEditingController {
           : /Line/.test(inputType)
             ? 'line'
             : 'grapheme';
-        const forward = /Forward/.test(inputType);
         return this.applyEdit(node, model, inputType, null, () => {
-          if (inputType === 'deleteContent' || inputType === 'deleteByCut' || inputType === 'deleteByDrag') {
-            model.replaceRange(model.start, model.end, '');
-          } else if (forward) {
+          if (/Forward/.test(inputType)) {
             model.deleteForward(unit);
-          } else {
+          } else if (/Backward/.test(inputType)) {
             model.deleteBackward(unit);
+          } else {
+            model.replaceRange(model.start, model.end, '');
           }
         });
       }
       case 'historyUndo':
-        this.clearSpan();
-        return readOnly || this.history(node, model, inputType, () => model.undo());
       case 'historyRedo':
-        this.clearSpan();
-        return readOnly || this.history(node, model, inputType, () => model.redo());
+        return this.history(node, model, inputType);
       default:
         return false;
     }
@@ -627,7 +602,7 @@ export class UiEditingController {
       return false;
     }
     const model = editorFor(node);
-    const shown = isSecret(node) ? maskText(model.text) : model.text;
+    const shown = shownTextOf(node, model);
     if (isReadOnly(node) || this.span !== null || shown.slice(start, end) !== replaces.text) {
       return true;
     }
@@ -637,7 +612,7 @@ export class UiEditingController {
     } else if (model.atomic.some(atom => atom.start < end && atom.end > start)) {
       return true;
     }
-    const data = isMultiline(node) ? text : text.replace(/\r\n|\r|\n/g, ' ');
+    const data = inLines(node, text);
     const moved = (offset: number): number =>
       offset <= start ? offset : offset < end ? start + data.length : offset + data.length - (end - start);
     const anchor = moved(model.anchor);
@@ -751,7 +726,7 @@ export class UiEditingController {
     text: string,
     html: string | null = null
   ): boolean {
-    const data = isMultiline(node) ? text : text.replace(/\r\n|\r|\n/g, ' ');
+    const data = inLines(node, text);
     return this.applyEdit(node, model, inputType, data, () => model.insertText(data), html);
   }
 
@@ -815,7 +790,7 @@ export class UiEditingController {
       return;
     }
     const model = editorFor(node);
-    const data = isMultiline(node) ? text : text.replace(/\r\n|\r|\n/g, ' ');
+    const data = inLines(node, text);
     const before = this.compositionBase ?? model.text;
     this.compositionBase = null;
     model.commitComposition(data);
@@ -1040,28 +1015,18 @@ export class UiEditingController {
         ...(html === undefined ? {} : { html })
       };
     }
-    if (isSecret(node)) {
-      return {
-        text: maskText(model.text),
-        selectionStart: model.start,
-        selectionEnd: model.end,
-        caret,
-        multiline: false,
-        composing: model.composing,
-        clipboard: '',
-        secret: true,
-        ...inputHints(node, false)
-      };
-    }
-    const html = model.collapsed || model.composing ? undefined : this.fieldHtml(node, model.start, model.end);
+    const secret = isSecret(node);
+    const html =
+      secret || model.collapsed || model.composing ? undefined : this.fieldHtml(node, model.start, model.end);
     return {
-      text: model.text,
+      text: shownTextOf(node, model),
       selectionStart: model.start,
       selectionEnd: model.end,
       caret,
       multiline: isMultiline(node),
       composing: model.composing,
-      ...inputHints(node, true),
+      ...(secret ? { clipboard: '', secret } : {}),
+      ...inputHints(node, !secret),
       ...(html === undefined ? {} : { html })
     };
   }
@@ -1271,16 +1236,12 @@ export class UiEditingController {
     return true;
   }
 
-  private history(node: UiNode, model: EditableTextModel, inputType: string, run: () => boolean): boolean {
-    const before = new UiBeforeInputEvent(inputType, null);
-    this.dispatcher.dispatch(before, node);
-    if (before.defaultPrevented) {
-      return true;
-    }
-    const text = model.text;
-    run();
-    this.afterTextChange(node, model, text !== model.text);
-    return true;
+  private history(node: UiNode, model: EditableTextModel, inputType: 'historyUndo' | 'historyRedo'): boolean {
+    this.clearSpan();
+    return (
+      isReadOnly(node) ||
+      this.applyEdit(node, model, inputType, null, () => (inputType === 'historyUndo' ? model.undo() : model.redo()))
+    );
   }
 
   private afterTextChange(node: UiNode, model: EditableTextModel, changed: boolean): void {
@@ -1349,11 +1310,7 @@ export class UiEditingController {
       return false;
     }
     if (anchor.node === focus.node) {
-      this.clearSpan();
-      const model = editorFor(focus.node);
-      model.select(anchor.offset, focus.offset);
-      this.focusField(focus.node);
-      this.afterSelectionChange(focus.node, model);
+      this.selectIn(anchor, focus);
       return true;
     }
     const owner = editingGroupOf(anchor.node);
@@ -1387,16 +1344,10 @@ export class UiEditingController {
     goalX?: number
   ): void {
     if (anchor.node === focus.node) {
-      this.clearSpan();
-      const model = editorFor(focus.node);
-      model.select(anchor.offset, focus.offset);
-      this.focusField(focus.node);
-      this.afterSelectionChange(focus.node, model);
+      this.selectIn(anchor, focus);
       return;
     }
-    const forward = comparePositions(anchor, focus) <= 0;
-    const start = forward ? anchor : focus;
-    const end = forward ? focus : anchor;
+    const [start, end] = inOrder(anchor, focus);
     const lit: UiNode[] = [];
     for (let node: UiNode | null = start.node; node !== null; node = adjacentField(owner.root, node, 1)) {
       const length = editorFor(node).text.length;
@@ -1417,7 +1368,7 @@ export class UiEditingController {
       }
     }
     const model = editorFor(focus.node);
-    model.select(forward ? 0 : model.text.length, focus.offset);
+    model.select(start === anchor ? 0 : model.text.length, focus.offset);
     this.span = { root: owner.root, group: owner.group, anchor, focus, lit };
     owner.group.onSelectionChange?.({ start, end });
     this.focusField(focus.node);
@@ -1444,13 +1395,17 @@ export class UiEditingController {
   /** Collapses a selection across fields to its start (-1) or its end (1). */
   private collapseSpan(direction: -1 | 1): void {
     const span = this.span!;
-    const forward = comparePositions(span.anchor, span.focus) <= 0;
-    const target = direction < 0 === forward ? span.anchor : span.focus;
+    const target = inOrder(span.anchor, span.focus)[direction < 0 ? 0 : 1];
+    this.selectIn(target, target);
+  }
+
+  /** Selects inside one field, which ends a selection across fields. */
+  private selectIn(anchor: UiTextPosition, focus: UiTextPosition): void {
     this.clearSpan();
-    const model = editorFor(target.node);
-    model.select(target.offset);
-    this.focusField(target.node);
-    this.afterSelectionChange(target.node, model);
+    const model = editorFor(focus.node);
+    model.select(anchor.offset, focus.offset);
+    this.focusField(focus.node);
+    this.afterSelectionChange(focus.node, model);
   }
 
   /**
@@ -1460,9 +1415,7 @@ export class UiEditingController {
    */
   private spanEdit(inputType: string, data: string | null, html: string | null = null): boolean {
     const span = this.span!;
-    const forward = comparePositions(span.anchor, span.focus) <= 0;
-    const start = forward ? span.anchor : span.focus;
-    const end = forward ? span.focus : span.anchor;
+    const [start, end] = inOrder(span.anchor, span.focus);
     this.clearSpan();
     editorFor(span.focus.node).select(span.focus.offset);
     span.group.onEdit({ inputType, data, html, start, end });
@@ -1472,16 +1425,14 @@ export class UiEditingController {
   /** The text and HTML a selection across fields copies as. */
   private spanCopy(): { readonly text: string; readonly html: string | undefined } {
     const span = this.span!;
-    const forward = comparePositions(span.anchor, span.focus) <= 0;
-    const start = forward ? span.anchor : span.focus;
-    const end = forward ? span.focus : span.anchor;
+    const [start, end] = inOrder(span.anchor, span.focus);
     const key: unknown[] = [span];
     for (const node of span.lit) {
       key.push(editorFor(node).text);
     }
     // A selection across fields that crosses a secret one copies its
     // mask, as it draws, and never its value.
-    const textOf = (node: UiNode): string => (isSecret(node) ? maskText(editorFor(node).text) : editorFor(node).text);
+    const textOf = (node: UiNode): string => shownTextOf(node, editorFor(node));
     return this.cachedCopy(key, () => {
       const text =
         span.group.copyText !== undefined
@@ -1699,17 +1650,19 @@ function secretWordUnit(node: UiNode): EditUnit {
   return isSecret(node) ? 'document' : 'word';
 }
 
+/** The two ends of a selection across fields, the earlier in the document first. */
+function inOrder(anchor: UiTextPosition, focus: UiTextPosition): [UiTextPosition, UiTextPosition] {
+  return comparePositions(anchor, focus) <= 0 ? [anchor, focus] : [focus, anchor];
+}
+
+/** Text as a field takes it: each newline is a space in a field of one line. */
+function inLines(node: UiNode, text: string): string {
+  return isMultiline(node) ? text : text.replace(/\r\n|\r|\n/g, ' ');
+}
+
 function deleteInputType(unit: EditUnit, direction: -1 | 1): string {
-  const side = direction < 0 ? 'Backward' : 'Forward';
-  switch (unit) {
-    case 'word':
-      return `deleteWord${side}`;
-    case 'line':
-    case 'document':
-      return `deleteSoftLine${side}`;
-    default:
-      return `deleteContent${side}`;
-  }
+  const reach = unit === 'word' ? 'Word' : unit === 'grapheme' ? 'Content' : 'SoftLine';
+  return `delete${reach}${direction < 0 ? 'Backward' : 'Forward'}`;
 }
 
 /** What a field asks of the platform's keyboard, spellchecker and input methods, for `EditingState`. */
