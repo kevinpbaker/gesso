@@ -8688,9 +8688,9 @@ interface FontStackOptions {
 }
 declare function registerFontStack(family: string, fallback: readonly string[], options?: FontStackOptions): void;
 declare function declaredFontMetrics(family: string | undefined, weight: string | number | undefined, style: string | undefined, fontSize: number): {
-  ascent?: number;
-  descent?: number;
-  lineGap?: number;
+  ascent?: number | undefined;
+  descent?: number | undefined;
+  lineGap?: number | undefined;
 } | undefined;
 declare function tabularFamilyName(family: string): string;
 declare function fontStackFor(family: string, tabular?: boolean): string;
