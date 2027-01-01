@@ -584,7 +584,12 @@ async function checkInput(page: BrowserPage, base: string): Promise<void> {
         const active = await page.evaluate<string>(
           '(document.activeElement?.tagName ?? "") + " " + (document.activeElement?.getAttribute("aria-label") ?? "")'
         );
-        fail(`#example-notes: typed "zq7" into the title and the note does not contain it (focus is on ${active})`);
+        const held = await page.evaluate<string | null>(
+          'document.querySelector("textarea[data-gesso-editing]")?.value ?? null'
+        );
+        fail(
+          `#example-notes: typed "zq7" into the title and the note does not contain it: the field holds ${JSON.stringify(held)} (focus is on ${active})`
+        );
       }
     } catch (error) {
       if (error instanceof HiddenWindow) throw error;
