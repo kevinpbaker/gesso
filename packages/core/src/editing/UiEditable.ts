@@ -28,7 +28,9 @@ export const CARET_WIDTH = 1;
  * `value` is still honoured: whenever the property differs from the
  * last value synchronised in, the model takes it. An app that writes
  * every reported value back therefore controls the field, and one
- * that never writes it leaves the user's text alone.
+ * that never writes it leaves the user's text alone. A value that only
+ * repeats a text the user has just typed past is an answer come late, and
+ * is not taken while typing goes on (`syncEditorValue`).
  */
 export function editorFor(node: UiNode): EditableTextModel {
   let model = editorOf(node);

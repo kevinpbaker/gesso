@@ -37,7 +37,7 @@ import { cameraMoved, pageTimers, reportCameras, type ReportedSurface } from './
 import { PageHover, PROVISIONAL_MS, type HoverOutline } from './PageHover';
 import { PanResampler } from './PanResampler';
 import { canPan, limitCamera, panOnAxis, scrollThumbs, THUMB_THICKNESS } from './SurfaceLimits';
-import { SurfaceUploads } from './SurfaceUploads';
+import { StagedPixels, SurfaceUploads, type SurfaceChange } from './SurfaceUploads';
 import { showsWebGlLate } from './showsWebGlLate';
 import { uploadsStraightAlpha } from './uploadsStraightAlpha';
 
@@ -90,6 +90,10 @@ export class SurfaceHost {
   private readonly landingLayers = new Map<string, { bitmap: ImageBitmap; layer: HostLayer }>();
   /** What the worker sent that is not applied yet: a layer's change, or the id of one to drop. */
   private readonly uploads = new SurfaceUploads();
+  /** The tiles' pixels up in textures nothing shows yet (\`stage\`): lost with the context, as the layers' are. */
+  private readonly staged = new Set<StagedPixels>();
+  /** What a staged part is read from into its layer's texture (\`copyPart\`); made with the first. */
+  private partSource: WebGLFramebuffer | null = null;
   private program: Programs | null = null;
   private frame = 0;
   /** Whether the frame asked for has something new to draw, rather than only pushing out the last (`pushOut`). */
@@ -416,8 +420,51 @@ export class SurfaceHost {
 
   /** Applies what the worker sent until this frame has spent its upload budget (see `SurfaceUploads`). */
   private drain(): void {
-    this.uploads.drain(next => (typeof next === 'number' ? this.drop(next) : this.change(next)), UPLOAD_BUDGET_MS);
+    this.uploads.drain(
+      next => (typeof next === 'number' ? this.drop(next) : this.change(next)),
+      UPLOAD_BUDGET_MS,
+      undefined,
+      change => this.stage(change)
+    );
   }
+
+  /**
+   * Puts a tile's pixels up in a texture of their own, ahead of the frame
+   * that shows them (see \`SurfaceUploads\`): null where they go up with
+   * that frame, as a layer's in a scroll box of the browser's do, which
+   * keeps them in a canvas.
+   */
+  private stage(change: SurfaceChange): StagedPixels | null {
+    const gl = this.gl;
+    const bitmap = change.bitmap;
+    if (gl === null || gl.isContextLost() || bitmap === undefined || change.band !== undefined) {
+      return null;
+    }
+    const layer = this.layers.get(change.id);
+    if (layer === undefined ? this.surfaces.get(change.surface)?.native != null : layer.element !== null) {
+      return null;
+    }
+    const texture = gl.createTexture();
+    if (texture === null) {
+      return null;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    sampleOwnPixels(gl);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+    const staged = new StagedPixels(bitmap, texture, this.unstage);
+    this.staged.add(staged);
+    return staged;
+  }
+
+  /** Lets go of staged pixels' texture, where a layer has not taken it. */
+  private readonly unstage = (staged: StagedPixels): void => {
+    if (staged.texture !== null) {
+      this.gl?.deleteTexture(staged.texture);
+      staged.texture = null;
+    }
+    this.staged.delete(staged);
+  };
 
   private change(change: SurfaceShellUpdate['layers'][number]): void {
     let layer = this.layers.get(change.id);
@@ -600,6 +647,10 @@ export class SurfaceHost {
   /** What lived in the lost context: the programs and every layer's texture. */
   private forgetTextures(): void {
     this.program = null;
+    this.partSource = null;
+    for (const staged of this.staged) {
+      staged.texture = null;
+    }
     for (const layer of this.layers.values()) {
       layer.texture = null;
       layer.mipmapped = false;
@@ -1392,6 +1443,27 @@ export class SurfaceHost {
    */
   private upload(layer: HostLayer, bitmap: ImageBitmap): void {
     const gl = this.gl;
+    if (bitmap instanceof StagedPixels) {
+      const texture = bitmap.texture;
+      if (gl === null || texture === null || layer.element !== null) {
+        // Its texture went with a lost context, or the layer's pixels are a canvas's: the pixels as they came.
+        this.unstage(bitmap);
+        this.upload(layer, bitmap.bitmap);
+        return;
+      }
+      // The layer takes the texture: nothing is written on this frame.
+      if (layer.texture !== null) {
+        gl.deleteTexture(layer.texture);
+      }
+      layer.texture = texture;
+      layer.textureWidth = bitmap.width;
+      layer.textureHeight = bitmap.height;
+      layer.mipmapped = false;
+      // Closed last: its pixels have no size once they are.
+      bitmap.texture = null;
+      bitmap.close();
+      return;
+    }
     if (layer.element !== null) {
       writePixels(layer.element, bitmap);
       this.repaint(layer);
@@ -1487,6 +1559,23 @@ export class SurfaceHost {
   private uploadPart(layer: HostLayer, bitmap: ImageBitmap, x: number, y: number): void {
     const gl = this.gl;
     const element = layer.pending?.element ?? layer.element;
+    if (bitmap instanceof StagedPixels) {
+      const from = bitmap.texture;
+      const to = layer.pending?.texture ?? layer.texture;
+      if (gl === null || from === null || element !== null) {
+        this.unstage(bitmap);
+        this.uploadPart(layer, bitmap.bitmap, x, y);
+        return;
+      }
+      if (to !== null) {
+        this.copyPart(gl, from, to, x, y, bitmap.width, bitmap.height);
+        if (to === layer.texture) {
+          this.unmipmap(gl, layer);
+        }
+      }
+      bitmap.close();
+      return;
+    }
     if (element !== null) {
       writePart(element, bitmap, x, y);
       this.repaint(layer);
@@ -1505,6 +1594,28 @@ export class SurfaceHost {
       this.unmipmap(gl, layer);
     }
     bitmap.close();
+  }
+
+  /**
+   * Writes a staged part into a layer's texture from the texture that
+   * holds it, on the GPU: nothing crosses from the page on this frame.
+   */
+  private copyPart(
+    gl: WebGL2RenderingContext,
+    from: WebGLTexture,
+    to: WebGLTexture,
+    x: number,
+    y: number,
+    width: number,
+    height: number
+  ): void {
+    this.partSource ??= gl.createFramebuffer();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.partSource);
+    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, from, 0);
+    gl.bindTexture(gl.TEXTURE_2D, to);
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, x, y, 0, 0, width, height);
+    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
   }
 
   /** A layer's texture is out of date with the pixels its canvas holds: made again when it is next drawn with WebGL. */

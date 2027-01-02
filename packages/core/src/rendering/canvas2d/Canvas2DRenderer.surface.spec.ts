@@ -1319,6 +1319,8 @@ describe('surfaceLive', () => {
   }
 
   it('paints a coarse floor of the whole content once the view is painted', () => {
+    // A clock that stands still: a slow machine is past `FLOOR_PAINT_MS` after a tile, and leaves the rest for later frames.
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
     // Zoomed in on the content's corner, the view's tiles miss most of the frame; the floor has it all.
     graph.updateProperty('frame', 'width', 1000, DirtyFlags.Layout);
     graph.updateProperty('content', 'transform', { x: 20, y: 30, scaleX: 8, scaleY: 8 }, DirtyFlags.Transform);

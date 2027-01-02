@@ -551,6 +551,59 @@ describe('GessoRuntime editing', () => {
     expect(model().text).toBe('abz');
   });
 
+  describe('an app that answers each change late, as one on another thread does', () => {
+    function late() {
+      const value$ = new BehaviorSubject('ab');
+      const told: string[] = [];
+      const ui = mount(
+        Column(EditableText({ value: value$, onInput: (event: UiTextChangeEvent) => told.push(event.value) }))
+      );
+      ui.press(14, 5);
+      const answer = (): void => {
+        value$.next(told.shift()!);
+        ui.tick();
+      };
+      return { ...ui, value$, told, answer };
+    }
+
+    it('keeps what was typed since, and the caret after it', () => {
+      const { type, model, told, answer } = late();
+      type('zq');
+      answer();
+      expect(model().text).toBe('abzq');
+      expect(model().focus).toBe(4);
+      answer();
+      type('7');
+      expect(model().text).toBe('abzq7');
+      expect(model().focus).toBe(5);
+      answer();
+      expect(told).toEqual([]);
+      expect(model().text).toBe('abzq7');
+    });
+
+    it('keeps the undo history', () => {
+      const { type, key, model, answer } = late();
+      type('zq');
+      answer();
+      answer();
+      key('z', mods({ ctrl: true }));
+      expect(model().text).toBe('ab');
+    });
+
+    it('still takes a value of the app’s own, and an old text once it has answered', () => {
+      const { type, model, value$, tick, answer } = late();
+      type('zq');
+      value$.next('other');
+      tick();
+      expect(model().text).toBe('other');
+      value$.next('abz');
+      tick();
+      expect(model().text).toBe('abz');
+      answer();
+      expect(model().text).toBe('abz');
+    });
+  });
+
   it('selects a word on double-click and the line on triple-click', () => {
     const { runtime, model } = mount(Column(EditableText({ value: 'one two three' })));
     const down = () => runtime.input.pointer.pointerDown(7 * 5, 5, 1, noKeyModifiers());
