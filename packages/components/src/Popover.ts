@@ -401,12 +401,12 @@ export function Popover(inputs: Inputs<PopoverProps>, ctx: ComponentContext): Ui
     }
     const wanted = inputs.initialFocus.value ?? null;
     if (wanted !== null && contains(root, wanted)) {
-      focus.focus(wanted);
+      focus.focus(wanted, { yields: true });
       if (focus.focused.value === wanted) {
         return;
       }
     }
-    focus.focus(root);
+    focus.focus(root, { yields: true });
   };
 
   const release = (): void => {

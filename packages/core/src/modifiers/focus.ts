@@ -23,6 +23,9 @@ import { defineModifier, type UiModifier } from './UiModifier';
  * sent to it: a person who clicks to place a field and types at once is
  * quicker than the frame, and the keys would go to the root.
  *
+ * In an `OverlayScope`, it takes no focus from a field outside it that a
+ * person is typing in (`FocusOptions.yields`).
+ *
  * It fires once. A node that is autofocused, loses focus to something
  * the person clicked, and is then laid out again does not steal the
  * focus back; that would make an autofocus a focus trap.
@@ -55,8 +58,8 @@ const kind = defineModifier<FocusOptions>({
  * across renders and the modifier is never detached and re-attached
  * (which would autofocus a second time).
  */
-const AUTO_FOCUS: UiModifier<FocusOptions> = kind({});
-const AUTO_FOCUS_IN_PLACE: UiModifier<FocusOptions> = kind({ preventScroll: true });
+const AUTO_FOCUS: UiModifier<FocusOptions> = kind({ yields: true });
+const AUTO_FOCUS_IN_PLACE: UiModifier<FocusOptions> = kind({ preventScroll: true, yields: true });
 
 /**
  * Takes focus the first time the node is laid out.

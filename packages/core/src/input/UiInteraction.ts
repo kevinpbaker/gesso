@@ -37,6 +37,16 @@ import type { UiNode } from '../graph/UiNode';
  *                    Buttons are focusable by default.
  */
 
+/** Whether `ancestor` is `node` or above it. */
+export function contains(ancestor: UiNode, node: UiNode): boolean {
+  for (let at: UiNode | null = node; at !== null; at = at.parent) {
+    if (at === ancestor) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** The node and its whole subtree are excluded from pointer input. */
 export function isNodeInert(node: UiNode): boolean {
   if (node.properties.get('pointerEvents') === 'none') {

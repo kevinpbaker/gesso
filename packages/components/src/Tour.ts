@@ -670,7 +670,7 @@ export function Tour(inputs: Inputs<TourProps>, ctx: ComponentContext): UiChild 
             focus.focus(place, { preventScroll: true });
             if (focus.focused.value === place) return;
           }
-          focus.focus(node, { preventScroll: true });
+          focus.focus(node, { preventScroll: true, yields: true });
         }, 0);
       }
     };

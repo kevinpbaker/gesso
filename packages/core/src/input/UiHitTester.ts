@@ -2,7 +2,7 @@ import { UiNodeType } from '../graph/UiNodeType';
 import type { UiNode } from '../graph/UiNode';
 import type { LayoutRecord } from '../layout/LayoutRecord';
 import type { SubtreeBounds } from '../layout/SubtreeBounds';
-import { isNodeHitTestable, isSubtreeInert, pointerEventsOf } from './UiInteraction';
+import { contains, isNodeHitTestable, isSubtreeInert, pointerEventsOf } from './UiInteraction';
 import { UiTransforms, unturnPoint } from '../properties/UiTransform';
 import type { UiHitSlop } from '../properties/UiPropertyValues';
 import {
@@ -825,16 +825,6 @@ function slopSide(value: unknown): number {
 
 function toFinite(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-}
-
-/** Whether `ancestor` is `node` or above it. */
-function contains(ancestor: UiNode, node: UiNode): boolean {
-  for (let at: UiNode | null = node; at !== null; at = at.parent) {
-    if (at === ancestor) {
-      return true;
-    }
-  }
-  return false;
 }
 
 /** Whether the node is drawn at all: not hidden, and not fully transparent. Disabled is still drawn. */

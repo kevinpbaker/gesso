@@ -1,7 +1,7 @@
 import { UiNodeType } from '../graph/UiNodeType';
 import type { UiNode } from '../graph/UiNode';
 import { commandForKey, detectEditingPlatform, type EditingPlatform } from '../editing/EditingKeymap';
-import { isNodeInert, isPressable } from './UiInteraction';
+import { contains, isNodeInert, isPressable } from './UiInteraction';
 import type { UiKeyModifiers } from './UiInputEvent';
 
 /**
@@ -293,7 +293,7 @@ export class UiShortcutRegistry {
    */
   private isLive(binding: UiShortcutBinding, focused: UiNode | null): boolean {
     const scope = binding.scope ?? null;
-    if (scope !== null && (focused === null || !containsNode(scope, focused))) {
+    if (scope !== null && (focused === null || !contains(scope, focused))) {
       return false;
     }
     if (binding.when !== undefined && !binding.when()) {
@@ -328,16 +328,6 @@ function rank(binding: UiShortcutBinding, focused: UiNode | null): number {
     depth += 1;
   }
   return priority + depth;
-}
-
-/** Whether `ancestor` is `node` or one of its ancestors. */
-function containsNode(ancestor: UiNode, node: UiNode): boolean {
-  for (let current: UiNode | null = node; current !== null; current = current.parent) {
-    if (current === ancestor) {
-      return true;
-    }
-  }
-  return false;
 }
 
 /**

@@ -1,6 +1,6 @@
 import type { UiNode } from '../graph/UiNode';
 import { UiEventType, UiFocusEvent } from './UiInputEvent';
-import { isNodeFocusable, isNodeTabStop } from './UiInteraction';
+import { contains, isNodeFocusable, isNodeTabStop } from './UiInteraction';
 import { isEditableNode } from '../editing/UiEditable';
 import { editingGroupOf } from '../editing/UiEditingGroup';
 import type { UiInputDispatcher } from './UiInputDispatcher';
@@ -48,6 +48,13 @@ export interface FocusOptions {
    * again, by Tab or by code, reveals as usual.
    */
   readonly preventScroll?: boolean;
+  /**
+   * Leaves focus where it is when a person types in a field outside the
+   * bound (`OverlayScope`) the node is in. For what takes focus by
+   * itself, as an `autoFocus` or a menu drawn open does: a design tool's
+   * text field closed as soon as a frame with an open menu was drawn.
+   */
+  readonly yields?: boolean;
 }
 
 const NO_OPTIONS: FocusOptions = {};
@@ -256,14 +263,20 @@ export class UiFocusManager {
     if (!isNodeFocusable(node) || !this.withinScope(node) || this.insideHidden(node)) {
       return false;
     }
+    const previous = this.focused;
+    if (options.yields && previous !== null && isEditableNode(previous)) {
+      const within = this.boundOf({ root: node, restore: null });
+      if (within && !contains(within, previous)) {
+        return false;
+      }
+    }
     this.fellBackIn = null;
-    if (node === this.focused) {
+    if (node === previous) {
       return true;
     }
     if (source !== 'program') {
       this.modality = source;
     }
-    const previous = this.focused;
     this.focused = node;
     this.focusedOptions = options;
     const group = this.groupOf(node);
@@ -335,7 +348,7 @@ export class UiFocusManager {
     if (node === null) {
       return;
     }
-    if (node.properties.get('visible') === false || withheld(node) || this.insideHidden(node)) {
+    if (this.insideHidden(node, node)) {
       this.blur();
     }
   }
@@ -445,7 +458,7 @@ export class UiFocusManager {
       this.focusNext();
       return;
     }
-    if (scope === null || (this.focused !== null && this.isWithin(this.focused, scope.root))) {
+    if (scope === null || (this.focused !== null && contains(scope.root, this.focused))) {
       return;
     }
     if (this.focusNext()) {
@@ -485,12 +498,12 @@ export class UiFocusManager {
     // A bounded scope gives back only focus it took: none to what held it outside its bound.
     const within = this.boundOf(scope) ?? null;
     const restore =
-      scope.restore !== null && (within === null || this.isWithin(scope.restore, within)) ? scope.restore : null;
+      scope.restore !== null && (within === null || contains(within, scope.restore)) ? scope.restore : null;
     if (restore !== null && this.isAttached(restore) && this.focus(restore)) {
       this.notifyScope();
       return;
     }
-    if (this.focused !== null && this.isWithin(this.focused, scope.root)) {
+    if (this.focused !== null && contains(scope.root, this.focused)) {
       this.blur();
     }
     this.notifyScope();
@@ -540,12 +553,7 @@ export class UiFocusManager {
       index = focusables.findIndex(node => this.groupOf(node) === from);
     }
     let placed = index !== -1;
-    if (
-      !placed &&
-      this.focused !== null &&
-      this.isWithin(this.focused, this.scopeRoot) &&
-      this.withinScope(this.focused)
-    ) {
+    if (!placed && this.focused !== null && contains(this.scopeRoot, this.focused) && this.withinScope(this.focused)) {
       // Focus is on something that is no stop (`tabStop: false`, as a
       // card that takes the keyboard as it opens): Tab goes on from where
       // that is in the page, as a browser's does from `tabindex="-1"`,
@@ -610,10 +618,10 @@ export class UiFocusManager {
     // What a dialog in here keeps focus from is no stop: `focus` refuses it,
     // so Tab with nothing focused stuck on the page under a bounded dialog.
     // A scope above or beside `within` says nothing of the order in it.
-    const confined = this.scopes.some(scope => scope.root !== within && this.isWithin(scope.root, within));
+    const confined = this.scopes.some(scope => scope.root !== within && contains(within, scope.root));
     const reaches = (node: UiNode): boolean => {
       const scope = confined ? this.scopeFor(node) : null;
-      return scope === null || !this.isWithin(scope.root, within) || this.isWithin(node, scope.root);
+      return scope === null || !contains(within, scope.root) || contains(scope.root, node);
     };
     const visit = (node: UiNode): void => {
       // A hidden or disabled subtree has no stops, as `display: none` and
@@ -640,8 +648,8 @@ export class UiFocusManager {
   }
 
   /** Whether an ancestor is hidden or disabled, which takes the node's focus away with it. */
-  private insideHidden(node: UiNode): boolean {
-    for (let current = node.parent; current !== null; current = current.parent) {
+  private insideHidden(node: UiNode, from = node.parent): boolean {
+    for (let current = from; current !== null; current = current.parent) {
       if (current.properties.get('visible') === false || withheld(current)) {
         return true;
       }
@@ -657,7 +665,7 @@ export class UiFocusManager {
   /** Whether the node may hold focus given the active scope, if any. */
   private withinScope(node: UiNode): boolean {
     const scope = this.scopeFor(node);
-    return scope === null || this.isWithin(node, scope.root);
+    return scope === null || contains(scope.root, node);
   }
 
   /**
@@ -672,7 +680,7 @@ export class UiFocusManager {
       if (within === undefined) {
         continue;
       }
-      if (within === null || (node !== null && this.isWithin(node, within))) {
+      if (within === null || (node !== null && contains(within, node))) {
         return scope;
       }
     }
@@ -705,16 +713,7 @@ export class UiFocusManager {
 
   /** Whether the node is still connected to the traversal root. */
   private isAttached(node: UiNode): boolean {
-    return this.isWithin(node, this.root);
-  }
-
-  private isWithin(node: UiNode, ancestor: UiNode): boolean {
-    for (let current: UiNode | null = node; current !== null; current = current.parent) {
-      if (current === ancestor) {
-        return true;
-      }
-    }
-    return false;
+    return contains(this.root, node);
   }
 }
 

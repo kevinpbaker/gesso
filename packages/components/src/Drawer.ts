@@ -254,7 +254,7 @@ export function Drawer(inputs: Inputs<DrawerProps>, ctx: ComponentContext): UiCh
       ready.value = true;
     } else {
       ready.value = true;
-      focus.focus(node);
+      focus.focus(node, { yields: true });
     }
   };
 
