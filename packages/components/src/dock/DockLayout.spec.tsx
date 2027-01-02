@@ -185,9 +185,14 @@ describe('DockLayout', () => {
       mount();
       ui.clearDraws();
       carry('Notes', 760, 300);
-      const last = ui.draws.map(call => call.name).lastIndexOf('set:fillStyle');
-      const tint = ui.draws.slice(last);
-      expect(normalizeColor(tint[0]!.args[0])).toEqual(lightTheme.colors.primary);
+      const fills = ui.draws.flatMap((call, at) => (call.name === 'set:fillStyle' ? [at] : []));
+      const primary = JSON.stringify(lightTheme.colors.primary);
+      const last = fills.findLast(at => JSON.stringify(normalizeColor(ui.draws[at]!.args[0])) === primary) ?? -1;
+      expect(last).toBeGreaterThan(-1);
+      // The frame draws only what changed, a part at a time, each cleared first: the tint is the last fill of its part.
+      const next = ui.draws.findIndex((call, at) => at > last && call.name === 'clearRect');
+      const tint = ui.draws.slice(last, next === -1 ? undefined : next);
+      expect(tint.filter(call => call.name === 'set:fillStyle')).toHaveLength(1);
       expect(tint.filter(call => call.name === 'arcTo')[0]!.args.slice(0, 4)).toEqual([800, 0, 800, 450]);
       expect(tint.some(call => call.name === 'fill')).toBe(true);
     });

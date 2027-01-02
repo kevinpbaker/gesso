@@ -887,6 +887,8 @@ export class LayoutEngine {
    * something moved that the map does not describe.
    */
   private moves = new Map<UiNode, MovedFrom>();
+  /** Each node's `childMoveVersion` when its children were last noted for a reorder. */
+  private readonly childMovesNoted = new WeakMap<UiNode, number>();
   private movesComplete = true;
   /**
    * The same, apart, for the subtrees a renderer asked for with
@@ -1555,11 +1557,20 @@ export class LayoutEngine {
             }
           } else {
             // Only its children changed. One added says where it is, one
-            // taken away where it was; the rest are noted where they are,
-            // for a reorder that moves none of them but changes which is
-            // drawn over which. Its own extent, an overlay layer the size
-            // of the surface, is not the change.
-            this.recordChildren(node);
+            // taken away where it was. Where one was moved among the
+            // others, the rest are noted where they are: a reorder may
+            // move none of them and still change which is drawn over
+            // which. Not for a child added or taken away alone, which
+            // leaves their order as it was: every one of them, noted,
+            // was drawn again. A layer of 700 edges over a Mockz board,
+            // a few of them coming and going as it was panned, was drawn
+            // again over the whole view each time (2027-01-02). Its own
+            // extent, an overlay layer the size of the surface, is not
+            // the change.
+            if ((this.childMovesNoted.get(node) ?? 0) !== node.childMoveVersion) {
+              this.childMovesNoted.set(node, node.childMoveVersion);
+              this.recordChildren(node);
+            }
           }
         }
         // Its box may not move and still mean something new for its
