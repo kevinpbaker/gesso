@@ -81,6 +81,13 @@ export interface SelectProps extends ControlLayoutProps {
   options: readonly SelectOption[];
   label?: string;
   placeholder?: string;
+  /**
+   * The option in force while none is chosen here: the weight a text
+   * draws at when it sets none of its own. The list opens on it and
+   * ticks it, and the trigger still shows the placeholder, muted, for
+   * it is not this select's value.
+   */
+  inherited?: string;
   disabled?: boolean;
   /** Marks the control as failing validation; `error` implies it. */
   invalid?: boolean;
@@ -194,6 +201,9 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
     return option === undefined || option.disabled === true ? undefined : option;
   };
 
+  /** The value, or the option in force while there is none. */
+  const inForce = (): string => value.current() || (inputs.inherited.value ?? '');
+
   const labelFor = (chosen: string): string =>
     inputs.options.value.find(option => option.value === chosen)?.label ?? '';
 
@@ -266,11 +276,7 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
   const typeAhead = (character: string): boolean => {
     const isOpen = overlay.isOpen();
     const options = inputs.options.value;
-    const current = isOpen
-      ? anchored
-        ? active.value
-        : -1
-      : options.findIndex(option => option.value === value.current());
+    const current = isOpen ? (anchored ? active.value : -1) : options.findIndex(option => option.value === inForce());
     const wanted = (searching() ? search : '') + character.toLowerCase();
     let index = wanted.length === 1 ? matching(current + 1, wanted) : matching(Math.max(current, 0), wanted);
     if (index === -1 && wanted.length > 1 && [...wanted].every(each => each === wanted[0])) {
@@ -409,7 +415,7 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
             const rows = options
               .slice(start, end)
               .map((option, offset) =>
-                row(option, start + offset, options.length, active, value.value, choose, track, compact, pointAt)
+                row(option, start + offset, options.length, active, ticked, choose, track, compact, pointAt)
               );
             return group === undefined ? rows : heading(group, start, rows, compact);
           })
@@ -417,11 +423,13 @@ export function Select(inputs: Inputs<SelectProps>, ctx: ComponentContext): UiCh
       )
     );
 
+  const ticked = combined([value.value, inputs.inherited], ([chosen, other]) => chosen || (other ?? ''));
+
   const open = (): void => {
     if (disabled.value || overlay.isOpen()) {
       return;
     }
-    const chosen = value.current();
+    const chosen = inForce();
     const index = inputs.options.value.findIndex(option => option.value === chosen && option.disabled !== true);
     // The walk starts on the value, or on the first option that can be
     // chosen when the value matches nothing that can. A search typed

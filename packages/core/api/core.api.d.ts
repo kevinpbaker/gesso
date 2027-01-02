@@ -1312,6 +1312,7 @@ interface UiTheme {
   readonly extensions?: UiThemeExtensions;
   readonly pointer?: UiPointer;
   readonly touch?: UiThemeTouch;
+  readonly below?: (theme: UiTheme) => UiTheme;
 }
 declare const lightTheme: UiTheme;
 declare const darkTheme: UiTheme;
@@ -1668,6 +1669,8 @@ declare class EditableTextModel {
   blinkOrigin: number;
   caretMarks: number;
   syncedValue: string | undefined;
+  private told;
+  private toldAt;
   notifiedAnchor: number;
   notifiedFocus: number;
   constructor(text?: string);
@@ -1700,6 +1703,8 @@ declare class EditableTextModel {
   deleteBackward(unit?: EditUnit): void;
   deleteForward(unit?: EditUnit): void;
   replaceRange(start: number, end: number, text: string): void;
+  tell(): void;
+  lateEcho(text: string): boolean;
   replaceText(text: string): void;
   beginComposition(): void;
   updateComposition(text: string, caret?: number): void;

@@ -71,6 +71,18 @@ describe('a toast with an action', () => {
     expect(capped.undo.x + capped.undo.width).toBeLessThan(capped.toast.x + capped.toast.width);
   });
 
+  it('breaks a long address in its message, which ends before the action', () => {
+    const message = `Orders is at http://localhost:4200/orders?token=${'0123456789'.repeat(9)}`;
+    const ui = mount({ message, action: 'Undo', maxWidth: 420 });
+    const words = ui.getLayout(ui.getByText(message))!;
+    const undo = ui.getLayout(ui.getByRole('button', { name: 'Undo' }))!;
+    expect(words.x + words.width).toBeLessThanOrEqual(undo.x);
+    // On as many lines as words of its length: on fewer, its letters ran on past that width.
+    const spaced = message.replace(/\d{5}/g, '1234 ').trim();
+    const other = mount({ message: spaced, action: 'Undo', maxWidth: 420 });
+    expect(words.height).toBe(other.getLayout(other.getByText(spaced))!.height);
+  });
+
   it('keeps the action on one line beside a long message', () => {
     const height = (message: string) => {
       const ui = mount({ message, action: 'Make a copy', maxWidth: 420 });

@@ -38,7 +38,14 @@ export function tooltipContent(text: string): UiChild {
       role: 'tooltip',
       label: text
     },
-    Text({ text, color: 'tooltipForeground', textStyle: 'bodySmall', selectable: false })
+    // An address or a path has no space to break at, and ran out of the box.
+    Text({
+      text,
+      color: 'tooltipForeground',
+      textStyle: 'bodySmall',
+      textWrap: 'anywhere',
+      selectable: false
+    })
   );
 }
 

@@ -20,6 +20,13 @@ export interface UiSourceLocation {
   readonly columnNumber: number;
 }
 
+/** The sentence that ends what is said of a wrong element: the line to fix it on, or nothing where it is not known. */
+export function writtenAt(source: UiSourceLocation | undefined): string {
+  return source === undefined
+    ? ''
+    : ` The element is written at ${source.fileName}:${source.lineNumber}:${source.columnNumber}.`;
+}
+
 /**
  * Opaque marker for component definitions.
  *

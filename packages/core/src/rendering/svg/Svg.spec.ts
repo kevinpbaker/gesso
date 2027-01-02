@@ -233,8 +233,10 @@ describe('drawing it', () => {
         '<line x1="0" y1="0" x2="10" y2="10" stroke="black"/><polygon points="0,0 10,0 10,10"/></svg>'
     );
     expect(ops).toContainEqual({ op: 'roundRect', x: 1, y: 2, width: 3, height: 4, radius: 1 });
-    // The circle starts at its left-most point and is curves from there.
-    expect(ops).toContainEqual({ op: 'moveTo', x: 40, y: 50 });
+    // The circle starts at its right-most point and is curves from there, clockwise, as a dash along it runs.
+    expect(ops).toContainEqual({ op: 'moveTo', x: 60, y: 50 });
+    const [first] = ops.filter(op => op.op === 'bezierCurveTo') as unknown as { x: number; y: number }[];
+    expect(first!.y).toBeGreaterThan(50);
     expect(only(ops, 'bezierCurveTo').length).toBeGreaterThanOrEqual(4);
     expect(ops).toContainEqual({ op: 'lineTo', x: 10, y: 10 });
     expect(ops.filter(op => op.op === 'closePath').length).toBeGreaterThanOrEqual(2);

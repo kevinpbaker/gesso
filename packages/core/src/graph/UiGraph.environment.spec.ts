@@ -6,7 +6,7 @@ import { Box, Text } from '../composition/UiComponents';
 import { UiNode } from './UiNode';
 import { UiNodeType } from './UiNodeType';
 import { UiEnvironmentKeys } from '../environment/UiEnvironmentKeys';
-import { darkTheme, lightTheme } from '../environment/UiTheme';
+import { darkTheme, lightTheme, themesEqual, type UiTheme } from '../environment/UiTheme';
 import { defaultTextStyle } from '../properties/UiTextStyle';
 import { UiBasicColors } from '../properties/UiColor';
 import { DirtyFlags } from './DirtyFlags';
@@ -35,6 +35,25 @@ describe('UiGraph environment propagation', () => {
     child.environment = graph.buildNodeEnvironment(child);
 
     expect(child.environment!.get(UiEnvironmentKeys.textStyle).fontSize).toBe(24);
+  });
+
+  it('turns a theme given under one that says how, and leaves one under any other', () => {
+    const graph = new UiGraph();
+    const frame = graph.createNode('frame', UiNodeType.Box);
+    const inner = graph.createNode('inner', UiNodeType.Box);
+    graph.appendChild(graph.root, frame);
+    graph.appendChild(frame, inner);
+    const own = { ...lightTheme, density: 'compact' as const };
+    inner.setProperty('theme', own);
+    const themeIn = (theme: UiTheme) => {
+      frame.setProperty('theme', theme);
+      frame.environment = graph.buildNodeEnvironment(frame);
+      return graph.buildNodeEnvironment(inner).get(UiEnvironmentKeys.theme);
+    };
+    expect(themeIn(lightTheme)).toBe(own);
+    const below = (theme: UiTheme) => ({ ...theme, colors: darkTheme.colors });
+    expect(themeIn({ ...lightTheme, below })).toEqual({ ...own, colors: darkTheme.colors });
+    expect(themesEqual({ ...lightTheme, below }, lightTheme)).toBe(false);
   });
 
   it('detects environment changes', () => {

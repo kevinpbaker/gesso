@@ -12,6 +12,7 @@ import type { UiEventBinding } from '../bindings/UiEventBinding';
 import { UiEnvironment } from '../environment/UiEnvironment';
 import { findEnvironmentKey, type UiEnvironmentKey, type UiProvision } from '../environment/UiEnvironmentKey';
 import { UiEnvironmentKeys } from '../environment/UiEnvironmentKeys';
+import type { UiTheme } from '../environment/UiTheme';
 import { withPointer } from '../environment/UiPointer';
 import { isTypographyRole } from '../environment/UiTypography';
 import { namesSpacing, respacedBy } from '../properties/UiThemeSpacing';
@@ -1065,7 +1066,8 @@ export class UiGraph {
     }
     const theme = node.getProperty<unknown>('theme');
     if (theme !== undefined) {
-      env = env.set(UiEnvironmentKeys.theme as UiEnvironmentKey<unknown>, theme);
+      const { below } = env.get(UiEnvironmentKeys.theme);
+      env = env.set(UiEnvironmentKeys.theme as UiEnvironmentKey<unknown>, below?.(theme as UiTheme) ?? theme);
     }
     // The theme in scope, turned for the pointer in scope: where either
     // is provided, so a theme given under a finger, or a finger given
