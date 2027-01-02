@@ -328,12 +328,7 @@ export class UiPointerController {
    * the list it was in, and whoever is listening above it, still are.
    */
   private captured(): UiNode {
-    const path = this.downPath;
-    const root = path[path.length - 1];
-    for (const node of path) {
-      if (topOf(node) === root) return node;
-    }
-    return this.downTarget!;
+    return nearestIn(this.downPath) ?? this.downTarget!;
   }
 
   /** The scroll container whose thumb is being dragged, or null. */
@@ -383,13 +378,18 @@ export class UiPointerController {
       this.pressScrollbar(hit.node, hit.scrollbar.axis, hit.scrollbar.onThumb, x, y);
       return event;
     }
-    const target = hit?.node ?? null;
+    let target = hit?.node ?? null;
     if (pointer.kind === 'mouse' && emulatesTouch(target)) {
       // A finger, from here to its release.
       pointer = { id: pointer.id, kind: 'touch' };
       event = new UiPointerEvent(UiEventType.PointerDown, x, y, buttons, modifiers, pointer, pressure);
     }
+    // Read before anything hears of it: what hears the pointer come on, or
+    // the press, can take the node out of the tree, and its ancestors with
+    // it. The press then goes where the rest of it does (`captured`).
+    const path = target === null ? [] : pathOf(target);
     this.updateHover(target, x, y, buttons, modifiers, pointer);
+    target = nearestIn(path) ?? target;
     if (target !== null && isSecondaryButton(buttons)) {
       // A right press is a question, not a gesture: it asks what can be
       // done with the node under it. No press is established, so no
@@ -449,7 +449,7 @@ export class UiPointerController {
       this.selection?.pointerDown(null, x, y, modifiers);
     }
     this.downTarget = target;
-    this.downPath = pathOf(target);
+    this.downPath = path;
     this.downX = x;
     this.downY = y;
     this.downDefaultPrevented = event.defaultPrevented;
@@ -915,6 +915,12 @@ function pathOf(node: UiNode | null): UiNode[] {
   const path: UiNode[] = [];
   for (let at = node; at !== null; at = at.parent) path.push(at);
   return path;
+}
+
+/** The first node of a path still in the tree whose root it ends at; null when none is. */
+function nearestIn(path: readonly UiNode[]): UiNode | null {
+  const root = path[path.length - 1];
+  return path.find(node => topOf(node) === root) ?? null;
 }
 
 /** The top of the tree a node is in now. */
