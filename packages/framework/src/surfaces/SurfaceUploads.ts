@@ -4,6 +4,39 @@ import type { SurfaceShellUpdate } from './SurfaceProtocol';
 export type SurfaceChange = SurfaceShellUpdate['layers'][number];
 
 /**
+ * A tile's pixels in a texture of their own, up before the frame that
+ * shows them (see \`SurfaceUploads\`). It stands where the change's
+ * bitmap was, and closes as one does, so a queue that is compacted lets
+ * go of it as it does of pixels not yet up.
+ */
+export class StagedPixels {
+  constructor(
+    /** The pixels as they came, kept until the texture is shown: what shows them where the texture cannot. */
+    readonly bitmap: ImageBitmap,
+    /** The texture that holds them; null once a layer has it, or it is let go of, or its context is lost. */
+    public texture: WebGLTexture | null,
+    private readonly letGo: (staged: StagedPixels) => void
+  ) {}
+
+  get width(): number {
+    return this.bitmap.width;
+  }
+
+  get height(): number {
+    return this.bitmap.height;
+  }
+
+  /** Lets go of the texture, if it still has one, and of the pixels: shown, or replaced before they were. */
+  close(): void {
+    this.letGo(this);
+    this.bitmap.close();
+  }
+}
+
+/** Puts a change's pixels up ahead of the frame that shows them; null where they can only go up with it. */
+export type StagePixels = (change: SurfaceChange) => StagedPixels | null;
+
+/**
  * What the worker sent the page and the page has not applied yet, applied
  * a few uploads a frame: a texture upload blocks the page's thread, about
  * a millisecond for every hundred thousand pixels in WebKit, and a zoom's
@@ -18,10 +51,18 @@ export type SurfaceChange = SurfaceShellUpdate['layers'][number];
  * changes and its drop are in one queue, so what a layer shows is never
  * applied out of turn.
  *
- * The tiles of one update go up together, whatever they cost: a label
- * changed across several tiles shows half old and half new when they
- * are spread over frames. One update's tiles are bounded by the worker,
- * a few new ones a frame (see \`Canvas2DRenderer.paintTiles\`).
+ * The tiles of one update show together: a label changed across several
+ * tiles shows half old and half new when they are spread over frames.
+ * The worker bounds the new tiles of an update, a few a frame (see
+ * \`Canvas2DRenderer.paintTiles\`), but not the tiles something changed
+ * on, and a pan of a large board zoomed out sent every tile of the view
+ * in one update, three to five times in two seconds: 40 to 137 tiles,
+ * 10 to 32 ms of uploads on one frame, which the camera waited behind.
+ * So an update of more pixels than a frame takes (\`TOGETHER_PIXELS\`)
+ * goes up over several frames, each tile into a texture of its own that
+ * nothing shows (\`StagedPixels\`), and is applied on the frame the last
+ * of them is up, which then costs no upload. A smaller update goes up
+ * on one frame as it is.
  *
  * The queues drain on the page's animation frames, which a hidden page
  * never has, while the worker still draws what changes (an agent's edit,
@@ -100,12 +141,15 @@ export class SurfaceUploads {
   /**
    * Applies what waits until the frame has spent `budgetMs` on uploads:
    * tiles first, then layers, one upload of each at least. Changes with
-   * no pixels (a place, a drop) cost nothing and never wait.
+   * no pixels (a place, a drop) cost nothing and never wait. With
+   * `stage`, an update's tiles too many for one frame go up over several
+   * and are applied together (see the class).
    */
   drain(
     apply: (next: SurfaceChange | number) => void,
     budgetMs: number,
-    clock: () => number = () => performance.now()
+    clock: () => number = () => performance.now(),
+    stage?: StagePixels
   ): void {
     // Shown again after a while hidden: what waits is compacted first, so only what shows now goes up.
     if (this.waiting() > this.compactAtLeast) {
@@ -113,8 +157,7 @@ export class SurfaceUploads {
     }
     const start = clock();
     const over = (): boolean => clock() - start > budgetMs;
-    const updates = this.tileUpdates;
-    this.tilesAt = take(this.tiles, this.tilesAt, apply, over, at => at > 0 && updates[at] === updates[at - 1]);
+    this.takeTiles(apply, over, stage);
     this.layersAt = take(this.layers, this.layersAt, apply, over);
     if (this.tilesAt === this.tiles.length) {
       this.tiles.length = 0;
@@ -129,7 +172,75 @@ export class SurfaceUploads {
       this.compactAt = this.compactAtLeast;
     }
   }
+
+  /**
+   * Applies the tiles' queue an update at a time, each whole. An update
+   * that starts after an upload finds the budget spent waits for the next
+   * frame. One of more pixels than `TOGETHER_PIXELS` is staged first, an
+   * upload at least a frame and as many as the budget holds, and applied
+   * on the frame that finds no more than that left to put up.
+   */
+  private takeTiles(apply: (next: SurfaceChange | number) => void, over: () => boolean, stage?: StagePixels): void {
+    const tiles = this.tiles;
+    let uploaded = false;
+    while (this.tilesAt < tiles.length) {
+      const from = this.tilesAt;
+      let end = from + 1;
+      while (end < tiles.length && this.tileUpdates[end] === this.tileUpdates[from]) {
+        end++;
+      }
+      let uploads = 0;
+      let pixels = 0;
+      for (let at = from; at < end; at++) {
+        const waiting = pixelsToUpload(tiles[at]!);
+        if (waiting !== null) {
+          uploads++;
+          pixels += waiting.width * waiting.height;
+        }
+      }
+      if (uploads > 0 && uploaded && over()) {
+        return;
+      }
+      if (stage !== undefined && pixels > TOGETHER_PIXELS) {
+        for (let at = from; at < end; at++) {
+          const entry = tiles[at]!;
+          if (typeof entry === 'number' || pixelsToUpload(entry) === null) {
+            continue;
+          }
+          if (uploaded && over()) {
+            return;
+          }
+          const staged = stage(entry);
+          if (staged !== null) {
+            tiles[at] = { ...entry, bitmap: staged };
+            uploaded = true;
+          }
+        }
+      }
+      for (let at = from; at < end; at++) {
+        uploaded ||= pixelsToUpload(tiles[at]!) !== null;
+        apply(tiles[at]!);
+      }
+      this.tilesAt = end;
+    }
+  }
 }
+
+/** The pixels a queued change still has to put up when it is applied: none, or those staged already, is null. */
+function pixelsToUpload(entry: SurfaceChange | number): ImageBitmap | null {
+  if (typeof entry === 'number' || entry.bitmap === undefined || entry.bitmap instanceof StagedPixels) {
+    return null;
+  }
+  return entry.bitmap;
+}
+
+/**
+ * The most pixels of one update's tiles that go up on the frame that
+ * shows them: eight whole tiles, the new tiles the worker paints in a
+ * frame while the camera moves (\`PAINT_WHILE_MOVING\`), about 2 ms of
+ * uploads in WebKit on an M2 Pro.
+ */
+export const TOGETHER_PIXELS = 8 * 256 * 256;
 
 /** Fewer changes than this waiting are never compacted: what a frame or two takes as it is. */
 const COMPACT_AT_LEAST = 256;
@@ -382,23 +493,18 @@ function bandWithoutPixels(change: SurfaceChange, placed: boolean): SurfaceChang
   } as SurfaceChange;
 }
 
-/**
- * Applies a queue from \`at\` until an upload past the first finds the
- * budget spent, but never inside what \`together\` holds together; where
- * it stopped.
- */
+/** Applies a queue from \`at\` until an upload past the first finds the budget spent; where it stopped. */
 function take(
   queue: (SurfaceChange | number)[],
   at: number,
   apply: (next: SurfaceChange | number) => void,
-  over: () => boolean,
-  together: (at: number) => boolean = () => false
+  over: () => boolean
 ): number {
   let uploaded = false;
   while (at < queue.length) {
     const next = queue[at]!;
     if (typeof next !== 'number' && next.bitmap !== undefined) {
-      if (uploaded && !together(at) && over()) {
+      if (uploaded && over()) {
         break;
       }
       uploaded = true;
