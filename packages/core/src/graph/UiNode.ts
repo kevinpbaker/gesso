@@ -94,6 +94,15 @@ export class UiNode {
    */
   public childOrderVersion = 0;
 
+  /**
+   * Bumped when a child is moved among its siblings (`UiGraph.moveWithin`),
+   * and at no other time. A child added or taken away changes the list
+   * and leaves the others in the order they were in, so which of them is
+   * drawn over which changes with this alone: what a layout asks before
+   * it notes where each child was drawn (`LayoutEngine.layoutForFrame`).
+   */
+  public childMoveVersion = 0;
+
   public previousSibling: UiNode | null = null;
   public nextSibling: UiNode | null = null;
 

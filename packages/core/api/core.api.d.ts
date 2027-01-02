@@ -11183,6 +11183,7 @@ declare class UiNode {
   firstChild: UiNode | null;
   lastChild: UiNode | null;
   childOrderVersion: number;
+  childMoveVersion: number;
   previousSibling: UiNode | null;
   nextSibling: UiNode | null;
   dirtyFlags: DirtyFlags;
@@ -11548,6 +11549,7 @@ declare class LayoutEngine {
   private readonly offsetChanged;
   private readonly scrolledThisFrame;
   private moves;
+  private readonly childMovesNoted;
   private movesComplete;
   private scopedMoves;
   private readonly fitGroups;

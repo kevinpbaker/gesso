@@ -807,6 +807,58 @@ describe('LayoutEngine invalidation', () => {
         expect(removing.nodes.get(first)).toMatchObject({ parent: h.root, y: 0, extentMaxY: 20 });
       });
 
+      describe('of a node whose children alone changed', () => {
+        function stacked() {
+          const h = createHarness();
+          const over = { position: 'absolute', left: 0, top: 0, width: 50, height: 20 } as const;
+          h.root = h.builder.build(Box({ width: 100, height: 100 }, Box(over), Box(over)));
+          firstFrame(h);
+          h.engine.takeMoves();
+          return { h, first: h.root.firstChild!, second: h.root.firstChild!.nextSibling! };
+        }
+
+        it('says nothing of the children that stay as one is added or taken away', () => {
+          const { h, first, second } = stacked();
+          const added = h.graph.createNode('added', UiNodeType.Box);
+          for (const [name, value] of Object.entries({
+            position: 'absolute',
+            left: 60,
+            top: 0,
+            width: 10,
+            height: 10
+          })) {
+            added.setProperty(name, value);
+          }
+          h.graph.appendChild(h.root!, added);
+          h.graph.markDirty(h.root!, DirtyFlags.Children);
+          h.clock.tick(0);
+          const adding = h.engine.takeMoves();
+          expect(adding.complete).toBe(true);
+          expect([...adding.nodes.keys()]).toEqual([added]);
+
+          h.graph.removeNode(added);
+          h.clock.tick(0);
+          const removing = h.engine.takeMoves();
+          expect(removing.complete).toBe(true);
+          expect([...removing.nodes.keys()]).toEqual([added]);
+          expect(removing.nodes.has(first) || removing.nodes.has(second)).toBe(false);
+        });
+
+        it('says where each child is when one is moved among the others, though none of them moves', () => {
+          const { h, first, second } = stacked();
+          h.graph.moveWithin(first, null);
+          h.graph.markDirty(h.root!, DirtyFlags.Children);
+          h.clock.tick(0);
+          const moves = h.engine.takeMoves();
+          expect(moves.nodes.get(first)).toMatchObject({ x: 0, y: 0 });
+          expect(moves.nodes.get(second)).toMatchObject({ x: 0, y: 0 });
+          // Noted once: the next child added says nothing of them.
+          h.graph.removeNode(second);
+          h.clock.tick(0);
+          expect(h.engine.takeMoves().nodes.has(first)).toBe(false);
+        });
+      });
+
       it('keeps the moves of a tracked subtree whole when the rest moved too much to keep', () => {
         const h = createHarness(Constraints.loose(400, 100_000));
         const many = Array.from({ length: 4200 }, () => Box({ width: 10, height: 2 }));

@@ -111,7 +111,7 @@
   "ClassKeysExample": {
     "idle": 0,
     "hover": 0,
-    "tab": 8,
+    "tab": 7,
     "arrows": 0,
     "type": 0,
     "wheel": 0
@@ -179,7 +179,7 @@
     "idle": 0,
     "hover": 1,
     "tab": 4,
-    "arrows": 2,
+    "arrows": 1,
     "wheel": 6
   },
   "DatePickerExample": {
@@ -494,7 +494,7 @@
     "idle": 0,
     "hover": 0,
     "tab": 0,
-    "arrows": 39,
+    "arrows": 38,
     "wheel": 0
   },
   "NavigationRailExample": {
@@ -691,7 +691,7 @@
     "idle": 0,
     "hover": 2,
     "tab": 4,
-    "arrows": 1,
+    "arrows": 0,
     "wheel": 16
   },
   "RemoteStockExample": "not mounted alone: Error: Channel 'docs-studio-stock' is not attached. Did you forget useChannel(...)? Attached channels: (none).",

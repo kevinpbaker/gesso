@@ -4473,6 +4473,7 @@ export class Canvas2DRenderer implements UiRenderer {
         }
       }
     }
+    const movesComplete = movedHere?.complete === true;
     for (const [node, flags] of changes.frame.entries()) {
       if ((flags & ~DirtyFlags.Semantics) === 0) {
         continue;
@@ -4487,6 +4488,12 @@ export class Canvas2DRenderer implements UiRenderer {
         continue;
       }
       if (inLive(node, content) !== live || edged.has(node) || stillLifted(node, lifts)) {
+        continue;
+      }
+      // Only its children changed, and each child added, taken away or reordered is in the moves, where it was and
+      // where it is (as `FrameDamage` has it). Its own extent is not the change, and a fragment's is its parent's: an
+      // overlay over a whole board, whose every tile in view was painted again when one label in it came or went.
+      if (movesComplete && (flags & ~(DirtyFlags.Semantics | DirtyFlags.Children)) === 0) {
         continue;
       }
       // Kept up to date on every change, so a later move compares with what it filled last.

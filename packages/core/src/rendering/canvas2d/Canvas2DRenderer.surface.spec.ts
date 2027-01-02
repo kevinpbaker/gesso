@@ -699,6 +699,75 @@ describe('surfaceLive', () => {
     expect(sent().some(tile => tile.live && filled(tile.calls, '#00f'))).toBe(true);
   });
 
+  describe('a child put in a live subtree or taken out of it', () => {
+    /** A box in the tile beside the outline's: the outline is at 20 to 120 of the content, a tile is 128 across. */
+    function beside(id: string): UiNode {
+      const node = box(id, '#00ff00');
+      node.setProperty('left', 130);
+      node.setProperty('width', 40);
+      return node;
+    }
+
+    /** The corners of the live tiles a frame painted, in the content's units. */
+    function livePainted(): string[] {
+      const layers = renderer.takeSurfaceUpdate(engine)?.layers ?? [];
+      return layers.filter(layer => layer.live === true && layer.bitmap !== undefined).map(({ x, y }) => `${x},${y}`);
+    }
+
+    /** The first layout after the tiles are painted paints them all again: had, before a spec looks. */
+    function laidOutOnce(): void {
+      frame();
+      graph.updateProperty('frame', 'left', 11, DirtyFlags.Layout);
+      frame();
+      renderer.takeSurfaceUpdate(engine);
+    }
+
+    it('paints where the child is, and leaves the others of the subtree as they are', () => {
+      laidOutOnce();
+      const live = graph.getNode('live')!;
+      const added = beside('added');
+      graph.appendChild(live, added);
+      // As the builder marks a parent it put a child in.
+      graph.markDirty(live, DirtyFlags.Children);
+      frame();
+      // The outline's tile is left: it did not move and is under nothing new. Painted again with every child that
+      // came or went, so was every tile of an overlay over a board.
+      expect(livePainted()).toEqual(['128,0']);
+
+      graph.removeNode(added);
+      frame();
+      expect(livePainted()).not.toContain('0,0');
+    });
+
+    it('does the same under a fragment, which a list that changes is bound through', () => {
+      const live = graph.getNode('live')!;
+      const list = graph.createNode('list', UiNodeType.Fragment);
+      graph.appendChild(live, list);
+      graph.markDirty(live, DirtyFlags.Children);
+      laidOutOnce();
+      graph.appendChild(list, beside('added'));
+      // As a children binding marks them: the fragment it fills, and the node the fragment is in.
+      graph.markDirty(list, DirtyFlags.Children);
+      graph.markDirty(live, DirtyFlags.Children);
+      frame();
+      expect(livePainted()).toEqual(['128,0']);
+    });
+
+    it('still paints one moved under another that stands where it stood', () => {
+      const live = graph.getNode('live')!;
+      const over = box('over', '#00ff00');
+      graph.appendChild(live, over);
+      graph.markDirty(live, DirtyFlags.Children);
+      laidOutOnce();
+      // The outline goes over it: neither moves, and the tile they are on shows the other one now.
+      graph.moveWithin(graph.getNode('outline')!, null);
+      graph.markDirty(live, DirtyFlags.Children);
+      frame();
+      // A part of the one tile they are on.
+      expect(livePainted()).toHaveLength(1);
+    });
+  });
+
   it('paints a change to a box that paints nothing again only where its subtree paints', () => {
     // As an overlay's root: two tiles wide and empty, a dot in each tile.
     const live = graph.getNode('live')!;

@@ -281,6 +281,7 @@ export class UiGraph {
     }
     this.detachNode(child);
     parent.childOrderVersion++;
+    parent.childMoveVersion++;
     child.parent = parent;
     if (reference === null) {
       const last = parent.lastChild;

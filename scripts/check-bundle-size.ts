@@ -215,8 +215,12 @@ const WORKER_BUDGET = 257_500;
  * made `surfaceLive` where it stands, and what moves on the frame of a
  * scroll. They add about half a kilobyte, and beside lists the browser
  * scrolls took it to 300.2.
+ * Raised to 301 alone for a child that comes or goes painting only itself
+ * (2027-01-02): asking whether a child was moved among the others, and
+ * leaving a container's own extent out of what changed on its tiles, took
+ * it from 300.47 to 300.55.
  */
-const INSTALLED_WORKER_BUDGET = 300_500;
+const INSTALLED_WORKER_BUDGET = 301_000;
 
 /**
  * Code a render worker fetches when it first needs it, each by a string
