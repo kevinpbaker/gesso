@@ -906,6 +906,7 @@ declare class UiInputDispatcher {
 type FocusSource = 'pointer' | 'keyboard' | 'program';
 interface FocusOptions {
   readonly preventScroll?: boolean;
+  readonly yields?: boolean;
 }
 type FocusModality = 'pointer' | 'keyboard';
 declare class UiFocusManager {
@@ -959,7 +960,6 @@ declare class UiFocusManager {
   private scopeFor;
   private boundOf;
   private isAttached;
-  private isWithin;
 }
 type UiModifierTeardown = (() => void) | {
   unsubscribe(): void;
