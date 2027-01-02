@@ -155,8 +155,10 @@ const SHELL_BUDGET = 21_000;
  * Raised to 257 with `INSTALLED_WORKER_BUDGET` when four faults of a view
  * the page scrolls were mended and met lists the browser scrolls
  * (2026-12-30), which together took it to 256.9.
+ * Raised to 257.5 alone when a field came to keep what was typed past an
+ * app's late answer (2027-01-02), which took it from 256.99 to 257.12.
  */
-const WORKER_BUDGET = 257_000;
+const WORKER_BUDGET = 257_500;
 
 /**
  * The same, for a worker built from the packages' `dist`, as an installed

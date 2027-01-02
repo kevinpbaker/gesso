@@ -27,6 +27,11 @@ interface Snapshot {
 
 type EditKind = 'insert' | 'delete' | 'other';
 
+/** How long after the last change a `value` the same as an earlier text is an answer to it, not one of the app's own. */
+const ECHO_MS = 1000;
+/** How many unanswered texts are kept, for an app that answers none. */
+const MAX_TOLD = 50;
+
 const MAX_UNDO = 500;
 const NOTHING_HIDDEN: readonly UiTextRange[] = [];
 
@@ -116,6 +121,9 @@ export class EditableTextModel {
   caretMarks = 0;
   /** The last `value` the host synchronised in; see `UiEditable`. */
   syncedValue: string | undefined = undefined;
+  /** Texts the app was told of and has not answered with, oldest first, and when the last was; see `lateEcho`. */
+  private told: string[] = [];
+  private toldAt = 0;
 
   /**
    * The selection the last `selectionchange` reported.
@@ -414,6 +422,25 @@ export class EditableTextModel {
     const from = this.clampOffset(Math.min(start, end));
     const to = this.clampOffset(Math.max(start, end));
     this.edit(from, to, text, false, 'other');
+  }
+
+  /** Notes that the app is being told of the text as it is now. */
+  tell(): void {
+    this.told = [...this.told.slice(-MAX_TOLD), this.textValue];
+    this.toldAt = performance.now();
+  }
+
+  /**
+   * Whether a `value` is the app answering with a text the person has
+   * since typed past. An app on another thread answers a moment later,
+   * and taking that answer would undo what was typed meanwhile and leave
+   * the caret in the wrong place for what comes next.
+   */
+  lateEcho(text: string): boolean {
+    const late = text !== this.textValue && performance.now() - this.toldAt < ECHO_MS;
+    const at = late ? this.told.lastIndexOf(text) : -1;
+    this.told = at < 0 ? [] : this.told.slice(at + 1);
+    return at >= 0;
   }
 
   /**

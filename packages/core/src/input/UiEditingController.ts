@@ -1293,6 +1293,7 @@ export class UiEditingController {
       changed || this.compositionOpen ? DirtyFlags.Content | DirtyFlags.Layout : DirtyFlags.Paint
     );
     if (changed) {
+      model.tell();
       this.dispatcher.dispatch(new UiTextChangeEvent(model.text, model.start, model.end), node);
     }
     // After the text change, so a listener reading the value sees the
