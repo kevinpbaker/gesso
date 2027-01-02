@@ -358,11 +358,13 @@ export class UiPointerController {
     modifiers: UiKeyModifiers = noKeyModifiers(),
     device: UiPointerDevice = MOUSE_POINTER,
     /** How hard the contact presses, 0 to 1, when the platform says (`UiPointerEvent.pressure`). */
-    pressure?: number
+    pressure?: number,
+    /** When the press was made (`UiPointerEvent.at`). */
+    at?: number
   ): UiPointerEvent {
     this.lastPosition = { x, y };
     let pointer = device;
-    let event = new UiPointerEvent(UiEventType.PointerDown, x, y, buttons, modifiers, pointer, pressure);
+    let event = new UiPointerEvent(UiEventType.PointerDown, x, y, buttons, modifiers, pointer, pressure, at);
     if (this.downTarget !== null || this.scrollbarDrag !== null) {
       // The press stays with the contact that started it. The contact
       // is still reported, because "a second finger landed" is exactly
@@ -382,7 +384,7 @@ export class UiPointerController {
     if (pointer.kind === 'mouse' && emulatesTouch(target)) {
       // A finger, from here to its release.
       pointer = { id: pointer.id, kind: 'touch' };
-      event = new UiPointerEvent(UiEventType.PointerDown, x, y, buttons, modifiers, pointer, pressure);
+      event = new UiPointerEvent(UiEventType.PointerDown, x, y, buttons, modifiers, pointer, pressure, at);
     }
     // Read before anything hears of it: what hears the pointer come on, or
     // the press, can take the node out of the tree, and its ancestors with

@@ -260,7 +260,15 @@ export class UiPointerEvent extends UiInputEvent {
      * predates the field), so a reader can tell "no pressure" from a
      * light touch.
      */
-    readonly pressure?: number
+    readonly pressure?: number,
+    /**
+     * When the press was made, on this thread's `performance.now()`
+     * clock. Of a PointerDown only. A busy thread hears a press late,
+     * after what was under it has moved: a listener that knows when it
+     * was made can tell what it was aimed at. Undefined when the
+     * platform gave none.
+     */
+    readonly at?: number
   ) {
     super(type);
   }

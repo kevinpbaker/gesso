@@ -119,7 +119,8 @@ export class UiPlatformAdapter {
         p.buttons,
         modifiersFromEvent(p),
         pointerDeviceOf(p),
-        pressureOf(p)
+        pressureOf(p),
+        p.timeStamp
       );
       if (event.defaultPrevented) {
         p.preventDefault();
