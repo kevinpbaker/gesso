@@ -2080,6 +2080,7 @@ declare class UiTeardown {
   private queue;
   private next;
   private timer;
+  private since;
   add(release: () => void): void;
   get pending(): number;
   flush(): void;
