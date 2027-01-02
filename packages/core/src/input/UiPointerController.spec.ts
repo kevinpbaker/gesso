@@ -48,6 +48,33 @@ describe('UiPointerController', () => {
     expect(heard).toEqual(['pointermove at row', 'pointermove at row', 'pointerup at row']);
   });
 
+  it('is pressed on the nearest ancestor still in the tree when the pointer coming on takes the node out', () => {
+    // A picture that gives way to what it stands for as it is pointed at,
+    // pressed with no move before: a tap of a pen, or what a zoom brought
+    // under a pointer at rest. Nothing heard the press, nor its release.
+    const { h, row, a, controller } = setupRow();
+    const heard: string[] = [];
+    for (const type of [UiEventType.PointerDown, UiEventType.PointerUp, UiEventType.Click]) {
+      h.dispatcher.addEventListener(row, type, event => heard.push(event.type));
+    }
+    h.dispatcher.addEventListener(a, UiEventType.PointerEnter, () => h.layout.graph.detachNode(a));
+    controller.pointerDown(50, 50);
+    controller.pointerUp(50, 50);
+    expect(heard).toEqual(['pointerdown', 'pointerup', 'click']);
+  });
+
+  it('is let go on the nearest ancestor still in the tree when its own press takes the node out', () => {
+    const { h, row, a, controller } = setupRow();
+    const heard: string[] = [];
+    for (const type of [UiEventType.PointerDown, UiEventType.PointerUp]) {
+      h.dispatcher.addEventListener(row, type, event => heard.push(event.type));
+    }
+    h.dispatcher.addEventListener(a, UiEventType.PointerDown, () => h.layout.graph.detachNode(a));
+    controller.pointerDown(50, 50);
+    controller.pointerUp(50, 50);
+    expect(heard).toEqual(['pointerdown', 'pointerup']);
+  });
+
   it('routes pointerdown to the deepest node under the point and bubbles', () => {
     const { h, row, a, controller } = setupRow();
     const target = vi.fn();
