@@ -792,9 +792,11 @@ declare class UiPointerEvent extends UiInputEvent {
   readonly modifiers: UiKeyModifiers;
   readonly pointer: UiPointerDevice;
   readonly pressure?: number | undefined;
+  readonly at?: number | undefined;
   constructor(type: UiEventType, x: number, y: number, buttons?: number, modifiers?: UiKeyModifiers,
   pointer?: UiPointerDevice,
-  pressure?: number | undefined);
+  pressure?: number | undefined,
+  at?: number | undefined);
 }
 declare class UiGestureEvent extends UiPointerEvent {
   readonly velocityX: number;
@@ -3074,7 +3076,8 @@ declare class UiPointerController {
   get draggingScrollbarOf(): UiNode | null;
   get overScrollbar(): boolean;
   pointerDown(x: number, y: number, buttons?: number, modifiers?: UiKeyModifiers, device?: UiPointerDevice,
-  pressure?: number): UiPointerEvent;
+  pressure?: number,
+  at?: number): UiPointerEvent;
   pointerMove(x: number, y: number, buttons?: number, modifiers?: UiKeyModifiers, device?: UiPointerDevice,
   pressure?: number): UiPointerEvent | null;
   refreshHover(): void;
