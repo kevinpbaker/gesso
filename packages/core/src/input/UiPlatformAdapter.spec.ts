@@ -338,6 +338,21 @@ describe('UiPlatformAdapter', () => {
     expect(kinds).toEqual(['mouse']);
   });
 
+  it('says when a press was made, by the event’s own clock', () => {
+    const h = new InputTestHarness();
+    const box = h.node('box', UiNodeType.Box, { width: 100, height: 100 });
+    h.add(h.root, box);
+    h.layoutTree();
+    const surface = new FakePlatformSurface();
+    h.createPlatformAdapter().attach(surface);
+    const made: (number | undefined)[] = [];
+    h.dispatcher.addEventListener(box, UiEventType.PointerDown, event => made.push((event as UiPointerEvent).at));
+    surface.localX = 50;
+    surface.localY = 50;
+    surface.pointerTarget.emit('pointerdown', { ...pointerEvent({}), timeStamp: 1234 } as unknown as Event);
+    expect(made).toEqual([1234]);
+  });
+
   it('carries a pen’s pressure through a press, its moves and its release', () => {
     const h = new InputTestHarness();
     const box = h.node('box', UiNodeType.Box, { width: 100, height: 100 });

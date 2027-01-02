@@ -834,7 +834,9 @@ export class RenderWorkerApp {
           message.buttons,
           message.modifiers,
           message.pointer,
-          message.pressure
+          message.pressure,
+          // On this thread's clock, as a wheel's is below.
+          message.at === undefined ? undefined : message.at - performance.timeOrigin
         );
         break;
       case 'pointerMove':

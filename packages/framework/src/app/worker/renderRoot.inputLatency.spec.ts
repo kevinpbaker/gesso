@@ -56,6 +56,8 @@ class LatencyRoot extends Component {
 
 /** What `WheelRoot` heard, in order. */
 const heard: string[] = [];
+/** When the presses it heard were made. */
+const madeAt: (number | undefined)[] = [];
 
 @Define('latency-wheel-root')
 class WheelRoot extends Component {
@@ -69,7 +71,10 @@ class WheelRoot extends Component {
         heard.push(`wheel ${event.deltaY}`);
         width.next(width.value + event.deltaY);
       },
-      onPointerDown: () => heard.push('press')
+      onPointerDown: event => {
+        heard.push('press');
+        madeAt.push(event.at);
+      }
     });
   }
 }
@@ -126,6 +131,19 @@ describe('RenderWorkerApp input latency', () => {
       .filter(value => value !== null);
     expect(reported.length).toBeGreaterThan(0);
     expect(reported[0]!).toBeGreaterThanOrEqual(50);
+  });
+
+  it('says when a press was made on this thread’s clock, and nothing of one unstamped', async () => {
+    const { send } = start(WheelRoot);
+    await settle();
+    madeAt.length = 0;
+    const made = performance.now() - 50;
+    send({ type: 'pointerDown', x: 100, y: 5, buttons: 1, modifiers: NO_MODS, at: performance.timeOrigin + made });
+    send({ type: 'pointerUp', x: 100, y: 5, buttons: 0, modifiers: NO_MODS });
+    send({ type: 'pointerDown', x: 100, y: 5, buttons: 1, modifiers: NO_MODS });
+    expect(madeAt).toHaveLength(2);
+    expect(madeAt[0]).toBeCloseTo(made, 1);
+    expect(madeAt[1]).toBeUndefined();
   });
 
   it('reports null for an unstamped input, so a host that does not measure says nothing', async () => {
