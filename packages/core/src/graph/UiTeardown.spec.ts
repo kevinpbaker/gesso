@@ -40,6 +40,44 @@ describe('UiTeardown', () => {
     expect(teardown.pending).toBe(0);
   });
 
+  it('takes a quarter of the time of a busy thread, and never more than 32 ms at once', () => {
+    vi.useFakeTimers();
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const teardown = new UiTeardown();
+    // Each release a quarter of a millisecond: the clock, read every 16 of them, is 4 ms on.
+    for (let at = 0; at < 2000; at++) {
+      teardown.add(() => (clock += 0.25));
+    }
+    const sliceAfter = (busy: number): number => {
+      clock += busy;
+      const before = clock;
+      vi.advanceTimersToNextTimer();
+      return clock - before;
+    };
+
+    expect(sliceAfter(0)).toBe(4);
+    expect(sliceAfter(60)).toBe(20);
+    expect(sliceAfter(5)).toBe(4);
+    expect(sliceAfter(4000)).toBe(32);
+  });
+
+  it('keeps nothing of what it let go of while more is added', () => {
+    vi.useFakeTimers();
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock++);
+    const teardown = new UiTeardown();
+    const kept = (): number => (teardown as unknown as { queue: unknown[] }).queue.length;
+    for (let round = 0; round < 5; round++) {
+      for (let at = 0; at < 100; at++) {
+        teardown.add(() => {});
+      }
+      vi.advanceTimersToNextTimer();
+      expect(teardown.pending).toBeGreaterThan(0);
+      expect(kept()).toBe(teardown.pending);
+    }
+  });
+
   it('lets go of everything at once when flushed, what a release adds included', () => {
     vi.useFakeTimers();
     const teardown = new UiTeardown();

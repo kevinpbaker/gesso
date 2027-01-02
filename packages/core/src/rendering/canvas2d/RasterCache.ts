@@ -234,15 +234,26 @@ export class RasterCache {
     }
   }
 
-  /** Lets go of what was not drawn lately: removed, culled for a while, or hidden. */
+  /**
+   * Lets go of what was not drawn lately, culled for a while or hidden,
+   * and at once of what left the tree: nothing draws it again, and its
+   * entry kept the node and all that hangs from it. A removed node has
+   * no parent; the root, which has none either, is drawn on the frame.
+   */
   endFrame(): void {
     this.open = false;
     for (const node of this.passedOver) {
       this.want(this.passedAt, node);
     }
     for (const [node, entry] of this.entries) {
-      if (this.frame - entry.used > IDLE_FRAMES) {
+      const idle = this.frame - entry.used;
+      if (idle > IDLE_FRAMES || (idle > 0 && node.parent === null)) {
         this.drop(node, entry);
+      }
+    }
+    for (const node of this.pending.keys()) {
+      if (node.parent === null) {
+        this.dropPending(node);
       }
     }
   }

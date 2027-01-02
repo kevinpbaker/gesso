@@ -272,6 +272,19 @@ describe('kept subtrees (rasterize)', () => {
     expect(keptFills()).toBe(4);
   });
 
+  it('lets go of a frame taken out of the tree on the next frame drawn, and keeps the others', () => {
+    camera(1);
+    frame();
+    const [gone, stays] = canvases;
+    graph.removeNode(frames[0]!);
+    frame();
+    expect(gone!.width).toBe(0);
+    expect(stays!.width).toBeGreaterThan(0);
+    expect(
+      (renderer as unknown as { rasters: { entries: Map<UiNode, unknown> } }).rasters.entries.has(frames[0]!)
+    ).toBe(false);
+  });
+
   it('draws everything again on a frame no one vouched for', () => {
     camera(1);
     frame();
@@ -926,6 +939,15 @@ describe('kept subtrees drawn ahead (rasterize)', () => {
     // Drawn from row 0 again: the first band clears from the top.
     const cleared = callArgs(pending.context, 'clearRect')[0]!;
     expect(cleared[1]).toBe(0);
+  });
+
+  it('lets go of a part drawn subtree taken out of the tree', () => {
+    tallFrame(8);
+    const before = canvases.length;
+    expect(oneBand()).toBe(true);
+    graph.removeNode(frames[3]!);
+    draw();
+    expect(canvases[before]!.width).toBe(0);
   });
 
   it('lets go of a part drawn subtree a frame draws first', () => {

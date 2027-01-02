@@ -433,6 +433,35 @@ describe('surfaceLive', () => {
     expect(listsSent().lists).toEqual([{ surface: 'board', ops: [] }]);
   });
 
+  it('keeps nothing of a live subtree for a surface it is not in, nor once it is taken out', () => {
+    withLists();
+    const other = graph.createNode('other', UiNodeType.Box);
+    other.setProperty('width', 100);
+    other.setProperty('height', 50);
+    other.setProperty('surface', 'other');
+    const content = box('otherContent', '#ffffff');
+    content.setProperty('surfaceContent', true);
+    graph.appendChild(other, content);
+    graph.appendChild(root, other);
+    graph.markDirty(root, DirtyFlags.Children);
+    frame();
+    frame();
+    graph.updateProperty('outline', 'backgroundColor', '#00ff00', DirtyFlags.Paint);
+    frame();
+    const live = graph.getNode('live')!;
+    const lists = (renderer as unknown as { surfaceLiveLists: Map<string, { byRoot: Map<UiNode, unknown> }> })
+      .surfaceLiveLists;
+    expect([...lists].map(([id, list]) => [id, [...list.byRoot.keys()]])).toEqual([
+      ['board', [live]],
+      ['other', []]
+    ]);
+    // Changed on the frame it is taken out on as well: the frame still names it.
+    graph.updateProperty('outline', 'backgroundColor', '#0000ff', DirtyFlags.Paint);
+    graph.removeNode(live);
+    frame();
+    expect([...lists.values()].flatMap(list => [...list.byRoot.keys()])).toEqual([]);
+  });
+
   /** The fills of one colour among calls. */
   const filledWith = (calls: readonly RecordedCall[], color: string): number =>
     calls.filter(call => call.name === 'set:fillStyle' && String(call.args[0]).toLowerCase() === color).length;

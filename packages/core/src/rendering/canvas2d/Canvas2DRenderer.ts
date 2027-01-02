@@ -8378,6 +8378,17 @@ function touchedLive(
       return 'all';
     }
   }
+  // The frame says what changed in every surface's content, and on a node on its way out of the tree as well. Kept for
+  // a subtree that is not one of these, what it paints was recorded for nothing, and let go of by no one: an editor
+  // with two surfaces beside its board held every screen it had ever taken off the board.
+  if (touched.size > 0) {
+    const known = new Set(roots);
+    for (const root of touched) {
+      if (!known.has(root)) {
+        touched.delete(root);
+      }
+    }
+  }
   return touched;
 }
 
